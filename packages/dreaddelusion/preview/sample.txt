@@ -1,0 +1,9 @@
+{"v":1,"type":"dd_status","status":"loading"}
+{"v":1,"type":"dd_state","seq":1,"play":true,"resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}}}
+{"v":1,"type":"dd_state","seq":2,"play":true,"resources":{"health":{"current":70,"max":110},"magic":{"current":89,"max":100},"stamina":{"current":60,"max":120}}}
+{"v":1,"type":"dd_state","seq":3,"play":true,"resources":{"health":{"current":0,"max":110},"magic":{"current":89,"max":100},"stamina":{"current":60,"max":120}}}
+{"v":1,"type":"dd_state","seq":4,"play":true,"resources":{"health":{"current":0,"max":110},"magic":null,"stamina":{"current":60,"max":120}}}
+{"v":1,"type":"dd_status","status":"unavailable","reason":"Данные игры недоступны"}
+{"v":1,"type":"dd_state","seq":5,"play":true,"extra":"ignored","resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}}}
+{broken json
+{"v":2,"type":"dd_state","seq":6,"play":true,"resources":{}}

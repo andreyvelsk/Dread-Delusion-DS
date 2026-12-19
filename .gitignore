@@ -1,0 +1,15 @@
+# .NET build output
+**/bin/
+**/obj/
+
+# IDE and OS files
+.vs/
+.vscode/
+.DS_Store
+
+# Local game/build dependencies (provided by the parent workspace)
+staging/
+gameFiles/
+
+# Logs and temporary files
+*.log
