@@ -8,6 +8,12 @@ h1 { margin: 2px 0 0; font-size: clamp(23px, 5vw, 30px); font-weight: normal; }
 .sigil { color: #bda77f; font-size: 28px; }
 #status { min-height: 22px; margin: 12px 0; color: #c9b99b; font: 14px system-ui, sans-serif; overflow-wrap: anywhere; }
 #status[data-state="protocol_error"], #status[data-state="unavailable"] { color: #e2a690; }
+#quick-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.quick-slot { min-height: 58px; padding: 8px; background: #241e23; border: 1px solid #51463e; display: flex; flex-direction: column; justify-content: space-between; font: 12px system-ui, sans-serif; overflow: hidden; }
+.quick-slot.active { border-color: #bda77f; box-shadow: inset 0 0 0 1px #bda77f; }
+.slot-icon { width: 32px; height: 32px; object-fit: contain; align-self: center; image-rendering: auto; }
+.slot-number { color: #bda77f; font-weight: bold; }
+.quick-slot span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resources { display: grid; gap: 10px; }
 .resource { background: #241e23; border: 1px solid #51463e; padding: 10px 13px; min-width: 0; }
 .resource-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 16px system-ui, sans-serif; }

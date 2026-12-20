@@ -1,0 +1,128 @@
+# Разработка
+
+## Предусловия
+
+- **.NET SDK** (для сборки плагина и тестов; целевой фреймворк плагина — `net6.0`).
+- **Node.js** (для офлайн-теста страницы).
+- **Python 3** и **adb** (для `droiddeckctl` и управления устройством).
+- Ссылки на игровые сборки в `staging/` (BepInEx, interop-сборки) — предоставляются родительским
+  рабочим пространством, см. [`src/DreadDelusionCompanion.csproj`](../src/DreadDelusionCompanion.csproj:7).
+
+## Сборка
+
+```sh
+dotnet build companion/src/DreadDelusionCompanion.csproj -c Release
+```
+
+Результат: `companion/src/bin/Release/DreadDelusionCompanion.dll`.
+
+Скопируйте DLL в пакет перед установкой:
+
+```sh
+cp companion/src/bin/Release/DreadDelusionCompanion.dll \
+   companion/packages/dreaddelusion/game/BepInEx/plugins/DreadDelusionCompanion/
+```
+
+## Тесты
+
+| Тест | Команда | Что проверяет |
+|---|---|---|
+| Транспорт и протокол | `dotnet run --project companion/tests/TransportTests.csproj -c Release` | Токен, UTF-8, снимок, переподключение, фрагментированный ввод, неблокирующая публикация, разбор команд, дедупликация, структурное сравнение |
+| Кеш иконок | `dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release` | Идентичность спрайта, изменения текстуры/прямоугольника, повтор после ошибки, очистка, ограничение кеша |
+| Страница | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Разбор протокола, store, отрисовка DOM, инкрементальное обновление, иконки |
+
+Тестовые проекты используют общие исходники через `Compile Include` и изолируют артефакты через
+[`tests/Directory.Build.props`](../tests/Directory.Build.props:1).
+
+## Структура пакета
+
+```
+packages/dreaddelusion/
+  companion.json               # манифест: id, версия, link, install, permissions
+  page/                        # страница (index.html, *.js, style.css)
+  game/BepInEx/plugins/DreadDelusionCompanion/DreadDelusionCompanion.dll
+  preview/                     # sample.txt и офлайн-тест страницы
+```
+
+Манифест [`companion.json`](../packages/dreaddelusion/companion.json:1) описывает:
+
+- `link` — TCP-порт, фрейминг, токен;
+- `install.files` — что копировать в папку игры;
+- `install.env` — `WINEDLLOVERRIDES=winhttp=n,b`;
+- `permissions` — `commands` (страница может слать команды).
+
+## Установка на устройство
+
+```sh
+tools/game-control/lease.sh acquire "companion install"
+tools/game-control/ddctl.sh companion push companion/packages/dreaddelusion --app 1574240
+tools/game-control/ddctl.sh companion list
+tools/game-control/lease.sh release
+```
+
+Проверка установленной DLL:
+
+```sh
+tools/game-control/ddctl.sh guest -- sh -c \
+  'sha256sum "/root/.local/share/Steam/steamapps/common/Dread Delusion/windows_content/BepInEx/plugins/DreadDelusionCompanion/DreadDelusionCompanion.dll"'
+```
+
+## Управление устройством
+
+Инструменты в [`tools/game-control/`](../../tools/game-control/README.md:1):
+
+| Скрипт | Назначение |
+|---|---|
+| `lease.sh` | `acquire` / `status` / `release` / `clear-stale` |
+| `ddctl.sh` | обёртка над `droiddeckctl` (подхватывает lease) |
+| `launch.sh` | запуск игры и ожидание фокуса |
+| `run-save.sh` | пропуск интро и загрузка Save1 |
+
+Полезные команды:
+
+```sh
+tools/game-control/ddctl.sh state                 # фаза, фокус, лог-каталог
+tools/game-control/ddctl.sh pacing                # темп кадров
+tools/game-control/ddctl.sh screenshot shots/x.png --display bottom
+tools/game-control/ddctl.sh input pad a           # ввод в игру
+tools/game-control/ddctl.sh quit 1574240          # закрыть игру
+```
+
+## Отладка
+
+- **Лог плагина**: `BepInEx/LogOutput.log` рядом с exe игры. Читать через
+  `ddctl.sh guest -- sh -c 'tail -n 40 "…/BepInEx/LogOutput.log"'`.
+- **Лог игры**: `…/compatdata/1574240/pfx/drive_user/AppData/LocalLow/Lovely Hell Place/Dread Delusion/Player.log`.
+- **Страница**: `chrome://inspect` при включённой отладке; консоль WebView пишется в лог DroidDeck.
+- **Офлайн-проверка страницы**: `node companion/packages/dreaddelusion/preview/test-page.cjs`.
+
+> **Не оставляйте `dd-diag` включённым** во время обычной игры — он даёт статтеры. См.
+> [`performance.md`](performance.md).
+
+## Расширение
+
+### Добавить поле в снимок
+
+1. Добавьте поле в модель ([`ResourceSnapshot`](../src/domain/ResourceSnapshot.cs:1) или
+   [`QuickSlotSnapshot`](../src/domain/QuickSlotSnapshot.cs:1)).
+2. Заполните его в [`DreadDelusionV1Reader.Read`](../src/game-adapter/DreadDelusionV1Reader.cs:34).
+3. Добавьте сериализацию в [`StateSerializer`](../src/protocol/StateSerializer.cs:9).
+4. Учтите поле в [`ResourceSnapshotComparer`](../src/domain/ResourceSnapshotComparer.cs:3), если оно
+   должно влиять на публикацию.
+5. Добавьте разбор и валидацию в [`protocol.js`](../packages/dreaddelusion/page/protocol.js:3) и
+   отрисовку в [`resource-view.js`](../packages/dreaddelusion/page/resource-view.js:11).
+6. Обновите тесты и [`preview/sample.txt`](../packages/dreaddelusion/preview/sample.txt:1).
+
+### Добавить команду
+
+1. Расширьте [`UseCommand`](../src/protocol/UseCommand.cs:5) и его `TryParse`.
+2. Реализуйте выполнение в [`DreadDelusionV1Reader`](../src/game-adapter/DreadDelusionV1Reader.cs:1).
+3. Отправьте команду со страницы в [`app.js`](../packages/dreaddelusion/page/app.js:3).
+4. Добавьте тесты разбора и дедупликации.
+
+## Соглашения
+
+- Одно решение — в одном месте; минимальная правка, решающая задачу.
+- Данные проверяются на границе (разбор входящих сообщений), внутри — доверяем.
+- Unity-объекты читаются только в главном потоке.
+- Изменения сопровождаются тестом, который вызывает код так, как это делает пользователь.

@@ -2,7 +2,7 @@
   "format": 1,
   "id": "dreaddelusion-resources",
   "name": "Dread Delusion Resources",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Dread Delusion Companion",
   "description": "Health, magic and stamina on the DroidDeck bottom screen.",
   "games": [{ "steam": 1574240 }],
@@ -13,5 +13,5 @@
     "args": [],
     "env": { "WINEDLLOVERRIDES": "winhttp=n,b" }
   },
-  "permissions": []
+  "permissions": ["commands"]
 }
