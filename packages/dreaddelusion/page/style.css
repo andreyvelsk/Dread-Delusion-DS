@@ -1,19 +1,87 @@
-:root { color-scheme: dark; --ui-font: Georgia, serif; font-family: var(--ui-font); background: #171419; color: #eee4d0; }
+:root {
+  color-scheme: dark;
+  --ui-font: Georgia, serif;
+  /* Design tokens: the single source of colour for the page. The full set is introduced in the
+     "Page: токены" phase; for now only the values the journal frame needs live here. */
+  --bg: #0e0b09;
+  --bg-glow: #241a14;
+  --gold: #c9a24a;
+  --gold-hi: #e6c063;
+  font-family: var(--ui-font);
+  background: var(--bg);
+  color: #eee4d0;
+}
 /* The game's own UI font (Alagard LT) is applied only after font-loader.js reads it from the game
    files; until then every text uses the fallback stack above. */
 html.game-font { --ui-font: "Alagard", Georgia, serif; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at top, #32262b, #171419 70%); }
-main { width: min(100%, 680px); margin: auto; padding: clamp(14px, 4vw, 28px); }
-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #74604c; padding-bottom: 10px; }
-h1 { margin: 2px 0 0; font-size: clamp(23px, 5vw, 30px); font-weight: normal; }
-.eyebrow { color: #bda77f; font-size: 10px; font-family: var(--ui-font); letter-spacing: .22em; margin: 0; }
-.sigil { color: #bda77f; font-size: 28px; }
-#status { min-height: 22px; margin: 12px 0; color: #c9b99b; font-size: 14px; font-family: var(--ui-font); overflow-wrap: anywhere; }
+html, body { height: 100%; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at top, var(--bg-glow), var(--bg) 70%); }
+
+/* The journal frame. The game's `Main-Journal-Panel` (413x336) is the container background: the
+   tabs sit in its top windows and the content fills its centre. The frame scales uniformly to fit
+   the screen (contain, no stretch): the width takes the larger of the two screen constraints, so
+   the frame fills the screen along its dominant axis and the height follows from the aspect ratio.
+   Every inner element is positioned in % of the frame, so tabs and content stay on their seats at
+   any scale. The background image and the aspect ratio are set at runtime from the journal_asset
+   / journal_assets messages. */
+.journal {
+  position: relative;
+  aspect-ratio: 413 / 336;
+  width: min(100vw, calc(100vh * 413 / 336));
+  background-color: var(--bg);
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Tab buttons in the frame's top windows (positions measured in % of the frame). Windows 3-4 are
+   not implemented and stay as the frame background. */
+.journal-tab {
+  position: absolute;
+  top: 8.9%;
+  width: 16.4%;
+  height: 8.3%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  filter: brightness(0.72) saturate(0.85);
+  transition: filter .12s ease;
+}
+.journal-tab[data-tab="resources"] { left: 17.5%; }
+.journal-tab[data-tab="map"] { left: 36.3%; }
+.journal-tab-icon { display: block; width: 100%; height: 100%; object-fit: fill; }
+/* Active tab: brighter, with a gold frame + glow (as in the game). */
+.journal-tab.on { filter: brightness(1.12) saturate(1.1); }
+.journal-tab.on::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--gold-hi);
+  box-shadow: 0 0 6px 1px var(--gold), inset 0 0 4px var(--gold);
+  pointer-events: none;
+}
+
+/* Content inside the frame's centre (measured: 320x224 at (56,72) in a 413x336 frame). */
+.journal-content {
+  position: absolute;
+  left: 13.56%;
+  top: 21.43%;
+  width: 77.48%;
+  height: 66.67%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.journal-content .tab { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.tab[hidden] { display: none; }
+
+#status { min-height: 22px; margin: 0 0 10px; color: #c9b99b; font-size: 14px; font-family: var(--ui-font); overflow-wrap: anywhere; }
 #status[data-state="protocol_error"], #status[data-state="unavailable"] { color: #e2a690; }
-#quick-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+#quick-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
 .quick-slot { min-height: 58px; padding: 8px; background: #241e23; border: 1px solid #51463e; display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; font-family: var(--ui-font); overflow: hidden; }
-.quick-slot.active { border-color: #bda77f; box-shadow: inset 0 0 0 1px #bda77f; }
+.quick-slot.active { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 .slot-icon { width: 32px; height: 32px; object-fit: contain; align-self: center; image-rendering: auto; }
 .slot-number { color: #bda77f; font-weight: bold; }
 .quick-slot span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -27,10 +95,7 @@ h1 { margin: 2px 0 0; font-size: clamp(23px, 5vw, 30px); font-weight: normal; }
 .fill { height: 100%; width: 0; background: var(--color); }
 .health { --color: #bf6564; } .magic { --color: #8398cb; } .stamina { --color: #b7b975; }
 @media (max-width: 300px) { .name { display: none; } .resource-heading { font-size: 13px; } }
-#tabs { display: flex; gap: 4px; border-bottom: 1px solid #51463e; margin: 10px 0 12px; }
-#tabs button { padding: 6px 12px; color: #bda77f; background: none; border: 0; border-bottom: 2px solid transparent; font-size: 13px; font-family: var(--ui-font); cursor: pointer; }
-#tabs button.on { color: #eee4d0; border-bottom-color: #bda77f; }
-.tab[hidden] { display: none; }
-#map-box { position: relative; width: 100%; height: min(60vh, 420px); background: #100e10; border: 1px solid #51463e; overflow: hidden; touch-action: none; }
+
+#map-box { position: relative; flex: 1 1 auto; min-height: 0; background: #100e10; border: 1px solid #51463e; overflow: hidden; touch-action: none; }
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-#map-status { min-height: 20px; margin: 8px 0 0; color: #c9b99b; font-size: 13px; font-family: var(--ui-font); }
+#map-status { min-height: 20px; margin: 6px 0 0; color: #c9b99b; font-size: 13px; font-family: var(--ui-font); }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="JournalTests.cs" />
+    <Compile Include="ReaderStubs.cs" />
+    <Compile Include="UnitySpriteStubs.cs" />
+    <Compile Include="MapUnityStubs.cs" />
+    <Compile Include="../src/domain/*.cs" Link="domain/%(Filename)%(Extension)" />
+    <Compile Include="../src/protocol/StateSerializer.cs" Link="protocol/StateSerializer.cs" />
+    <Compile Include="../src/game-adapter/JournalSpriteProvider.cs" Link="game-adapter/JournalSpriteProvider.cs" />
+    <Compile Include="../src/game-adapter/SpritePixelReader.cs" Link="game-adapter/SpritePixelReader.cs" />
+    <Compile Include="../src/game-adapter/PngEncoder.cs" Link="game-adapter/PngEncoder.cs" />
+  </ItemGroup>
+</Project>

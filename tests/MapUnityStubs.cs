@@ -78,6 +78,12 @@ namespace UnityEngine.UI
         public bool preserveAspect;
         public Type type;
     }
+
+    public class Button : UnityEngine.Behaviour
+    {
+        public Image? targetGraphic;
+        public bool interactable = true;
+    }
 }
 
 /// <summary>Minimal stub of the game's <c>MapUserInterface</c> for the map provider tests.</summary>

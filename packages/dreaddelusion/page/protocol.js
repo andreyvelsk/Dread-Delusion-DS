@@ -65,6 +65,25 @@
     return { kind: "map_state", open: message.open.slice(), openLandmarks: openLandmarks, player: { south: player.south, west: player.west }, hasCompass: message.hasCompass };
   }
 
+  // journal_assets: static layout (frame aspect ratio + tab ids), no sprites.
+  function parseJournalAssets(message) {
+    if (!Number.isFinite(message.frameWidth) || message.frameWidth <= 0 || !Number.isFinite(message.frameHeight) || message.frameHeight <= 0) return { kind: "error" };
+    if (!Array.isArray(message.tabs)) return { kind: "error" };
+    const tabs = [];
+    for (const tab of message.tabs) {
+      if (!isObject(tab) || typeof tab.id !== "string" || !tab.id) return { kind: "error" };
+      tabs.push({ id: tab.id });
+    }
+    return { kind: "journal_assets", frameWidth: message.frameWidth, frameHeight: message.frameHeight, tabs: tabs };
+  }
+
+  // journal_asset: one journal sprite's PNG data URL, keyed by id ("frame" or a tab id).
+  function parseJournalAsset(message) {
+    if (typeof message.id !== "string" || !message.id) return { kind: "error" };
+    if (!isIcon(message.icon)) return { kind: "error" };
+    return { kind: "journal_asset", id: message.id, icon: message.icon };
+  }
+
   function parse(line) {
     let message;
     try { message = JSON.parse(line); } catch (_) { return { kind: "error" }; }
@@ -79,6 +98,8 @@
     if (message.type === "map_landmarks") return parseMapLandmarks(message);
     if (message.type === "map_landmark") return parseMapLandmark(message);
     if (message.type === "map_state") return parseMapState(message);
+    if (message.type === "journal_assets") return parseJournalAssets(message);
+    if (message.type === "journal_asset") return parseJournalAsset(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };
     if (!message.play) return { kind: "state", seq: message.seq, play: false, resources: null, quickSlots: null };

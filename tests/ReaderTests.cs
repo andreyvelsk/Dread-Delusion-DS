@@ -9,12 +9,15 @@ static class ReaderTests
     public static void Main()
     {
         MapSpriteProvider.Log = _ => { };
+        JournalSpriteProvider.Log = _ => { };
         MapCacheSurvivesUnloadedRegion();
         Console.WriteLine("PASS: map sprite cache survives an unloaded region");
         MapRefreshesRegionsBeforeOpen();
         Console.WriteLine("PASS: map refreshes discovered regions before the in-game map is opened");
         MapLandmarkCacheSurvivesUnloadedRegion();
         Console.WriteLine("PASS: map landmark cache survives an unloaded region and resets on a context change");
+        JournalCacheSurvivesUnloadedRegion();
+        Console.WriteLine("PASS: journal asset cache survives an unloaded region and resets on a context change");
     }
 
     // Defect 1: before the save is loaded (currentMasterRegion == 0) Read must not drop the map
@@ -157,5 +160,67 @@ static class ReaderTests
         var other = new DelusionStats { Id = 8, characterStats = new CharacterStats() };
         reader.ReadMap(other);
         Check(Texture2D.Reads == reads + 2, "context change must re-extract region and landmark sprites");
+    }
+
+    // The journal UI assets are static for a game context, so their cache must survive an unloaded
+    // region (currentMasterRegion == 0) and only reset on a real context change.
+    private static void JournalCacheSurvivesUnloadedRegion()
+    {
+        var panels = new DelusionCharPanels
+        {
+            mainPanel = JournalImage("Main-Journal-Panel", 413, 336, 1),
+            mainTabButtons = new[]
+            {
+                JournalButton("Inventory neutral", 66, 32, 2),
+                JournalButton("Equip neutral", 66, 32, 3),
+                JournalButton("Character neutral", 66, 32, 4),
+                JournalButton("Quests neutral", 66, 32, 5)
+            }
+        };
+        DelusionCharPanels.instance = panels;
+        DelusionRegions.instance = new DelusionRegions { currentMasterRegion = 1 };
+        var stats = new DelusionStats { Id = 7, characterStats = new CharacterStats() };
+
+        var reader = new DreadDelusionV1Reader();
+        int before = Texture2D.Reads;
+        var first = reader.ReadJournal(stats);
+        Check(first != null && first.FrameWidth == 413, "journal must be read");
+        int reads = Texture2D.Reads;
+        Check(reads == before + 3, "journal must extract the frame and two tabs once");
+
+        // Region not loaded: Read must not drop the journal asset cache.
+        DelusionRegions.instance.currentMasterRegion = 0;
+        reader.Read(stats);
+        DelusionRegions.instance.currentMasterRegion = 1;
+        reader.ReadJournal(stats);
+        Check(Texture2D.Reads == reads, "unloaded region must not re-extract journal assets");
+
+        // A real context change (new DelusionStats instance) must re-extract.
+        var other = new DelusionStats { Id = 8, characterStats = new CharacterStats() };
+        reader.ReadJournal(other);
+        Check(Texture2D.Reads == reads + 3, "context change must re-extract journal assets");
+
+        DelusionCharPanels.instance = null;
+    }
+
+    private static GameObject JournalImage(string name, int width, int height, int id)
+    {
+        var go = new GameObject { name = name, activeSelf = true };
+        var image = new Image();
+        image.sprite = new Sprite { name = name, Id = id, texture = new Texture { Id = id + 100, width = width, height = height }, textureRect = new Rect(0, 0, width, height) };
+        go.Add(image);
+        return go;
+    }
+
+    private static Button JournalButton(string name, int width, int height, int id)
+    {
+        var go = new GameObject { name = name, activeSelf = true };
+        var button = new Button();
+        go.Add(button);
+        var image = new Image();
+        image.sprite = new Sprite { name = name, Id = id, texture = new Texture { Id = id + 100, width = width, height = height }, textureRect = new Rect(0, 0, width, height) };
+        go.Add(image);
+        button.targetGraphic = image;
+        return button;
     }
 }

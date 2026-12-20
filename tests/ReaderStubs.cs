@@ -46,6 +46,14 @@ public sealed class DelusionBooks
     public MapUserInterface? mapUI;
 }
 
+// The journal panels carry the frame (mainPanel) and the top-row tab buttons (mainTabButtons).
+public sealed class DelusionCharPanels
+{
+    public static DelusionCharPanels? instance;
+    public UnityEngine.GameObject? mainPanel;
+    public UnityEngine.UI.Button[]? mainTabButtons;
+}
+
 public sealed class GetPlayerMapPos : UnityEngine.MonoBehaviour
 {
     public float southPercentage;

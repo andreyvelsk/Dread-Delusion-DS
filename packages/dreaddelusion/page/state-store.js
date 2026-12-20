@@ -7,9 +7,12 @@
     // open/position state arrive as independent messages (in any order), so they are merged into
     // one object that every published state points at.
     const map = { width: 0, height: 0, regions: [], sprites: {}, open: [], player: null, hasCompass: 0, landmarks: [], landmarkSprites: {}, openLandmarks: [] };
-    let state = { status: "waiting", resources: null, quickSlots: null, reason: "", map: map };
+    // Journal UI assets (frame + tab icons) are likewise merged from independent messages: the
+    // layout (frame aspect ratio + tab ids) and one message per sprite, in any order.
+    const journal = { frameWidth: 0, frameHeight: 0, tabs: [], sprites: {} };
+    let state = { status: "waiting", resources: null, quickSlots: null, reason: "", map: map, journal: journal };
     function publish(status, resources, reason, quickSlots) {
-      state = { status: status, resources: resources, quickSlots: quickSlots || null, reason: reason || "", map: map };
+      state = { status: status, resources: resources, quickSlots: quickSlots || null, reason: reason || "", map: map, journal: journal };
       render(state);
     }
     function republish() { render(state); }
@@ -39,6 +42,10 @@
           map.open = msg.open; map.openLandmarks = msg.openLandmarks; map.player = msg.player; map.hasCompass = msg.hasCompass;
           republish(); return;
         }
+        // Journal layout and sprites are keyed independently, so they merge in any order: a sprite
+        // that arrives before its layout entry is stored by id and picked up on the next draw.
+        if (msg.kind === "journal_assets") { journal.frameWidth = msg.frameWidth; journal.frameHeight = msg.frameHeight; journal.tabs = msg.tabs; republish(); return; }
+        if (msg.kind === "journal_asset") { journal.sprites[msg.id] = msg.icon; republish(); return; }
         if (msg.kind === "status") {
           if (msg.status === "ready") {
             if (state.resources) publish(Object.values(state.resources).some(function (v) { return v === null; }) ? "unavailable" : "ready", state.resources, "", state.quickSlots);

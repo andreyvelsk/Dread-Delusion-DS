@@ -7,17 +7,19 @@ internal sealed class DreadDelusionV1Reader
     private readonly QuickSlotSpriteProvider _sprites = new();
     private readonly MapSpriteProvider _mapSprites = new();
     private readonly MapLandmarkProvider _mapLandmarks = new();
+    private readonly JournalSpriteProvider _journalSprites = new();
     private GetPlayerMapPos? _playerMapPos;
     private long _version;
     private int _contextId;
     private int _mapContextId;
+    private int _journalContextId;
     private bool _mapRefreshed;
     private int _mapRefreshAttempts;
     private string? _lastMapOpenSignature;
     private int _lastMapCompass = -1;
     private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
 
     /// <summary>
     /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
@@ -158,6 +160,25 @@ internal sealed class DreadDelusionV1Reader
                 MapSpriteProvider.Log?.Invoke($"[MAPDIAG] readMap regions={result.Regions.Count} open=[{openSignature}] landmarks={result.Landmarks.Count} openLandmarks=[{landmarkSignature}] south={south:0.####} west={west:0.####} hasCompass={hasCompass}");
             }
             return result;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Reads the journal UI assets (the gothic frame + the two tab icons). The art is static for a
+    /// game context, so the provider extracts and caches it once; only a real context change (a new
+    /// <see cref="DelusionStats"/> instance) re-extracts. Returns <c>null</c> while the journal
+    /// panels are unavailable.
+    /// </summary>
+    public JournalSnapshot? ReadJournal(DelusionStats component)
+    {
+        try
+        {
+            var panels = DelusionCharPanels.instance;
+            if (panels == null) return null;
+            int contextId = component?.GetInstanceID() ?? 0;
+            if (_journalContextId != contextId) _journalContextId = contextId;
+            return _journalSprites.TryRead(panels, contextId);
         }
         catch { return null; }
     }

@@ -8,8 +8,8 @@ const context = { window: {}, console };
 context.window.devicePixelRatio = 1;
 context.window.Image = class { set src(value) { this._src = value; this.naturalWidth = 100; this.naturalHeight = 200; if (this.onload) this.onload(); } get src() { return this._src; } };
 vm.createContext(context);
-for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
-const { DDProtocol, DDStore, DDView, DDMapView, DDBridge } = context.window;
+for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
+const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDBridge } = context.window;
 let latest;
 const store = DDStore.create(s => { latest = s; });
 let onMessage, onStatus;
@@ -212,4 +212,47 @@ const deselectDraws = drawCalls.filter(c => c[0] === 'drawImage');
 assert.ok(deselectDraws.length >= 1, 'landmarks still drawn after deselect');
 assert.equal(deselectDraws[0][4], 150, 'deselected landmark back to normal size');
 assert.ok(!drawCalls.find(c => c[0] === 'fillText'), 'label hidden after deselect');
-console.log('Page protocol, store, bridge, sample, map, landmark and DOM rendering tests passed');
+// --- journal: protocol validation, store merging, frame + tab rendering, tab switching ---
+const journalAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}]};
+assert.equal(DDProtocol.parse(JSON.stringify(journalAssets)).kind, 'journal_assets');
+const journalFrame = {v:1,type:'journal_asset',id:'frame',icon:'data:image/png;base64,iVBORw0KGgo='};
+assert.equal(DDProtocol.parse(JSON.stringify(journalFrame)).kind, 'journal_asset');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'journal_asset',id:'x',icon:'https://example.com/x.png'})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'journal_asset',id:'',icon:'data:image/png;base64,iVBORw0KGgo='})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'journal_assets',frameWidth:0,frameHeight:336,tabs:[]})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:''}]})).kind, 'error');
+// A sprite may arrive before the layout: the store must keep it (order independence).
+const journalStore = DDStore.create(s => { latest = s; });
+journalStore.bridgeStatus('connected');
+journalStore.message(JSON.stringify({v:1,type:'journal_asset',id:'inventory',icon:'data:image/png;base64,iVBORw0KGgo='}));
+journalStore.message(JSON.stringify(journalAssets));
+assert.equal(latest.journal.frameWidth, 413);
+assert.equal(latest.journal.frameHeight, 336);
+assert.equal(latest.journal.tabs.length, 2);
+assert.equal(latest.journal.sprites.inventory, 'data:image/png;base64,iVBORw0KGgo=');
+// Rendering: the frame becomes the container background, the tab icons land in the buttons and the
+// default (resources) tab is highlighted. A tab switch moves the highlight and the visible panel.
+function fakeImg() { const o = { _src: null, getAttribute(n) { return n === 'src' ? o._src : null; } }; Object.defineProperty(o, 'src', { get() { return o._src; }, set(v) { o._src = v; } }); return o; }
+function fakeTabButton(tab, icon) { const img = fakeImg(); const cls = new Set(); return { dataset: { tab, icon }, querySelector: sel => sel === '.journal-tab-icon' ? img : null, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); } }, addEventListener() {}, _img: img, _cls: cls }; }
+const journalEl = { style: {} };
+const tabResources = fakeTabButton('resources', 'inventory');
+const tabMap = fakeTabButton('map', 'quest');
+const panelResources = { id: 'resources', hidden: false };
+const panelMap = { id: 'map', hidden: true };
+const prevGetById = context.document.getElementById;
+context.document.getElementById = id => id === 'journal' ? journalEl : prevGetById(id);
+context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabResources, tabMap] : [panelResources, panelMap];
+const journalIcon = 'data:image/png;base64,iVBORw0KGgo=';
+DDJournalView.render({frameWidth: 413, frameHeight: 336, sprites: {frame: journalIcon, inventory: journalIcon, quest: journalIcon}});
+assert.equal(journalEl.style.backgroundImage, "url('" + journalIcon + "')");
+assert.equal(journalEl.style.aspectRatio, '413 / 336');
+assert.equal(tabResources._img.src, journalIcon);
+assert.equal(tabMap._img.src, journalIcon);
+assert.ok(tabResources._cls.has('on'), 'resources tab active by default');
+assert.ok(!tabMap._cls.has('on'), 'map tab inactive by default');
+DDJournalView.showTab('map');
+assert.ok(tabMap._cls.has('on'), 'map tab active after switch');
+assert.ok(!tabResources._cls.has('on'), 'resources tab inactive after switch');
+assert.equal(panelMap.hidden, false);
+assert.equal(panelResources.hidden, true);
+console.log('Page protocol, store, bridge, sample, map, landmark, journal and DOM rendering tests passed');

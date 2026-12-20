@@ -86,4 +86,25 @@ internal static class StateSerializer
         player = new { south = snapshot.South, west = snapshot.West },
         hasCompass = snapshot.HasCompass
     });
+
+    /// <summary>
+    /// Static journal layout: the frame's aspect ratio and the tab ids (no sprites). Sent once when
+    /// the journal assets become available. The frame and tab icons follow as separate
+    /// <c>journal_asset</c> messages.
+    /// </summary>
+    public static string SerializeJournalAssets(JournalSnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "journal_assets",
+        frameWidth = snapshot.FrameWidth, frameHeight = snapshot.FrameHeight,
+        tabs = snapshot.Tabs.Select(tab => new { id = tab.Id }).ToArray()
+    });
+
+    /// <summary>
+    /// One journal sprite's PNG data URL, keyed by id (<c>frame</c> or a tab id). Sent once per
+    /// sprite.
+    /// </summary>
+    public static string SerializeJournalAsset(string id, string icon) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "journal_asset", id, icon
+    });
 }

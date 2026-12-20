@@ -9,19 +9,12 @@
     latest = state;
     window.DDView.render(state, use);
     window.DDMapView.render(state.map);
+    window.DDJournalView.render(state.journal);
   });
   window.DDView.render({ status: "waiting", resources: null, reason: "" });
   // The game's own font is read from the game files at runtime; when it lands, redraw the map so
   // its canvas label uses it too (the DOM texts pick it up through the CSS variable).
   if (window.DDFont) window.DDFont.load().then(function () { window.DDMapView.render(latest.map); });
-  const tabs = document.querySelectorAll("#tabs button");
-  for (const tab of tabs) {
-    tab.addEventListener("click", function () {
-      for (const other of tabs) other.classList.toggle("on", other === tab);
-      for (const panel of document.querySelectorAll(".tab")) panel.hidden = panel.id !== tab.dataset.tab;
-      // The canvas has no size while its tab is hidden, so re-render once it becomes visible.
-      if (tab.dataset.tab === "map") window.DDMapView.render(latest.map);
-    });
-  }
+  // Tab switching (highlight + visible section) lives in the journal view, which owns the frame.
   window.DDBridge.connect(store);
 })();

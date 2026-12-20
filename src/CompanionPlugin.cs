@@ -19,6 +19,7 @@ public sealed class CompanionPlugin : BasePlugin
     private bool _mapErrorLogged;
     private bool _mapDiagLogged;
     private bool _mapAssetsLogged;
+    private bool _journalErrorLogged;
     public override void Load()
     {
         string? token = Environment.GetEnvironmentVariable("DROIDDECK_COMPANION_TOKEN");
@@ -31,6 +32,7 @@ public sealed class CompanionPlugin : BasePlugin
         _transport.Start();
         _instance = this;
         MapSpriteProvider.Log = message => Log.LogInfo(message);
+        JournalSpriteProvider.Log = message => Log.LogInfo(message);
         CompanionRuntime.Log = message => Log.LogInfo(message);
         try
         {
@@ -65,6 +67,10 @@ public sealed class CompanionPlugin : BasePlugin
             }
         }
         catch (Exception e) { if (!self._mapErrorLogged) { self.Log.LogError("Map state unavailable: " + e.Message); self._mapErrorLogged = true; } }
+        // Journal UI assets: the gothic frame and the two tab icons are static, so they are
+        // extracted once and only re-sent after a reconnect (the runtime tracks the epoch).
+        try { self._runtime.PublishJournal(self._reader.ReadJournal(__instance)); }
+        catch (Exception e) { if (!self._journalErrorLogged) { self.Log.LogError("Journal assets unavailable: " + e.Message); self._journalErrorLogged = true; } }
         if (!self._mapDiagLogged)
         {
             var diag = self._reader.MapDiagnostics(__instance);
