@@ -1,9 +1,20 @@
 using System;
 
+public sealed class ItemDefinition
+{
+    public string? itemID;
+}
+
 public sealed class ItemInstance
 {
     public UnityEngine.Sprite? Sprite;
+    public string? itemInstanceID;
+    public ItemDefinition? item;
+    public string rarity = "";
+    public int amount;
+    public string? Name;
     public UnityEngine.Sprite? ReturnItemSprite() => Sprite;
+    public string? ReturnItemName() => Name;
 }
 
 namespace UnityEngine
@@ -13,6 +24,8 @@ namespace UnityEngine
         public int Id;
         public int GetInstanceID() => Id;
         public static void Destroy(Object value) { }
+        public static Object? FindObjectOfTypeResult;
+        public static T? FindObjectOfType<T>() where T : Object => FindObjectOfTypeResult as T;
     }
     public enum SpritePackingRotation { None, Other }
     public enum RenderTextureFormat { ARGB32 }
@@ -30,6 +43,7 @@ namespace UnityEngine
     }
     public sealed class Sprite : Object
     {
+        public string name = "";
         public bool packed;
         public SpritePackingRotation packingRotation;
         public Texture texture = new();

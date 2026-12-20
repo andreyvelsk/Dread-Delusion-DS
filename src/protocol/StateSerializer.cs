@@ -22,4 +22,41 @@ internal static class StateSerializer
             }).ToArray() : null
         }
     });
+
+    /// <summary>
+    /// Static map layout: container size and the rectangle of every region (no sprites). Sent
+    /// once, when the map becomes available. The sprites follow as separate <c>map_asset</c>
+    /// messages because the combined payload exceeds the transport line limit.
+    /// </summary>
+    public static string SerializeMapAssets(MapSnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "map_assets",
+        width = snapshot.Width, height = snapshot.Height,
+        regions = snapshot.Regions.Select(region => new
+        {
+            id = region.Id,
+            x = region.X, y = region.Y, w = region.W, h = region.H,
+            rotation = region.Rotation, scaleX = region.ScaleX, scaleY = region.ScaleY
+        }).ToArray()
+    });
+
+    /// <summary>
+    /// One region's PNG data URL. Sent once per region (the sprite is too large to share a line
+    /// with the others).
+    /// </summary>
+    public static string SerializeMapAsset(string id, string icon) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "map_asset", id, icon
+    });
+
+    /// <summary>
+    /// Dynamic map state (open regions + player position + compass). Sent on change.
+    /// </summary>
+    public static string SerializeMapState(MapSnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "map_state",
+        open = snapshot.Open.ToArray(),
+        player = new { south = snapshot.South, west = snapshot.West },
+        hasCompass = snapshot.HasCompass
+    });
 }

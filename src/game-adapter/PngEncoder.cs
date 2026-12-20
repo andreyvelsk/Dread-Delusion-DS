@@ -5,7 +5,9 @@ namespace DreadDelusionCompanion.GameAdapter;
 
 internal static class PngEncoder
 {
-    public static string DataUrl(int width, int height, byte[] rgba)
+    public static string DataUrl(int width, int height, byte[] rgba) => DataUrl(width, height, rgba, CompressionLevel.Fastest);
+
+    public static string DataUrl(int width, int height, byte[] rgba, CompressionLevel level)
     {
         using var output = new MemoryStream();
         output.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
@@ -13,7 +15,7 @@ internal static class PngEncoder
         using var raw = new MemoryStream();
         for (int row = 0; row < height; row++) { raw.WriteByte(0); raw.Write(rgba, row * width * 4, width * 4); }
         using var compressed = new MemoryStream();
-        using (var zlib = new ZLibStream(compressed, CompressionLevel.Fastest, true)) raw.WriteTo(zlib);
+        using (var zlib = new ZLibStream(compressed, level, true)) raw.WriteTo(zlib);
         Chunk(output, "IDAT", compressed.ToArray()); Chunk(output, "IEND", Array.Empty<byte>());
         return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
     }

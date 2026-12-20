@@ -29,7 +29,10 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 |---|---|---|
 | Транспорт и протокол | `dotnet run --project companion/tests/TransportTests.csproj -c Release` | Токен, UTF-8, снимок, переподключение, фрагментированный ввод, неблокирующая публикация, разбор команд, дедупликация, структурное сравнение |
 | Кеш иконок | `dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release` | Идентичность спрайта, изменения текстуры/прямоугольника, повтор после ошибки, очистка, ограничение кеша |
-| Страница | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Разбор протокола, store, отрисовка DOM, инкрементальное обновление, иконки |
+| Карта | `dotnet run --project companion/tests/MapTests.csproj -c Release` | Раскладка, ресемплер, ограничение размера, сравнение, сериализация, провайдер |
+| Кеш карты | `dotnet run --project companion/tests/ReaderTests.csproj -c Release` | Кеш спрайтов карты переживает незагруженный регион; смена контекста его сбрасывает |
+| Переподключение карты | `dotnet run --project companion/tests/RuntimeTests.csproj -c Release` | `map_assets` и `map_state` переотправляются после переподключения |
+| Страница | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Разбор протокола, store, отрисовка DOM, инкрементальное обновление, иконки, карта |
 
 Тестовые проекты используют общие исходники через `Compile Include` и изолируют артефакты через
 [`tests/Directory.Build.props`](../tests/Directory.Build.props:1).

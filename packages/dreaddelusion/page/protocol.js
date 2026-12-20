@@ -1,5 +1,45 @@
 (function (root) {
   "use strict";
+  const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+  // Must match the plugin's MapSpriteProvider.MaxAssetBase64 and stay below DroidDeck's 1 MiB
+  // line limit. Raised from 350 000 so map region sprites are downscaled as little as possible.
+  const MAX_ICON_LENGTH = 900000;
+
+  function isObject(value) { return !!value && typeof value === "object" && !Array.isArray(value); }
+  function isIcon(value) { return typeof value === "string" && value.length <= MAX_ICON_LENGTH && PNG_DATA_URL.test(value); }
+
+  // map_assets: static layout (container size + region rectangles), no sprites.
+  function parseMapAssets(message) {
+    if (!Number.isFinite(message.width) || message.width <= 0 || !Number.isFinite(message.height) || message.height <= 0) return { kind: "error" };
+    if (!Array.isArray(message.regions)) return { kind: "error" };
+    const regions = [];
+    for (const region of message.regions) {
+      if (!isObject(region) || typeof region.id !== "string" || !region.id) return { kind: "error" };
+      if (!Number.isFinite(region.x) || !Number.isFinite(region.y) || !Number.isFinite(region.w) || !Number.isFinite(region.h) || region.w <= 0 || region.h <= 0) return { kind: "error" };
+      if (!Number.isFinite(region.rotation) || !Number.isFinite(region.scaleX) || !Number.isFinite(region.scaleY)) return { kind: "error" };
+      regions.push({ id: region.id, x: region.x, y: region.y, w: region.w, h: region.h, rotation: region.rotation, scaleX: region.scaleX, scaleY: region.scaleY });
+    }
+    return { kind: "map_assets", width: message.width, height: message.height, regions: regions };
+  }
+
+  // map_asset: one region's PNG data URL, keyed by id.
+  function parseMapAsset(message) {
+    if (typeof message.id !== "string" || !message.id) return { kind: "error" };
+    if (!isIcon(message.icon)) return { kind: "error" };
+    return { kind: "map_asset", id: message.id, icon: message.icon };
+  }
+
+  // map_state: which regions are open, the player position and the compass flag.
+  function parseMapState(message) {
+    if (!Array.isArray(message.open) || message.open.some(id => typeof id !== "string")) return { kind: "error" };
+    const player = message.player;
+    if (!isObject(player)) return { kind: "error" };
+    if (!Number.isFinite(player.south) || player.south < 0 || player.south > 1) return { kind: "error" };
+    if (!Number.isFinite(player.west) || player.west < 0 || player.west > 1) return { kind: "error" };
+    if (message.hasCompass !== 0 && message.hasCompass !== 1) return { kind: "error" };
+    return { kind: "map_state", open: message.open.slice(), player: { south: player.south, west: player.west }, hasCompass: message.hasCompass };
+  }
+
   function parse(line) {
     let message;
     try { message = JSON.parse(line); } catch (_) { return { kind: "error" }; }
@@ -9,6 +49,9 @@
       if (!["loading", "ready", "unavailable"].includes(message.status)) return { kind: "ignore" };
       return { kind: "status", status: message.status, reason: typeof message.reason === "string" ? message.reason : "" };
     }
+    if (message.type === "map_assets") return parseMapAssets(message);
+    if (message.type === "map_asset") return parseMapAsset(message);
+    if (message.type === "map_state") return parseMapState(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };
     if (!message.play) return { kind: "state", seq: message.seq, play: false, resources: null, quickSlots: null };
@@ -28,7 +71,7 @@
     if (!Array.isArray(quickSlots.slots) || quickSlots.slots.length !== 6) return { kind: "error" };
     const slots = quickSlots.slots.map(item => item === null ? null :
       item && typeof item === "object" && typeof item.instanceId === "string" && typeof item.name === "string" && Number.isSafeInteger(item.amount)
-        ? { instanceId: item.instanceId, itemId: String(item.itemId || ""), name: item.name, rarity: String(item.rarity || ""), amount: item.amount, icon: typeof item.icon === "string" && item.icon.length <= 350000 && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(item.icon) ? item.icon : null }
+        ? { instanceId: item.instanceId, itemId: String(item.itemId || ""), name: item.name, rarity: String(item.rarity || ""), amount: item.amount, icon: isIcon(item.icon) ? item.icon : null }
         : null);
     if (slots.some((item, i) => quickSlots.slots[i] !== null && item === null)) return { kind: "error" };
     if (quickSlots.activeIndex !== null && (!Number.isSafeInteger(quickSlots.activeIndex) || quickSlots.activeIndex < 0 || quickSlots.activeIndex >= 6)) return { kind: "error" };

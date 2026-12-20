@@ -19,11 +19,14 @@
 | `CompanionRuntime` | [`src/application/CompanionRuntime.cs`](../src/application/CompanionRuntime.cs:1) | Очередь команд, дедупликация, публикация снимков |
 | `DreadDelusionV1Reader` | [`src/game-adapter/DreadDelusionV1Reader.cs`](../src/game-adapter/DreadDelusionV1Reader.cs:1) | Чтение состояния игры и выполнение команд |
 | `QuickSlotSpriteProvider` | [`src/game-adapter/QuickSlotSpriteProvider.cs`](../src/game-adapter/QuickSlotSpriteProvider.cs:1) | Извлечение иконок из Unity-спрайтов + кеш |
+| `MapSpriteProvider` | [`src/game-adapter/MapSpriteProvider.cs`](../src/game-adapter/MapSpriteProvider.cs:17) | Извлечение спрайтов и раскладки регионов карты + кеш |
+| `MapLayout` / `SpritePixelReader` / `PixelResampler` | [`src/game-adapter/`](../src/game-adapter/) | Раскладка региона, чтение пикселей спрайта, даунскейл |
 | `PngEncoder` | [`src/game-adapter/PngEncoder.cs`](../src/game-adapter/PngEncoder.cs:1) | Кодирование RGBA в PNG data URL |
 | `TcpLineClient` | [`src/transport/TcpLineClient.cs`](../src/transport/TcpLineClient.cs:1) | TCP-клиент, построчный фрейминг, переподключение |
 | `StateSerializer` | [`src/protocol/StateSerializer.cs`](../src/protocol/StateSerializer.cs:1) | Сериализация снимка в JSON |
 | `UseCommand` / `CommandDeduplicator` | [`src/protocol/UseCommand.cs`](../src/protocol/UseCommand.cs:1) | Разбор команд и защита от повторов |
 | `ResourceSnapshot` / `QuickSlotSnapshot` | [`src/domain/`](../src/domain/) | Модели состояния |
+| `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Модель карты и раздельное сравнение ассетов/состояния |
 | `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Структурное сравнение снимков |
 
 ### Страница (`packages/dreaddelusion/page/`)
@@ -31,10 +34,11 @@
 | Компонент | Файл | Ответственность |
 |---|---|---|
 | `DDProtocol` | [`page/protocol.js`](../packages/dreaddelusion/page/protocol.js:1) | Разбор и валидация входящих сообщений |
-| `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Состояние страницы, порядок `seq`, статусы |
+| `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Состояние страницы, порядок `seq`, статусы, данные карты |
 | `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Отрисовка ресурсов и ячеек |
+| `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas-отрисовка карты, зум/пан |
 | `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Подключение к `window.droiddeck` |
-| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, отправка `quick_use` |
+| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, вкладки, отправка `quick_use` |
 
 ## Поток данных
 
@@ -43,7 +47,6 @@
 ```
 DelusionStats.SlowUpdate (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnStats
-       ├─ троттлинг чтения: не чаще 30 Гц (dirty → сразу)
        └─ DreadDelusionV1Reader.Read
             ├─ characterStats → health / magic / stamina
             └─ DelusionEquipment.eqpUseables → 6 ячеек
@@ -51,12 +54,34 @@ DelusionStats.SlowUpdate (Unity main thread)
        └─ CompanionRuntime.Publish
             ├─ ResourceSnapshotComparer.StructuralEquals  (нет изменений → выход)
             ├─ стабилизация версии ячеек
-            └─ StateSerializer.Serialize → TcpLineClient.Publish (latest-wins, ≤ 30 Гц)
+            └─ StateSerializer.Serialize → TcpLineClient.Publish (latest-wins)
 ```
 
 `TcpLineClient` держит только **последний** снимок и отправляет его в фоновом потоке. Промежуточные
-снимки не накапливаются. Чтение ограничено 30 Гц (после команды — сразу), а отправка снимка — не
-чаще 30 Гц: изменения внутри окна схлопываются в последний (latest-wins).
+снимки не накапливаются. Снимок отправляется **сразу при изменении** (без окна частоты), поэтому
+страница получает максимально свежие значения. Чтение выполняется на каждом игровом тике — оно
+дешёвое, так как иконки закешированы, а идентичные снимки не сериализуются.
+
+### Публикация карты (игра → страница)
+
+```
+DelusionStats.SlowUpdate (Unity main thread)
+  └─ Harmony postfix → CompanionPlugin.OnStats
+       └─ DreadDelusionV1Reader.ReadMap
+            ├─ DelusionBooks.mapUI → MapSpriteProvider.TryRead
+            │    ├─ ассеты (спрайты + раскладка) — извлекаются один раз, кеш по contextId
+            │    └─ activeSelf регионов → open
+            └─ GetPlayerMapPos → south / west; mapUI.hasCompass
+       └─ CompanionRuntime.PublishMap
+            ├─ MapSnapshotComparer.AssetsEqual  (нет изменений → ассеты не шлются)
+            │    └─ StateSerializer.SerializeMapAssets + SerializeMapAsset → TcpLineClient.Send
+            └─ MapSnapshotComparer.StateEquals  (нет изменений → состояние не шлётся)
+                 └─ StateSerializer.SerializeMapState → TcpLineClient.Send
+```
+
+Ассеты карты (`map_assets` + `map_asset`) уходят один раз при появлении карты и повторно после
+переподключения; состояние (`map_state`) — при изменении и тоже повторно после переподключения.
+Подробнее: [`map.md`](map.md).
 
 ### Выполнение команды (страница → игра)
 
@@ -99,8 +124,9 @@ DelusionPlayerActions.Update (Unity main thread)
    и `DROIDDECK_COMPANION_PORT`, создаёт транспорт и runtime, ставит Harmony-патчи.
 2. **Подключение.** `TcpLineClient` подключается к `127.0.0.1:20001`, отправляет токен первой
    строкой, затем — последний снимок.
-3. **Работа.** `SlowUpdate` читает состояние не чаще 30 Гц (после команды — сразу); при изменении
-   снимок публикуется, но не чаще 30 Гц. При каждом `Update` обрабатывается не более одной команды.
+3. **Работа.** `SlowUpdate` читает состояние на каждом тике; при изменении снимок публикуется сразу.
+   При каждом `Update` обрабатывается не более одной команды. Страница сглаживает полоски ресурсов,
+   чтобы они выглядели плавно при дискретных снимках.
 4. **Разрыв.** При потере соединения транспорт переподключается с экспоненциальной задержкой
    (250 мс → 5 с) и повторяет последний снимок.
 5. **Выгрузка.** `CompanionPlugin.Unload` останавливает транспорт и очищает кеш иконок.
@@ -117,4 +143,5 @@ DelusionPlayerActions.Update (Unity main thread)
 
 - Формат сообщений: [`protocol.md`](protocol.md)
 - Работа с игрой: [`game-adapter.md`](game-adapter.md)
+- Карта: [`map.md`](map.md)
 - Производительность: [`performance.md`](performance.md)

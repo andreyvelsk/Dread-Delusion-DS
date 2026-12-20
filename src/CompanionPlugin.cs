@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
@@ -17,9 +16,9 @@ public sealed class CompanionPlugin : BasePlugin
     private CompanionRuntime? _runtime;
     private readonly DreadDelusionV1Reader _reader = new();
     private bool _errorLogged;
-    private long _lastReadTicks;
-    // Game data changes slowly; reading more than 30 times per second only wastes main-thread time.
-    private static readonly long ReadIntervalTicks = (long)(Stopwatch.Frequency / 30.0);
+    private bool _mapErrorLogged;
+    private bool _mapDiagLogged;
+    private bool _mapAssetsLogged;
     public override void Load()
     {
         string? token = Environment.GetEnvironmentVariable("DROIDDECK_COMPANION_TOKEN");
@@ -31,6 +30,8 @@ public sealed class CompanionPlugin : BasePlugin
         _runtime = new CompanionRuntime(_transport);
         _transport.Start();
         _instance = this;
+        MapSpriteProvider.Log = message => Log.LogInfo(message);
+        CompanionRuntime.Log = message => Log.LogInfo(message);
         try
         {
             var method = AccessTools.Method(typeof(DelusionStats), "SlowUpdate") ?? throw new MissingMethodException("DelusionStats.SlowUpdate");
@@ -45,13 +46,30 @@ public sealed class CompanionPlugin : BasePlugin
     {
         var self = _instance;
         if (self?._runtime == null) return;
-        long now = Stopwatch.GetTimestamp();
-        // A command was just executed: read immediately so its result reaches the page without delay.
-        if (!self._runtime.Dirty && now - self._lastReadTicks < ReadIntervalTicks) return;
-        self._lastReadTicks = now;
-        self._runtime.ClearDirty();
+        // Read on every game tick so the page always has the freshest values to interpolate.
+        // The read is cheap: icons are cached and identical snapshots are not serialized or sent.
         try { self._runtime.Publish(self._reader.Read(__instance)); }
         catch (Exception e) { self._reader.ClearContext(); self._runtime.Publish(DreadDelusionCompanion.Domain.ResourceSnapshot.Unavailable); if (!self._errorLogged) { self.Log.LogError("Game state unavailable: " + e.Message); self._errorLogged = true; } }
+        // Map: assets are extracted once and cached; only the open state and player position are
+        // re-read each tick. The snapshot is sent only when it changes.
+        try
+        {
+            var map = self._reader.ReadMap(__instance);
+            self._runtime.PublishMap(map);
+            if (!self._mapAssetsLogged && map != null && map.Regions.Count > 0)
+            {
+                self._mapAssetsLogged = true;
+                long total = 0;
+                foreach (var region in map.Regions) total += region.Icon.Length;
+                self.Log.LogInfo($"[MAPASSETS] regions={map.Regions.Count} container={map.Width}x{map.Height} totalBase64={total}");
+            }
+        }
+        catch (Exception e) { if (!self._mapErrorLogged) { self.Log.LogError("Map state unavailable: " + e.Message); self._mapErrorLogged = true; } }
+        if (!self._mapDiagLogged)
+        {
+            var diag = self._reader.MapDiagnostics(__instance);
+            if (diag != null) { self.Log.LogInfo(diag); self._mapDiagLogged = true; }
+        }
     }
     private static void OnUpdate()
     {

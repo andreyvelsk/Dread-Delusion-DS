@@ -1,0 +1,132 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace UnityEngine
+{
+    public class Component : Object
+    {
+        public GameObject gameObject = null!;
+        public Transform transform = null!;
+    }
+
+    public class Behaviour : Component { public bool enabled = true; }
+
+    public class MonoBehaviour : Behaviour { }
+
+    public class Transform : Component
+    {
+        public string name = "";
+        public Vector3 position;
+        public Vector3 localPosition;
+        public Vector3 lossyScale = new(1, 1, 1);
+        public Transform? parent;
+        public Vector3 InverseTransformPoint(Vector3 point) => new(point.x - position.x, point.y - position.y, point.z - position.z);
+    }
+
+    public class RectTransform : Transform
+    {
+        public Vector2 anchoredPosition;
+        public Vector2 sizeDelta;
+        public Vector2 pivot = new(0.5f, 0.5f);
+        public Vector2 anchorMin;
+        public Vector2 anchorMax;
+        public Vector3 localScale = new(1, 1, 1);
+        public Quaternion localRotation;
+        public Rect rect;
+    }
+
+    public class GameObject : Object
+    {
+        public string name = "";
+        public bool activeSelf;
+        public Transform transform = new();
+        private readonly List<Component> _components = new();
+
+        public void Add(Component component) { component.gameObject = this; component.transform = transform; _components.Add(component); }
+        public T? GetComponent<T>() where T : Component => _components.OfType<T>().FirstOrDefault();
+        public T? GetComponentInChildren<T>(bool includeInactive) where T : Component => _components.OfType<T>().FirstOrDefault();
+    }
+
+    public struct Vector2
+    {
+        public float x, y;
+        public Vector2(float x, float y) { this.x = x; this.y = y; }
+    }
+
+    public struct Vector3
+    {
+        public float x, y, z;
+        public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
+    }
+
+    public struct Quaternion { public Vector3 eulerAngles; }
+}
+
+namespace UnityEngine.UI
+{
+    public class Image : UnityEngine.Behaviour
+    {
+        public enum Type { Simple, Sliced, Tiled, Filled }
+        public UnityEngine.Sprite? sprite;
+        public UnityEngine.RectTransform rectTransform = new();
+        public bool preserveAspect;
+        public Type type;
+    }
+}
+
+/// <summary>Minimal stub of the game's <c>MapUserInterface</c> for the map provider tests.</summary>
+public class MapUserInterface : UnityEngine.MonoBehaviour
+{
+    public UnityEngine.RectTransform mapFullTransform = new();
+    public UnityEngine.RectTransform? playerIconRect;
+    public int hasCompass;
+
+    public UnityEngine.GameObject? hallowMid, hallowWest, hallowEast, hallowSouth;
+    public UnityEngine.GameObject? endlessNorth, endlessMid, endlessSouth;
+    public UnityEngine.GameObject? clockworkNorth, clockworkMid, clockworkSouth;
+    public UnityEngine.GameObject? endgameNE, endgameNW, endgameSE, endgameSW;
+    public UnityEngine.GameObject? pwyllNorth, pwyllEast, pwyllWest;
+
+    /// <summary>Regions the game considers discovered; <see cref="RefreshData"/> activates them.</summary>
+    public readonly HashSet<string> discovered = new();
+
+    /// <summary>Number of times the game's <c>RefreshData</c> was invoked.</summary>
+    public int refreshDataCalls;
+
+    /// <summary>
+    /// Stub of the game's <c>MapUserInterface.RefreshData</c>: the real method activates the
+    /// discovered region GameObjects (called from <c>OnEnable</c> when the map is opened). The
+    /// stub activates the regions listed in <see cref="discovered"/>.
+    /// </summary>
+    public void RefreshData()
+    {
+        refreshDataCalls++;
+        foreach (var name in discovered)
+        {
+            var go = GetRegion(name);
+            if (go != null) go.activeSelf = true;
+        }
+    }
+
+    private UnityEngine.GameObject? GetRegion(string name) => name switch
+    {
+        "hallowMid" => hallowMid,
+        "hallowWest" => hallowWest,
+        "hallowEast" => hallowEast,
+        "hallowSouth" => hallowSouth,
+        "endlessNorth" => endlessNorth,
+        "endlessMid" => endlessMid,
+        "endlessSouth" => endlessSouth,
+        "clockworkNorth" => clockworkNorth,
+        "clockworkMid" => clockworkMid,
+        "clockworkSouth" => clockworkSouth,
+        "endgameNE" => endgameNE,
+        "endgameNW" => endgameNW,
+        "endgameSE" => endgameSE,
+        "endgameSW" => endgameSW,
+        "pwyllNorth" => pwyllNorth,
+        "pwyllEast" => pwyllEast,
+        "pwyllWest" => pwyllWest,
+        _ => null
+    };
+}

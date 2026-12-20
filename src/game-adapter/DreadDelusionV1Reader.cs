@@ -5,10 +5,26 @@ namespace DreadDelusionCompanion.GameAdapter;
 internal sealed class DreadDelusionV1Reader
 {
     private readonly QuickSlotSpriteProvider _sprites = new();
+    private readonly MapSpriteProvider _mapSprites = new();
+    private GetPlayerMapPos? _playerMapPos;
     private long _version;
     private int _contextId;
+    private int _mapContextId;
+    private bool _mapRefreshed;
+    private int _mapRefreshAttempts;
+    private string? _lastMapOpenSignature;
+    private int _lastMapCompass = -1;
+    private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _contextId = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+
+    /// <summary>
+    /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
+    /// sprite cache is deliberately kept: it is static for the game context and is only cleared on
+    /// a real context change or an explicit reset (<see cref="ClearContext"/>). Clearing it here
+    /// would re-extract every region sprite on every tick before the save is loaded.
+    /// </summary>
+    private void ClearQuickSlots() { _sprites.Clear(); }
     public bool Use(DelusionStats component, Protocol.UseCommand command, ResourceSnapshot? current)
     {
         var slots = DelusionEquipment.instance?.eqpUseables;
@@ -37,7 +53,7 @@ internal sealed class DreadDelusionV1Reader
         var regions = DelusionRegions.instance;
         if (stats == null || regions == null || (int)regions.currentMasterRegion == 0)
         {
-            ClearContext();
+            ClearQuickSlots();
             return ResourceSnapshot.Unavailable;
         }
         int contextId = component!.GetInstanceID();
@@ -82,4 +98,120 @@ internal sealed class DreadDelusionV1Reader
             ? new ResourceValue(current, max)
             : null;
     }
+
+    /// <summary>
+    /// Reads the map snapshot: cached region sprites + layout, the open/closed state of each
+    /// region, the player position and the compass flag. Returns <c>null</c> when the map UI is
+    /// unavailable. Every game field read is guarded by <c>try/catch</c>.
+    /// </summary>
+    public MapSnapshot? ReadMap(DelusionStats component)
+    {
+        try
+        {
+            var mapUI = DelusionBooks.instance?.mapUI;
+            if (mapUI == null) return null;
+            int contextId = component?.GetInstanceID() ?? 0;
+            if (_mapContextId != contextId) { _mapContextId = contextId; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+            var snapshot = _mapSprites.TryRead(mapUI, contextId);
+            if (snapshot == null) return null;
+            // The game only activates the discovered region GameObjects when the map is opened
+            // (MapUserInterface.OnEnable -> RefreshData), so before the first open every region is
+            // inactive and the page shows "open the map in game". Call RefreshData once per
+            // context, as soon as the save is loaded, so the discovered regions are activated
+            // without opening the in-game map. Retry a few times while the open list is still empty
+            // (the save/map data may not be fully loaded on the first tick). Guarded by try/catch:
+            // if the game method is unavailable the previous behaviour (regions appear after the
+            // map is opened) is kept.
+            var regions = DelusionRegions.instance;
+            if (regions != null && (int)regions.currentMasterRegion != 0 && _mapRefreshAttempts < 3
+                && (!_mapRefreshed || snapshot.Open.Count == 0))
+            {
+                _mapRefreshAttempts++;
+                try { mapUI.RefreshData(); _mapRefreshed = true; } catch { }
+                snapshot = _mapSprites.TryRead(mapUI, contextId);
+                if (snapshot == null) return null;
+            }
+            if (_playerMapPos == null) _playerMapPos = UnityEngine.Object.FindObjectOfType<GetPlayerMapPos>();
+            double south = _playerMapPos != null ? _playerMapPos.southPercentage : 0;
+            double west = _playerMapPos != null ? _playerMapPos.westPercentage : 0;
+            int hasCompass = mapUI.hasCompass;
+            var result = snapshot with { South = south, West = west, HasCompass = hasCompass };
+            var openSignature = string.Join(",", result.Open);
+            if (!_mapReadLogged || openSignature != _lastMapOpenSignature || hasCompass != _lastMapCompass)
+            {
+                _mapReadLogged = true;
+                _lastMapOpenSignature = openSignature;
+                _lastMapCompass = hasCompass;
+                MapSpriteProvider.Log?.Invoke($"[MAPDIAG] readMap regions={result.Regions.Count} open=[{openSignature}] south={south:0.####} west={west:0.####} hasCompass={hasCompass}");
+            }
+            return result;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// One-shot diagnostic used to derive the (southPercentage, westPercentage) to container
+    /// coordinate mapping. Returns <c>null</c> until the map has been opened at least once
+    /// (before that the percentages are 0 and the icon is not positioned).
+    /// </summary>
+    public string? MapDiagnostics(DelusionStats component)
+    {
+        try
+        {
+            var mapUI = DelusionBooks.instance?.mapUI;
+            if (mapUI == null) return null;
+            if (_playerMapPos == null) _playerMapPos = UnityEngine.Object.FindObjectOfType<GetPlayerMapPos>();
+            var pos = _playerMapPos;
+            if (pos == null) return null;
+            if (pos.southPercentage == 0 && pos.westPercentage == 0) return null;
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"[MAPDIAG] south={pos.southPercentage} west={pos.westPercentage}");
+            sb.Append($" playerWorld={Fmt(pos.playerPosWorld)} playerLocal={Fmt(pos.playerPosLocal)}");
+            var icon = mapUI.playerIconRect;
+            if (icon != null)
+            {
+                sb.Append($" iconPos={Fmt(icon.anchoredPosition)} iconAnchorMin={Fmt(icon.anchorMin)} iconAnchorMax={Fmt(icon.anchorMax)}");
+                sb.Append($" iconPivot={Fmt(icon.pivot)} iconSize={Fmt(icon.sizeDelta)}");
+                sb.Append($" iconParent={(icon.parent != null ? icon.parent.name : "<null>")}");
+            }
+            var container = mapUI.mapFullTransform;
+            if (container != null) sb.Append($" containerRect={Fmt(container.rect)} containerSize={Fmt(container.sizeDelta)}");
+            foreach (var name in new[] { "North_MapBounds", "South_MapBounds", "West_MapBounds", "East_MapBounds" })
+            {
+                var go = GetMember(pos, name) as UnityEngine.GameObject;
+                if (go != null) sb.Append($" {name}={Fmt(go.transform.position)}");
+            }
+            // Region layout: the regions may be children of intermediate containers, so log the
+            // parent chain and the region centre in Map_Full's local space.
+            foreach (var name in new[] { "hallow", "endless", "clockwork", "other" })
+            {
+                var go = GetMember(mapUI, name) as UnityEngine.GameObject;
+                var rt = go?.GetComponent<UnityEngine.RectTransform>();
+                if (rt != null) sb.Append($" {name}:parent={(rt.parent != null ? rt.parent.name : "<null>")} rect={Fmt(rt.rect)} pos={Fmt(rt.anchoredPosition)} size={Fmt(rt.sizeDelta)} scale={Fmt(rt.localScale)}");
+            }
+            foreach (var name in new[] { "hallowMid", "hallowSouth" })
+            {
+                var go = GetMember(mapUI, name) as UnityEngine.GameObject;
+                var rt = go?.GetComponent<UnityEngine.RectTransform>();
+                if (rt == null) continue;
+                sb.Append($" {name}:parent={(rt.parent != null ? rt.parent.name : "<null>")} world={Fmt(rt.position)}");
+                if (container != null) sb.Append($" localInContainer={Fmt(container.InverseTransformPoint(rt.position))}");
+            }
+            return sb.ToString();
+        }
+        catch { return null; }
+    }
+
+    private static object? GetMember(object obj, string name)
+    {
+        var type = obj.GetType();
+        var property = type.GetProperty(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        if (property != null) return property.GetValue(obj);
+        var field = type.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        return field?.GetValue(obj);
+    }
+
+    private static string Fmt(UnityEngine.Vector2 v) => $"({v.x:0.###},{v.y:0.###})";
+    private static string Fmt(UnityEngine.Vector3 v) => $"({v.x:0.###},{v.y:0.###},{v.z:0.###})";
+    private static string Fmt(UnityEngine.Rect r) => $"({r.x:0.###},{r.y:0.###},{r.width:0.###},{r.height:0.###})";
 }

@@ -3,11 +3,16 @@
   function create(render) {
     let connected = false;
     let seq = -1;
-    let state = { status: "waiting", resources: null, quickSlots: null, reason: "" };
+    // Map data is kept separately from the resource snapshot: the layout, the sprites and the
+    // open/position state arrive as independent messages (in any order), so they are merged into
+    // one object that every published state points at.
+    const map = { width: 0, height: 0, regions: [], sprites: {}, open: [], player: null, hasCompass: 0 };
+    let state = { status: "waiting", resources: null, quickSlots: null, reason: "", map: map };
     function publish(status, resources, reason, quickSlots) {
-      state = { status: status, resources: resources, quickSlots: quickSlots || null, reason: reason || "" };
+      state = { status: status, resources: resources, quickSlots: quickSlots || null, reason: reason || "", map: map };
       render(state);
     }
+    function republish() { render(state); }
     return {
       bridgeStatus: function (status) {
         if (status !== "connected") {
@@ -21,6 +26,15 @@
         const msg = root.DDProtocol.parse(line);
         if (msg.kind === "ignore") return;
         if (msg.kind === "error") { publish("protocol_error", null); return; }
+        if (msg.kind === "map_assets") {
+          map.width = msg.width; map.height = msg.height; map.regions = msg.regions;
+          republish(); return;
+        }
+        if (msg.kind === "map_asset") { map.sprites[msg.id] = msg.icon; republish(); return; }
+        if (msg.kind === "map_state") {
+          map.open = msg.open; map.player = msg.player; map.hasCompass = msg.hasCompass;
+          republish(); return;
+        }
         if (msg.kind === "status") {
           if (msg.status === "ready") {
             if (state.resources) publish(Object.values(state.resources).some(function (v) { return v === null; }) ? "unavailable" : "ready", state.resources, "", state.quickSlots);

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -10,10 +9,6 @@ public sealed class TcpLineClient : IDisposable
     private const int MaxIncomingLine = 8192;
     private const int MaxOutgoingQueue = 256;
 
-    // State snapshots are delivered at most 30 times per second. Changes that happen
-    // inside the window are coalesced: only the latest snapshot is sent when it expires.
-    private static readonly TimeSpan StateInterval = TimeSpan.FromMilliseconds(1000.0 / 30.0);
-
     private readonly int _port;
     private readonly string _token;
     private readonly Action<string> _incoming;
@@ -22,7 +17,14 @@ public sealed class TcpLineClient : IDisposable
     private CancellationTokenSource? _cts;
     private System.Threading.Tasks.Task? _worker;
     private string? _latest;
+    private int _connectionEpoch;
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _outgoing = new();
+
+    /// <summary>
+    /// Incremented every time the client (re)connects. Consumers can use it to re-send
+    /// one-shot messages (e.g. map assets) after a reconnect.
+    /// </summary>
+    public int ConnectionEpoch => System.Threading.Volatile.Read(ref _connectionEpoch);
 
     public TcpLineClient(int port, string token, Action<string> incoming)
     {
@@ -66,6 +68,7 @@ public sealed class TcpLineClient : IDisposable
                 using var stream = client.GetStream();
                 using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = true };
                 await writer.WriteLineAsync(_token).ConfigureAwait(false);
+                System.Threading.Interlocked.Increment(ref _connectionEpoch);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var reader = ReadLoopAsync(stream, linked.Token);
                 var writerTask = WriteLoopAsync(writer, linked.Token);
@@ -118,26 +121,18 @@ public sealed class TcpLineClient : IDisposable
     }
 
     // Outgoing lines are written only when there is something to write: command results
-    // immediately, state snapshots on change and no faster than StateInterval.
+    // and state snapshots are sent as soon as they change (latest-wins, no artificial rate cap).
     private async System.Threading.Tasks.Task WriteLoopAsync(StreamWriter writer, CancellationToken ct)
     {
         string? sent = null;
-        long lastStateTicks = 0;
         while (!ct.IsCancellationRequested)
         {
             while (_outgoing.TryDequeue(out var response)) await writer.WriteLineAsync(response).ConfigureAwait(false);
             string? pending; lock (_gate) pending = _latest;
             if (pending != null && pending != sent)
             {
-                if (lastStateTicks != 0)
-                {
-                    var elapsed = TimeSpan.FromSeconds((double)(Stopwatch.GetTimestamp() - lastStateTicks) / Stopwatch.Frequency);
-                    var remaining = StateInterval - elapsed;
-                    if (remaining > TimeSpan.Zero) await System.Threading.Tasks.Task.Delay(remaining, ct).ConfigureAwait(false);
-                }
                 await writer.WriteLineAsync(pending).ConfigureAwait(false);
                 sent = pending;
-                lastStateTicks = Stopwatch.GetTimestamp();
             }
             else
             {
