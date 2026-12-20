@@ -11,6 +11,9 @@
     window.DDMapView.render(state.map);
   });
   window.DDView.render({ status: "waiting", resources: null, reason: "" });
+  // The game's own font is read from the game files at runtime; when it lands, redraw the map so
+  // its canvas label uses it too (the DOM texts pick it up through the CSS variable).
+  if (window.DDFont) window.DDFont.load().then(function () { window.DDMapView.render(latest.map); });
   const tabs = document.querySelectorAll("#tabs button");
   for (const tab of tabs) {
     tab.addEventListener("click", function () {

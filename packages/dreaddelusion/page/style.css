@@ -1,22 +1,25 @@
-:root { color-scheme: dark; font-family: Georgia, serif; background: #171419; color: #eee4d0; }
+:root { color-scheme: dark; --ui-font: Georgia, serif; font-family: var(--ui-font); background: #171419; color: #eee4d0; }
+/* The game's own UI font (Alagard LT) is applied only after font-loader.js reads it from the game
+   files; until then every text uses the fallback stack above. */
+html.game-font { --ui-font: "Alagard", Georgia, serif; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at top, #32262b, #171419 70%); }
 main { width: min(100%, 680px); margin: auto; padding: clamp(14px, 4vw, 28px); }
 header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #74604c; padding-bottom: 10px; }
 h1 { margin: 2px 0 0; font-size: clamp(23px, 5vw, 30px); font-weight: normal; }
-.eyebrow { color: #bda77f; font: 10px system-ui, sans-serif; letter-spacing: .22em; margin: 0; }
+.eyebrow { color: #bda77f; font-size: 10px; font-family: var(--ui-font); letter-spacing: .22em; margin: 0; }
 .sigil { color: #bda77f; font-size: 28px; }
-#status { min-height: 22px; margin: 12px 0; color: #c9b99b; font: 14px system-ui, sans-serif; overflow-wrap: anywhere; }
+#status { min-height: 22px; margin: 12px 0; color: #c9b99b; font-size: 14px; font-family: var(--ui-font); overflow-wrap: anywhere; }
 #status[data-state="protocol_error"], #status[data-state="unavailable"] { color: #e2a690; }
 #quick-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
-.quick-slot { min-height: 58px; padding: 8px; background: #241e23; border: 1px solid #51463e; display: flex; flex-direction: column; justify-content: space-between; font: 12px system-ui, sans-serif; overflow: hidden; }
+.quick-slot { min-height: 58px; padding: 8px; background: #241e23; border: 1px solid #51463e; display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; font-family: var(--ui-font); overflow: hidden; }
 .quick-slot.active { border-color: #bda77f; box-shadow: inset 0 0 0 1px #bda77f; }
 .slot-icon { width: 32px; height: 32px; object-fit: contain; align-self: center; image-rendering: auto; }
 .slot-number { color: #bda77f; font-weight: bold; }
 .quick-slot span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resources { display: grid; gap: 10px; }
 .resource { background: #241e23; border: 1px solid #51463e; padding: 10px 13px; min-width: 0; }
-.resource-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 16px system-ui, sans-serif; }
+.resource-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 16px; font-family: var(--ui-font); }
 .resource-heading b { text-transform: lowercase; color: var(--color); font-size: 21px; }
 .name { color: #c9b99b; font-size: 13px; }
 .value { text-align: right; overflow-wrap: anywhere; min-width: 0; font-variant-numeric: tabular-nums; }
@@ -25,9 +28,9 @@ h1 { margin: 2px 0 0; font-size: clamp(23px, 5vw, 30px); font-weight: normal; }
 .health { --color: #bf6564; } .magic { --color: #8398cb; } .stamina { --color: #b7b975; }
 @media (max-width: 300px) { .name { display: none; } .resource-heading { font-size: 13px; } }
 #tabs { display: flex; gap: 4px; border-bottom: 1px solid #51463e; margin: 10px 0 12px; }
-#tabs button { padding: 6px 12px; color: #bda77f; background: none; border: 0; border-bottom: 2px solid transparent; font: 13px system-ui, sans-serif; cursor: pointer; }
+#tabs button { padding: 6px 12px; color: #bda77f; background: none; border: 0; border-bottom: 2px solid transparent; font-size: 13px; font-family: var(--ui-font); cursor: pointer; }
 #tabs button.on { color: #eee4d0; border-bottom-color: #bda77f; }
 .tab[hidden] { display: none; }
 #map-box { position: relative; width: 100%; height: min(60vh, 420px); background: #100e10; border: 1px solid #51463e; overflow: hidden; touch-action: none; }
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-#map-status { min-height: 20px; margin: 8px 0 0; color: #c9b99b; font: 13px system-ui, sans-serif; }
+#map-status { min-height: 20px; margin: 8px 0 0; color: #c9b99b; font-size: 13px; font-family: var(--ui-font); }

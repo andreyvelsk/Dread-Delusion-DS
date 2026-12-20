@@ -220,7 +220,7 @@
           const sy = originY + cy * s;
           const r = Math.max(active.w, active.h) * s * activeScale / 2 + 6;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.font = "14px sans-serif";
+          ctx.font = "14px " + ((root.DDFont && root.DDFont.family()) || "sans-serif");
           ctx.textBaseline = "middle";
           const padX = 6, th = 22;
           const tw = ctx.measureText(name).width + padX * 2;
