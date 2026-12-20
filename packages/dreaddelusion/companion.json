@@ -2,7 +2,7 @@
   "format": 1,
   "id": "dreaddelusion-resources",
   "name": "Dread Delusion Resources",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Dread Delusion Companion",
   "description": "Health, magic and stamina on the DroidDeck bottom screen.",
   "games": [{ "steam": 1574240 }],
@@ -10,6 +10,13 @@
   "link": { "listen": "tcp://127.0.0.1:20001", "framing": "lines", "token": true },
   "install": {
     "files": [{ "from": "game/BepInEx/plugins/DreadDelusionCompanion", "to": "windows_content/BepInEx/plugins/DreadDelusionCompanion" }],
+    "downloads": [{
+      "url": "https://builds.bepinex.dev/projects/bepinex_be/794/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794%2B54792c7.zip",
+      "sha256": "0db23e255f957d8c8e1eb5fa4c3a02487b14b9440eb2864abf30e9ec76ca1f60",
+      "to": "windows_content",
+      "unzip": true,
+      "ifMissing": "windows_content/BepInEx/core/BepInEx.Unity.IL2CPP.dll"
+    }],
     "args": [],
     "env": { "WINEDLLOVERRIDES": "winhttp=n,b" }
   },

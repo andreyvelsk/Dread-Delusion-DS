@@ -48,6 +48,8 @@ packages/dreaddelusion/
 
 - `link` — TCP-порт, фрейминг, токен;
 - `install.files` — что копировать в папку игры;
+- `install.downloads` — BepInEx 6 IL2CPP be.794: официальный архив, `sha256`, распаковка в
+  `windows_content`, `ifMissing` — не скачивать, если BepInEx уже установлен;
 - `install.env` — `WINEDLLOVERRIDES=winhttp=n,b`;
 - `permissions` — `commands` (страница может слать команды).
 
@@ -59,6 +61,11 @@ tools/game-control/ddctl.sh companion push companion/packages/dreaddelusion --ap
 tools/game-control/ddctl.sh companion list
 tools/game-control/lease.sh release
 ```
+
+BepInEx ставится автоматически при включении пакета: `install.downloads` скачивает архив
+be.794, проверяет `sha256` и распаковывает его в `windows_content`. Отдельный
+`tools/deploy_bepinex.sh` для этого пакета не нужен. На время установки нужен интернет;
+после установки игра работает офлайн.
 
 Проверка установленной DLL:
 

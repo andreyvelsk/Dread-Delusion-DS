@@ -89,7 +89,10 @@ tools/game-control/lease.sh release
 ```
 
 Пакет сам копирует `game/`-файлы в папку игры по правилам `install.files` из
-[`companion.json`](packages/dreaddelusion/companion.json:1).
+[`companion.json`](packages/dreaddelusion/companion.json:1) и **сам ставит BepInEx 6 IL2CPP
+be.794**: `install.downloads` скачивает официальный архив, проверяет `sha256` и распаковывает
+его в `windows_content`. Если BepInEx 6 IL2CPP уже установлен, скачивание пропускается
+(`ifMissing`). Вручную ставить BepInEx не нужно.
 
 ### Запуск и проверка
 
@@ -188,6 +191,12 @@ companion/
 
 ## Ограничения
 
+- При первом запуске после установки BepInEx генерирует interop-сборки, поэтому запуск может
+  занять больше времени; если плагин не появился в логе, запустите игру ещё раз.
+- Установка пакета требует интернет: BepInEx скачивается с `builds.bepinex.dev` и проверяется по
+  `sha256`; после установки игра работает офлайн.
+- Отключение пакета удаляет файлы BepInEx, которые он установил, но сгенерированные при запуске
+  `BepInEx/interop`, `BepInEx/config` и логи остаются; для полной очистки удалите папку `BepInEx`.
 - Компаньон рассчитан на **Dread Delusion** (Steam appid `1574240`) и конкретные игровые типы
   (`DelusionStats`, `DelusionEquipment`, `DelusionPlayerActions`). Для другой игры нужен свой
   адаптер.
