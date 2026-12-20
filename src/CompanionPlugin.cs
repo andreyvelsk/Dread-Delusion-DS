@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
@@ -16,6 +17,9 @@ public sealed class CompanionPlugin : BasePlugin
     private CompanionRuntime? _runtime;
     private readonly DreadDelusionV1Reader _reader = new();
     private bool _errorLogged;
+    private long _lastReadTicks;
+    // Game data changes slowly; reading more than 30 times per second only wastes main-thread time.
+    private static readonly long ReadIntervalTicks = (long)(Stopwatch.Frequency / 30.0);
     public override void Load()
     {
         string? token = Environment.GetEnvironmentVariable("DROIDDECK_COMPANION_TOKEN");
@@ -41,6 +45,11 @@ public sealed class CompanionPlugin : BasePlugin
     {
         var self = _instance;
         if (self?._runtime == null) return;
+        long now = Stopwatch.GetTimestamp();
+        // A command was just executed: read immediately so its result reaches the page without delay.
+        if (!self._runtime.Dirty && now - self._lastReadTicks < ReadIntervalTicks) return;
+        self._lastReadTicks = now;
+        self._runtime.ClearDirty();
         try { self._runtime.Publish(self._reader.Read(__instance)); }
         catch (Exception e) { self._reader.ClearContext(); self._runtime.Publish(DreadDelusionCompanion.Domain.ResourceSnapshot.Unavailable); if (!self._errorLogged) { self.Log.LogError("Game state unavailable: " + e.Message); self._errorLogged = true; } }
     }

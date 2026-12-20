@@ -43,6 +43,7 @@
 ```
 DelusionStats.SlowUpdate (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnStats
+       ├─ троттлинг чтения: не чаще 30 Гц (dirty → сразу)
        └─ DreadDelusionV1Reader.Read
             ├─ characterStats → health / magic / stamina
             └─ DelusionEquipment.eqpUseables → 6 ячеек
@@ -50,11 +51,12 @@ DelusionStats.SlowUpdate (Unity main thread)
        └─ CompanionRuntime.Publish
             ├─ ResourceSnapshotComparer.StructuralEquals  (нет изменений → выход)
             ├─ стабилизация версии ячеек
-            └─ StateSerializer.Serialize → TcpLineClient.Publish (latest-wins)
+            └─ StateSerializer.Serialize → TcpLineClient.Publish (latest-wins, ≤ 30 Гц)
 ```
 
 `TcpLineClient` держит только **последний** снимок и отправляет его в фоновом потоке. Промежуточные
-снимки не накапливаются.
+снимки не накапливаются. Чтение ограничено 30 Гц (после команды — сразу), а отправка снимка — не
+чаще 30 Гц: изменения внутри окна схлопываются в последний (latest-wins).
 
 ### Выполнение команды (страница → игра)
 
@@ -85,7 +87,7 @@ DelusionPlayerActions.Update (Unity main thread)
 | Поток | Что делает |
 |---|---|
 | Unity main thread | Harmony-хуки: чтение состояния, выполнение команд |
-| Фоновый поток `TcpLineClient` | Соединение, чтение входящих строк, отправка снимков и результатов |
+| Фоновые задачи `TcpLineClient` | Соединение; отдельная задача читает входящие строки, отдельная — отправляет снимки и результаты по сигналу |
 | WebView main thread | Разбор сообщений, отрисовка DOM |
 
 Обмен между потоками — через потокобезопасные структуры: `ConcurrentQueue` для команд и
@@ -97,8 +99,8 @@ DelusionPlayerActions.Update (Unity main thread)
    и `DROIDDECK_COMPANION_PORT`, создаёт транспорт и runtime, ставит Harmony-патчи.
 2. **Подключение.** `TcpLineClient` подключается к `127.0.0.1:20001`, отправляет токен первой
    строкой, затем — последний снимок.
-3. **Работа.** При каждом `SlowUpdate` читается состояние; при изменении — публикуется. При каждом
-   `Update` обрабатывается не более одной команды.
+3. **Работа.** `SlowUpdate` читает состояние не чаще 30 Гц (после команды — сразу); при изменении
+   снимок публикуется, но не чаще 30 Гц. При каждом `Update` обрабатывается не более одной команды.
 4. **Разрыв.** При потере соединения транспорт переподключается с экспоненциальной задержкой
    (250 мс → 5 с) и повторяет последний снимок.
 5. **Выгрузка.** `CompanionPlugin.Unload` останавливает транспорт и очищает кеш иконок.

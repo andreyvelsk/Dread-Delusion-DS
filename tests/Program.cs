@@ -45,6 +45,29 @@ try { _ = new TcpLineClient(port, "", _ => { }); throw new Exception("empty toke
 try { client.Publish("bad\nline"); throw new Exception("multiline accepted"); } catch (ArgumentException) { }
 Console.WriteLine("PASS: token, UTF-8, full snapshot, reconnect, changed snapshot, fragmented incoming, nonblocking publish, validation");
 
+// Rate limit: state snapshots are delivered at most 30 Hz and coalesced to the latest.
+using var rateListener = new TcpListener(IPAddress.Loopback, 0);
+rateListener.Start();
+int ratePort = ((IPEndPoint)rateListener.LocalEndpoint).Port;
+using var rateClient = new TcpLineClient(ratePort, "rate-token", _ => { });
+rateClient.Start();
+using (var socket = await rateListener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == "rate-token", "rate token must be first");
+    rateClient.Publish("{\"v\":1,\"type\":\"dd_state\",\"seq\":1}");
+    using var first = JsonDocument.Parse(await Line(reader));
+    Check(first.RootElement.GetProperty("seq").GetInt32() == 1, "first snapshot must be delivered");
+    var window = Stopwatch.StartNew();
+    rateClient.Publish("{\"v\":1,\"type\":\"dd_state\",\"seq\":2}");
+    rateClient.Publish("{\"v\":1,\"type\":\"dd_state\",\"seq\":3}");
+    rateClient.Publish("{\"v\":1,\"type\":\"dd_state\",\"seq\":4}");
+    using var coalesced = JsonDocument.Parse(await Line(reader));
+    Check(coalesced.RootElement.GetProperty("seq").GetInt32() == 4, "coalescing must deliver the latest snapshot");
+    Check(window.Elapsed >= TimeSpan.FromMilliseconds(20), "rate limit must delay the next snapshot");
+}
+Console.WriteLine("PASS: 30 Hz rate limit and latest-wins coalescing");
+
 var now = DateTimeOffset.UtcNow;
 var json = "{\"v\":1,\"type\":\"command\",\"command\":\"quick_use\",\"requestId\":\"r1\",\"index\":2,\"itemId\":\"potion\",\"instanceId\":\"instance\",\"stateVersion\":4}";
 Check(DreadDelusionCompanion.Protocol.UseCommand.TryParse(json, out var command), "valid command rejected");

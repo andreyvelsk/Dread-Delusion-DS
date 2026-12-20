@@ -14,7 +14,10 @@ internal sealed class CompanionRuntime
     private ResourceSnapshot? _last;
     private long _sequence;
     private long _version;
+    private volatile bool _dirty;
     public ResourceSnapshot? Last => _last;
+    public bool Dirty => _dirty;
+    public void ClearDirty() => _dirty = false;
     public CompanionRuntime(TcpLineClient transport) { _transport = transport; Publish(ResourceSnapshot.Unavailable); }
     public void Receive(string line)
     {
@@ -26,6 +29,8 @@ internal sealed class CompanionRuntime
         if (!_commands.TryDequeue(out var command)) return;
         bool ok = false;
         try { ok = handler(command); } catch { }
+        // Force the next read so the page sees the result of the command without waiting for the read window.
+        _dirty = true;
         _transport.Send(JsonSerializer.Serialize(new { v = 1, type = "command_result", requestId = command.RequestId, ok, reason = ok ? (string?)null : "rejected" }));
     }
     public void Publish(ResourceSnapshot snapshot)
