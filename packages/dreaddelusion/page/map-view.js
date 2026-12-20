@@ -7,6 +7,13 @@
   const MIN_ZOOM = 1;
   const MAX_ZOOM = 8;
   const PADDING = 8;
+  // Pointer movement (CSS px) below which a press+release counts as a tap rather than a pan.
+  const TAP_SLOP = 8;
+  // Zoom factor applied when a landmark is tapped.
+  const LANDMARK_ZOOM = 1.5;
+  // A tapped landmark grows to this scale (animated) instead of being outlined, and shows its name.
+  const LANDMARK_ACTIVE_SCALE = 1.4;
+  const LANDMARK_ANIM_MS = 180;
   const images = {};
   let map = null;
   let canvas = null;
@@ -18,6 +25,10 @@
   let panX = 0, panY = 0;
   let drag = null;
   let pinch = null;
+  let tap = null;
+  let activeLandmark = null;
+  let activeScale = 1;
+  let activeAnim = null;
   const pointers = new Map();
   let bound = false;
 
@@ -29,6 +40,7 @@
   function viewRect() {
     if (!map) return null;
     const open = map.open || [];
+    const openLandmarks = map.openLandmarks || [];
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const region of map.regions) {
       if (open.indexOf(region.id) < 0) continue;
@@ -36,6 +48,15 @@
       minY = Math.min(minY, region.y);
       maxX = Math.max(maxX, region.x + region.w);
       maxY = Math.max(maxY, region.y + region.h);
+    }
+    // Open landmarks extend the fitted rectangle too, so a landmark in an unrevealed area is not
+    // pushed off-screen when it is the only thing open.
+    for (const landmark of map.landmarks || []) {
+      if (openLandmarks.indexOf(landmark.id) < 0) continue;
+      minX = Math.min(minX, landmark.x);
+      minY = Math.min(minY, landmark.y);
+      maxX = Math.max(maxX, landmark.x + landmark.w);
+      maxY = Math.max(maxY, landmark.y + landmark.h);
     }
     if (!isFinite(minX)) return { x: 0, y: 0, w: map.width, h: map.height };
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
@@ -81,6 +102,30 @@
     panY = clamp(panY, -maxY, maxY);
   }
 
+  // Animates the active landmark's scale towards `target` (a short ease-out "pop" on select and a
+  // matching shrink on deselect), redrawing on every frame and calling `onDone` when it settles.
+  // Falls back to an instant change when requestAnimationFrame is unavailable.
+  function animateActive(target, onDone) {
+    const raf = root.requestAnimationFrame;
+    const finish = function () { activeAnim = null; activeScale = target; if (onDone) onDone(); draw(); };
+    if (typeof raf !== "function") { activeScale = target; if (onDone) onDone(); draw(); return; }
+    if (activeAnim != null && root.cancelAnimationFrame) root.cancelAnimationFrame(activeAnim);
+    activeAnim = null;
+    const from = activeScale;
+    if (from === target) { if (onDone) onDone(); draw(); return; }
+    const now = function () { return (root.performance && root.performance.now) ? root.performance.now() : Date.now(); };
+    const start = now();
+    const step = function () {
+      const t = (now() - start) / LANDMARK_ANIM_MS;
+      if (t >= 1) { finish(); return; }
+      const e = 1 - (1 - t) * (1 - t);
+      activeScale = from + (target - from) * e;
+      draw();
+      activeAnim = raf(step);
+    };
+    activeAnim = raf(step);
+  }
+
   function draw() {
     if (!ctx || !map || cw <= 0 || ch <= 0) return;
     const view = viewRect();
@@ -118,6 +163,34 @@
       ctx.drawImage(img, dx, dy, dw, dh);
       ctx.restore();
     }
+    // Landmarks are drawn from the layout regardless of whether the region under them is open: a
+    // landmark can sit in an area whose tile has not been revealed yet. Only the landmarks the game
+    // currently shows (map.openLandmarks) are drawn — the layout carries every landmark, including
+    // the undiscovered ones, which must stay hidden. The sprite is optional, so a landmark whose
+    // icon has not arrived yet is skipped until the map_landmark message lands.
+    const openLandmarks = map.openLandmarks || [];
+    for (const landmark of map.landmarks || []) {
+      if (openLandmarks.indexOf(landmark.id) < 0) continue;
+      const src = (map.landmarkSprites || {})[landmark.id];
+      if (!src) continue;
+      const entry = getImage("landmark:" + landmark.id, src);
+      if (!entry || !entry.ready) continue;
+      const img = entry.img;
+      // The active landmark is drawn a little larger (animated) instead of being outlined.
+      const k = landmark.id === activeLandmark ? activeScale : 1;
+      const dw = landmark.w * k, dh = landmark.h * k;
+      const dx = landmark.x + (landmark.w - dw) / 2, dy = landmark.y + (landmark.h - dh) / 2;
+      ctx.save();
+      if (landmark.rotation || landmark.scaleX !== 1 || landmark.scaleY !== 1) {
+        const cx = landmark.x + landmark.w / 2, cy = landmark.y + landmark.h / 2;
+        ctx.translate(cx, cy);
+        if (landmark.rotation) ctx.rotate(landmark.rotation * Math.PI / 180);
+        ctx.scale(landmark.scaleX || 1, landmark.scaleY || 1);
+        ctx.translate(-cx, -cy);
+      }
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+    }
     const player = map.player;
     // south/west are 0 until the map is opened once per session, so (0,0) means "unknown".
     if (player && !(player.south === 0 && player.west === 0)) {
@@ -131,6 +204,36 @@
       ctx.lineWidth = 2 / s;
       ctx.strokeStyle = "#1a120c";
       ctx.stroke();
+    }
+    // Active landmark: the sprite itself grows (see the loop above); here only the name label is
+    // drawn, in screen pixels (transform reset to dpr) so it stays readable at any zoom.
+    if (activeLandmark) {
+      let active = null;
+      for (const landmark of map.landmarks || []) {
+        if (landmark.id === activeLandmark && openLandmarks.indexOf(landmark.id) >= 0) { active = landmark; break; }
+      }
+      if (active) {
+        const name = active.name || "";
+        if (name) {
+          const cx = active.x + active.w / 2, cy = active.y + active.h / 2;
+          const sx = originX + cx * s;
+          const sy = originY + cy * s;
+          const r = Math.max(active.w, active.h) * s * activeScale / 2 + 6;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.font = "14px sans-serif";
+          ctx.textBaseline = "middle";
+          const padX = 6, th = 22;
+          const tw = ctx.measureText(name).width + padX * 2;
+          let lx = sx + r + 6, ly = sy - th / 2;
+          if (lx + tw > cw) lx = sx - r - 6 - tw;
+          lx = clamp(lx, 0, Math.max(0, cw - tw));
+          ly = clamp(ly, 0, Math.max(0, ch - th));
+          ctx.fillStyle = "rgba(20, 16, 12, 0.85)";
+          ctx.fillRect(lx, ly, tw, th);
+          ctx.fillStyle = "#f4d06a";
+          ctx.fillText(name, lx + padX, ly + th / 2);
+        }
+      }
     }
   }
 
@@ -173,14 +276,18 @@
   function onPointerDown(e) {
     if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY };
-    else { drag = null; pinch = pinchInfo(); }
+    if (pointers.size === 1) {
+      drag = { x: e.clientX, y: e.clientY };
+      // Remember the press so a release without movement can be told apart from a pan.
+      tap = { x: e.clientX, y: e.clientY, moved: false };
+    } else { drag = null; pinch = pinchInfo(); tap = null; }
   }
 
   function onPointerMove(e) {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1 && drag) {
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP) tap.moved = true;
       panX += e.clientX - drag.x;
       panY += e.clientY - drag.y;
       drag = { x: e.clientX, y: e.clientY };
@@ -197,9 +304,51 @@
   }
 
   function onPointerUp(e) {
+    // A tap is a single-pointer release that never moved past the slop threshold.
+    const isTap = e.type === "pointerup" && tap && !tap.moved && pointers.size === 1;
     pointers.delete(e.pointerId);
-    if (pointers.size === 0) { drag = null; pinch = null; }
-    else if (pointers.size === 1) { pinch = null; const p = Array.from(pointers.values())[0]; drag = { x: p.x, y: p.y }; }
+    if (pointers.size === 0) {
+      if (isTap) handleTap(e);
+      drag = null; pinch = null; tap = null;
+    } else if (pointers.size === 1) { pinch = null; const p = Array.from(pointers.values())[0]; drag = { x: p.x, y: p.y }; tap = null; }
+  }
+
+  // Tap handling: convert the screen point to container coordinates and pick the nearest landmark
+  // whose rectangle (with a small screen-space padding) contains it. A hit zooms in slightly and
+  // marks the landmark active; a miss clears the selection.
+  function handleTap(e) {
+    if (!map || !canvas) return;
+    const view = viewRect();
+    if (!view) return;
+    const p = localPoint(e);
+    const s = fitScale * zoom;
+    const originX = cw / 2 - (view.x + view.w / 2) * s + panX;
+    const originY = ch / 2 - (view.y + view.h / 2) * s + panY;
+    const cx = (p.x - originX) / s;
+    const cy = (p.y - originY) / s;
+    const pad = 12 / s;
+    const openLandmarks = map.openLandmarks || [];
+    let hit = null, best = Infinity;
+    for (const landmark of map.landmarks || []) {
+      if (openLandmarks.indexOf(landmark.id) < 0) continue;
+      if (cx < landmark.x - pad || cx > landmark.x + landmark.w + pad) continue;
+      if (cy < landmark.y - pad || cy > landmark.y + landmark.h + pad) continue;
+      const dx = cx - (landmark.x + landmark.w / 2), dy = cy - (landmark.y + landmark.h / 2);
+      const d = dx * dx + dy * dy;
+      if (d < best) { best = d; hit = landmark; }
+    }
+    if (hit) {
+      // Activate immediately (label + scale pop) and only then zoom. zoomAt is a no-op at max zoom,
+      // so draw explicitly to make sure the tap is reflected without having to move the viewport.
+      if (activeLandmark !== hit.id) { activeLandmark = hit.id; activeScale = 1; }
+      animateActive(LANDMARK_ACTIVE_SCALE);
+      zoomAt(p.x, p.y, LANDMARK_ZOOM);
+      draw();
+    } else {
+      // Animate the shrink back to normal (same transition as on select), then clear the selection
+      // once it has settled. The label stays visible until the shrink completes.
+      animateActive(1, function () { activeLandmark = null; });
+    }
   }
 
   function bind() {

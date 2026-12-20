@@ -1,9 +1,10 @@
 namespace DreadDelusionCompanion.Domain;
 
 /// <summary>
-/// Structural comparison for map snapshots. The static assets (regions + layout + container
-/// size) are compared separately from the dynamic state (open regions + player position +
-/// compass), so the runtime can send <c>map_assets</c> once and <c>map_state</c> only on change.
+/// Structural comparison for map snapshots. The static assets (regions + landmarks + layout +
+/// container size) are compared separately from the dynamic state (open regions/landmarks +
+/// player position + compass), so the runtime can send <c>map_assets</c>/<c>map_landmarks</c>
+/// once and <c>map_state</c> only on change.
 /// </summary>
 public static class MapSnapshotComparer
 {
@@ -15,6 +16,9 @@ public static class MapSnapshotComparer
         if (left.Regions.Count != right.Regions.Count) return false;
         for (int i = 0; i < left.Regions.Count; i++)
             if (left.Regions[i] != right.Regions[i]) return false;
+        if (left.Landmarks.Count != right.Landmarks.Count) return false;
+        for (int i = 0; i < left.Landmarks.Count; i++)
+            if (left.Landmarks[i] != right.Landmarks[i]) return false;
         return true;
     }
 
@@ -27,6 +31,9 @@ public static class MapSnapshotComparer
         if (left.Open.Count != right.Open.Count) return false;
         for (int i = 0; i < left.Open.Count; i++)
             if (left.Open[i] != right.Open[i]) return false;
+        if (left.OpenLandmarks.Count != right.OpenLandmarks.Count) return false;
+        for (int i = 0; i < left.OpenLandmarks.Count; i++)
+            if (left.OpenLandmarks[i] != right.OpenLandmarks[i]) return false;
         return true;
     }
 }

@@ -29,15 +29,40 @@
     return { kind: "map_asset", id: message.id, icon: message.icon };
   }
 
-  // map_state: which regions are open, the player position and the compass flag.
+  // map_landmarks: static landmark layout (id, localized name and rectangle), no sprites.
+  // Validation is lenient: a malformed entry is skipped instead of failing the whole frame, and a
+  // missing/empty list is treated as "no landmarks" so the page keeps working with older plugins.
+  function parseMapLandmarks(message) {
+    const landmarks = [];
+    if (Array.isArray(message.landmarks)) {
+      for (const landmark of message.landmarks) {
+        if (!isObject(landmark) || typeof landmark.id !== "string" || !landmark.id) continue;
+        if (!Number.isFinite(landmark.x) || !Number.isFinite(landmark.y) || !Number.isFinite(landmark.w) || !Number.isFinite(landmark.h) || landmark.w <= 0 || landmark.h <= 0) continue;
+        if (!Number.isFinite(landmark.rotation) || !Number.isFinite(landmark.scaleX) || !Number.isFinite(landmark.scaleY)) continue;
+        landmarks.push({ id: landmark.id, name: typeof landmark.name === "string" ? landmark.name : "", x: landmark.x, y: landmark.y, w: landmark.w, h: landmark.h, rotation: landmark.rotation, scaleX: landmark.scaleX, scaleY: landmark.scaleY });
+      }
+    }
+    return { kind: "map_landmarks", landmarks: landmarks };
+  }
+
+  // map_landmark: one landmark's PNG data URL, keyed by id.
+  function parseMapLandmark(message) {
+    if (typeof message.id !== "string" || !message.id) return { kind: "error" };
+    if (!isIcon(message.icon)) return { kind: "error" };
+    return { kind: "map_landmark", id: message.id, icon: message.icon };
+  }
+
+  // map_state: which regions/landmarks are open, the player position and the compass flag.
   function parseMapState(message) {
     if (!Array.isArray(message.open) || message.open.some(id => typeof id !== "string")) return { kind: "error" };
+    // openLandmarks is optional (older plugins omit it) and lenient: non-string entries are dropped.
+    const openLandmarks = Array.isArray(message.openLandmarks) ? message.openLandmarks.filter(id => typeof id === "string") : [];
     const player = message.player;
     if (!isObject(player)) return { kind: "error" };
     if (!Number.isFinite(player.south) || player.south < 0 || player.south > 1) return { kind: "error" };
     if (!Number.isFinite(player.west) || player.west < 0 || player.west > 1) return { kind: "error" };
     if (message.hasCompass !== 0 && message.hasCompass !== 1) return { kind: "error" };
-    return { kind: "map_state", open: message.open.slice(), player: { south: player.south, west: player.west }, hasCompass: message.hasCompass };
+    return { kind: "map_state", open: message.open.slice(), openLandmarks: openLandmarks, player: { south: player.south, west: player.west }, hasCompass: message.hasCompass };
   }
 
   function parse(line) {
@@ -51,6 +76,8 @@
     }
     if (message.type === "map_assets") return parseMapAssets(message);
     if (message.type === "map_asset") return parseMapAsset(message);
+    if (message.type === "map_landmarks") return parseMapLandmarks(message);
+    if (message.type === "map_landmark") return parseMapLandmark(message);
     if (message.type === "map_state") return parseMapState(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };

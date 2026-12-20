@@ -69,14 +69,16 @@
 
 ## Карта
 
-[`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:101) читается из того
+[`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) читается из того
 же `SlowUpdate`-хука, что и ресурсы:
 
 1. Берёт `DelusionBooks.instance.mapUI`; если `null` — возвращает `null`.
-2. Читает закешированные ассеты (спрайты + раскладка) и состояние открытия через
+2. Читает закешированные ассеты (спрайты + раскладка) и состояние открытия регионов через
    [`MapSpriteProvider`](../src/game-adapter/MapSpriteProvider.cs:17).
-3. Находит `GetPlayerMapPos` и читает `southPercentage`/`westPercentage`.
-4. Читает `hasCompass`.
+3. Читает закешированные метки и их состояние открытия через
+   [`MapLandmarkProvider`](../src/game-adapter/MapLandmarkProvider.cs:26).
+4. Находит `GetPlayerMapPos` и читает `southPercentage`/`westPercentage`.
+5. Читает `hasCompass`.
 
 Спрайты и раскладка регионов статичны для игрового контекста, поэтому извлекаются **один раз** и
 кешируются по `contextId`; на каждом тике читается только `activeSelf` регионов и позиция игрока.
@@ -85,7 +87,30 @@
 
 > Кеш спрайтов карты **не** очищается, когда регион ещё не загружен: иначе спрайты переизвлекались
 > бы на каждом тике до загрузки сохранения. Этот путь чистит только кеш иконок ячеек
-> ([`ClearQuickSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:21)).
+> ([`ClearQuickSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:28)).
+
+### Метки локаций
+
+[`MapLandmarkProvider`](../src/game-adapter/MapLandmarkProvider.cs:26) извлекает метки локаций
+(спрайт, прямоугольник и локализованное название) и кеширует их по `contextId`:
+
+- **Источник** — дети `MapUserInterface.landmarkParent` (`LandmarksParent`, 47 шт.). Массив
+  `landmarks` — подмножество с дубликатом, поэтому используется контейнер; дубликаты по `Id`
+  отбрасываются.
+- **ID** — `MapLandmark.mouseOverTooltip.titleKey` (стабильный ключ, например `LMRK_BELLTOWER`).
+- **Название** — `DelusionTextFiles.instance.GetText(titleKey)` (работает до открытия карты и для
+  неактивных меток); fallback — статическая таблица `titleKey → название` на 47 записей, затем сам
+  `titleKey`.
+- **Раскладка** — центр в локальном пространстве контейнера (`container.InverseTransformPoint`) и
+  [`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18), как у регионов; спрайт — под-прямоугольник
+  `textureRect` текстуры 150×150.
+- **Состояние открытия** — `activeSelf` метки-`GameObject`; читается на каждом тике
+  ([`ReadOpen`](../src/game-adapter/MapLandmarkProvider.cs:104)).
+- **Ограничение размера** — спрайт кодируется через
+  [`MapSpriteProvider.EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144) с тем же лимитом
+  900 000 символов Base64 (даунскейл при превышении).
+- **Сброс** — [`ClearContext`](../src/game-adapter/DreadDelusionV1Reader.cs:20) сбрасывает кеш меток
+  вместе с кешем регионов.
 
 ## Выполнение команды
 
@@ -118,5 +143,7 @@
   переключением слота, а не прямой адресацией.
 - Иконки крупнее 128×128 не передаются.
 - Спрайты карты крупнее лимита строки транспорта даунскейлятся (box-фильтр).
+- Метки локаций извлекаются из детей `landmarkParent`; ID — `titleKey`, название —
+  `DelusionTextFiles.GetText` с fallback-таблицей на 47 записей.
 - Семантика игровых действий (анимация, эффект, расход) не проверяется адаптером — он лишь
   вызывает игровой метод и сообщает результат вызова.

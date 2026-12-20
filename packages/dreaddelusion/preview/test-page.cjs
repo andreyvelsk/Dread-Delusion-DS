@@ -18,7 +18,7 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error'];
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error'];
 lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); if (i === 3) assert.equal(latest.resources.health.current, 0); if (i === 4) assert.equal(latest.resources.magic, null); });
 assert.equal(DDProtocol.parse('{').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":3,"type":"dd_state"}').kind, 'error');
@@ -37,6 +37,7 @@ for (const n of ['health','magic','stamina']) { const value = {}, fill = {style:
 const slots = {children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); }};
 context.document = {getElementById: id => id === 'status' ? status : slots, createElement: () => ({children: [], append(...items) { this.children.push(...items); }}), querySelector: s => rows[s.match(/"(.*?)"/)[1]]};
 assert.equal(latest.map.regions.length, 2); assert.equal(latest.map.sprites.hallowMid, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.open), ['hallowMid', 'hallowEast']); assert.equal(latest.map.player.south, 0.5618456);
+assert.equal(latest.map.landmarks.length, 1); assert.equal(latest.map.landmarks[0].name, 'Колокольня'); assert.equal(latest.map.landmarkSprites.LMRK_BELLTOWER, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.openLandmarks), ['LMRK_BELLTOWER']);
 DDView.render({status:'unavailable',reason:'<img>',resources:{health:{current:1234567.8,max:100},magic:null,stamina:{current:0,max:10}}});
 assert.equal(status.textContent, 'Ресурсы недоступны: <img>');
 assert.equal(rows.health.value.textContent, '1,234,568/100'); assert.equal(rows.health.fill.style.width, '100%');
@@ -103,12 +104,14 @@ assert.equal(latest.map.hasCompass, 1);
 const drawCalls = [];
 function makeCtx() {
   const ctx = {};
-  for (const m of ['setTransform','clearRect','save','restore','translate','rotate','scale','beginPath','arc','fill','stroke','drawImage']) ctx[m] = (...args) => drawCalls.push([m, ...args]);
+  for (const m of ['setTransform','clearRect','save','restore','translate','rotate','scale','beginPath','arc','fill','stroke','drawImage','fillRect','fillText']) ctx[m] = (...args) => drawCalls.push([m, ...args]);
+  ctx.measureText = text => ({ width: text.length * 7 });
   return ctx;
 }
 let mapCtx = null;
 const mapStatus = {textContent: ''};
-const mapCanvas = {width: 0, height: 0, parentElement: {clientWidth: 400, clientHeight: 300}, addEventListener() {}, getBoundingClientRect: () => ({left: 0, top: 0}), getContext: () => (mapCtx = mapCtx || makeCtx())};
+const mapListeners = {};
+const mapCanvas = {width: 0, height: 0, parentElement: {clientWidth: 400, clientHeight: 300}, addEventListener(type, fn) { mapListeners[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: 0}), getContext: () => (mapCtx = mapCtx || makeCtx())};
 context.document.getElementById = id => id === 'map-canvas' ? mapCanvas : id === 'map-status' ? mapStatus : id === 'status' ? status : slots;
 DDMapView.render(latest.map);
 const drawImage = drawCalls.find(c => c[0] === 'drawImage');
@@ -131,4 +134,82 @@ const container = transforms[transforms.length - 1];
 const scale = container[1];
 assert.ok(Math.abs(container[5] + (1000 + 975 / 2) * scale - 200) < 1e-6, 'content centre maps to canvas centre x');
 assert.ok(Math.abs(container[6] + (2000 + 975 / 2) * scale - 150) < 1e-6, 'content centre maps to canvas centre y');
-console.log('Page protocol, store, bridge, sample, map and DOM rendering tests passed');
+// --- landmarks: protocol validation, order-independent store, rendering, tap ---
+const mapLandmarks = {v:1,type:'map_landmarks',landmarks:[{id:'LMRK_BELLTOWER',name:'Колокольня',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1}]};
+const parsedLandmarks = DDProtocol.parse(JSON.stringify(mapLandmarks));
+assert.equal(parsedLandmarks.kind, 'map_landmarks');
+assert.equal(parsedLandmarks.landmarks[0].id, 'LMRK_BELLTOWER');
+assert.equal(parsedLandmarks.landmarks[0].name, 'Колокольня');
+const mapLandmark = {v:1,type:'map_landmark',id:'LMRK_BELLTOWER',icon:'data:image/png;base64,iVBORw0KGgo='};
+assert.equal(DDProtocol.parse(JSON.stringify(mapLandmark)).kind, 'map_landmark');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_landmark',id:'x',icon:'https://example.com/x.png'})).kind, 'error');
+// A malformed landmark entry is skipped, not fatal; a missing list is "no landmarks".
+const lenient = DDProtocol.parse(JSON.stringify({v:1,type:'map_landmarks',landmarks:[{id:'ok',x:1,y:2,w:3,h:4,rotation:0,scaleX:1,scaleY:1},{id:'bad',x:'nope'}]}));
+assert.equal(lenient.kind, 'map_landmarks');
+assert.equal(lenient.landmarks.length, 1);
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_landmarks'})).landmarks.length, 0);
+// openLandmarks is optional (older plugins) and lenient (non-string entries dropped).
+assert.deepEqual(Array.from(DDProtocol.parse(JSON.stringify({v:1,type:'map_state',open:[],player:{south:0,west:0},hasCompass:0})).openLandmarks), []);
+assert.deepEqual(Array.from(DDProtocol.parse(JSON.stringify({v:1,type:'map_state',open:[],openLandmarks:['a',1],player:{south:0,west:0},hasCompass:0})).openLandmarks), ['a']);
+// Store: a landmark sprite may arrive before its layout (order independence).
+const landmarkStore = DDStore.create(s => { latest = s; });
+landmarkStore.bridgeStatus('connected');
+landmarkStore.message(JSON.stringify(mapLandmark));
+landmarkStore.message(JSON.stringify(mapLandmarks));
+landmarkStore.message(JSON.stringify({v:1,type:'map_state',open:[],openLandmarks:['LMRK_BELLTOWER'],player:{south:0,west:0},hasCompass:0}));
+assert.equal(latest.map.landmarks.length, 1);
+assert.equal(latest.map.landmarkSprites.LMRK_BELLTOWER, mapLandmark.icon);
+assert.deepEqual(Array.from(latest.map.openLandmarks), ['LMRK_BELLTOWER']);
+// Rendering: the landmark sprite is drawn to fill its rectangle, independent of open regions.
+drawCalls.length = 0;
+const landmarkMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'LMRK_BELLTOWER',name:'Колокольня',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{LMRK_BELLTOWER:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['LMRK_BELLTOWER'],player:null,hasCompass:0};
+DDMapView.render(landmarkMap);
+const landmarkDraw = drawCalls.find(c => c[0] === 'drawImage');
+assert.ok(landmarkDraw, 'landmark sprite drawn');
+assert.equal(landmarkDraw[2], 2145);
+assert.equal(landmarkDraw[3], 2208);
+assert.equal(landmarkDraw[4], 150);
+assert.equal(landmarkDraw[5], 150);
+const renderScale = Math.max(...drawCalls.filter(c => c[0] === 'setTransform').map(c => c[1]));
+// Only the landmarks the game currently shows (openLandmarks) are drawn: an undiscovered landmark
+// stays hidden even though its layout and sprite are present.
+drawCalls.length = 0;
+const hiddenMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'LMRK_BELLTOWER',name:'Колокольня',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1},{id:'LMRK_HIDDEN',name:'Скрытая',x:3000,y:3000,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{LMRK_BELLTOWER:'data:image/png;base64,iVBORw0KGgo=',LMRK_HIDDEN:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['LMRK_BELLTOWER'],player:null,hasCompass:0};
+DDMapView.render(hiddenMap);
+const hiddenDraws = drawCalls.filter(c => c[0] === 'drawImage');
+assert.equal(hiddenDraws.length, 1, 'only the open landmark is drawn');
+assert.equal(hiddenDraws[0][2], 2145);
+// Tap on the landmark centre (which maps to the canvas centre): zoom in slightly + show the label.
+DDMapView.render(landmarkMap);
+drawCalls.length = 0;
+mapListeners.pointerdown({pointerId:1, clientX:200, clientY:150, type:'pointerdown'});
+mapListeners.pointerup({pointerId:1, clientX:200, clientY:150, type:'pointerup'});
+// The active landmark grows (no outline ring) and its name is shown immediately on tap.
+const activeDraw = drawCalls.find(c => c[0] === 'drawImage');
+assert.ok(activeDraw, 'active landmark drawn');
+assert.ok(Math.abs(activeDraw[4] - 150 * 1.4) < 1e-6, 'active landmark scaled up by 1.4x');
+assert.ok(!drawCalls.find(c => c[0] === 'arc'), 'no highlight ring drawn');
+const label = drawCalls.find(c => c[0] === 'fillText');
+assert.ok(label, 'landmark label drawn');
+assert.equal(label[1], 'Колокольня');
+const tapScale = Math.max(...drawCalls.filter(c => c[0] === 'setTransform').map(c => c[1]));
+assert.ok(Math.abs(tapScale / renderScale - 1.5) < 1e-6, 'tap must zoom in by 1.5x');
+// Tapping empty space deselects: the landmark animates back to its normal size (instant in the
+// stub, where requestAnimationFrame is unavailable) and the label disappears. Two far-apart
+// landmarks keep each one small on screen, so a tap away from both is a real miss. Zoom out first
+// (the earlier tap left zoom at 1.5) so the coordinates are predictable: at zoom 1 pan clamps to 0.
+mapListeners.wheel({clientX:200, clientY:150, deltaY:2000, preventDefault(){}});
+const twoMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'A',name:'A',x:0,y:0,w:150,h:150,rotation:0,scaleX:1,scaleY:1},{id:'B',name:'B',x:4000,y:4000,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{A:'data:image/png;base64,iVBORw0KGgo=',B:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['A','B'],player:null,hasCompass:0};
+DDMapView.render(twoMap);
+drawCalls.length = 0;
+mapListeners.pointerdown({pointerId:3, clientX:63, clientY:13, type:'pointerdown'});
+mapListeners.pointerup({pointerId:3, clientX:63, clientY:13, type:'pointerup'});
+assert.ok(drawCalls.find(c => c[0] === 'fillText'), 'landmark A activated by tap');
+drawCalls.length = 0;
+mapListeners.pointerdown({pointerId:4, clientX:380, clientY:290, type:'pointerdown'});
+mapListeners.pointerup({pointerId:4, clientX:380, clientY:290, type:'pointerup'});
+const deselectDraws = drawCalls.filter(c => c[0] === 'drawImage');
+assert.ok(deselectDraws.length >= 1, 'landmarks still drawn after deselect');
+assert.equal(deselectDraws[0][4], 150, 'deselected landmark back to normal size');
+assert.ok(!drawCalls.find(c => c[0] === 'fillText'), 'label hidden after deselect');
+console.log('Page protocol, store, bridge, sample, map, landmark and DOM rendering tests passed');

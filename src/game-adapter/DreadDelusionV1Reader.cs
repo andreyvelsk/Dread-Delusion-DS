@@ -6,6 +6,7 @@ internal sealed class DreadDelusionV1Reader
 {
     private readonly QuickSlotSpriteProvider _sprites = new();
     private readonly MapSpriteProvider _mapSprites = new();
+    private readonly MapLandmarkProvider _mapLandmarks = new();
     private GetPlayerMapPos? _playerMapPos;
     private long _version;
     private int _contextId;
@@ -16,7 +17,7 @@ internal sealed class DreadDelusionV1Reader
     private int _lastMapCompass = -1;
     private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
 
     /// <summary>
     /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
@@ -131,18 +132,30 @@ internal sealed class DreadDelusionV1Reader
                 snapshot = _mapSprites.TryRead(mapUI, contextId);
                 if (snapshot == null) return null;
             }
+            // Landmarks are extracted once per context (after RefreshData has activated the
+            // discovered ones) and cached; only their open state is re-read every tick.
+            var landmarks = _mapLandmarks.TryRead(mapUI, contextId) ?? Array.Empty<MapLandmarkAsset>();
+            var openLandmarks = _mapLandmarks.ReadOpen();
             if (_playerMapPos == null) _playerMapPos = UnityEngine.Object.FindObjectOfType<GetPlayerMapPos>();
             double south = _playerMapPos != null ? _playerMapPos.southPercentage : 0;
             double west = _playerMapPos != null ? _playerMapPos.westPercentage : 0;
             int hasCompass = mapUI.hasCompass;
-            var result = snapshot with { South = south, West = west, HasCompass = hasCompass };
+            var result = snapshot with
+            {
+                Landmarks = landmarks,
+                OpenLandmarks = openLandmarks,
+                South = south,
+                West = west,
+                HasCompass = hasCompass
+            };
             var openSignature = string.Join(",", result.Open);
+            var landmarkSignature = string.Join(",", result.OpenLandmarks);
             if (!_mapReadLogged || openSignature != _lastMapOpenSignature || hasCompass != _lastMapCompass)
             {
                 _mapReadLogged = true;
                 _lastMapOpenSignature = openSignature;
                 _lastMapCompass = hasCompass;
-                MapSpriteProvider.Log?.Invoke($"[MAPDIAG] readMap regions={result.Regions.Count} open=[{openSignature}] south={south:0.####} west={west:0.####} hasCompass={hasCompass}");
+                MapSpriteProvider.Log?.Invoke($"[MAPDIAG] readMap regions={result.Regions.Count} open=[{openSignature}] landmarks={result.Landmarks.Count} openLandmarks=[{landmarkSignature}] south={south:0.####} west={west:0.####} hasCompass={hasCompass}");
             }
             return result;
         }

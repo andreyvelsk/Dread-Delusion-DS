@@ -29,20 +29,42 @@ public sealed record MapRegionAsset(
     double ScaleY);
 
 /// <summary>
-/// Full map snapshot: the static assets (region sprites + layout + container size) plus the
-/// dynamic state (which regions are open, the player position and whether a compass is owned).
-/// The static part is sent once as <c>map_assets</c>; the dynamic part is sent on change as
-/// <c>map_state</c>.
+/// One location landmark: its localized name, PNG data URL and on-screen rectangle inside the map
+/// container. <see cref="Id"/> is the stable tooltip key (e.g. <c>LMRK_BELLTOWER</c>) used to match
+/// the layout with its sprite and with the open/closed state; <see cref="Name"/> is the localized
+/// title shown by the page. The rectangle uses the same top-left-origin container coordinate
+/// system as <see cref="MapRegionAsset"/>.
+/// </summary>
+public sealed record MapLandmarkAsset(
+    string Id,
+    string Name,
+    string Icon,
+    double X,
+    double Y,
+    double W,
+    double H,
+    double Rotation,
+    double ScaleX,
+    double ScaleY);
+
+/// <summary>
+/// Full map snapshot: the static assets (region + landmark sprites, layout, container size) plus
+/// the dynamic state (which regions and landmarks are open, the player position and whether a
+/// compass is owned). The static part is sent once as <c>map_assets</c>/<c>map_landmarks</c>; the
+/// dynamic part is sent on change as <c>map_state</c>.
 /// </summary>
 public sealed record MapSnapshot(
     int Width,
     int Height,
     IReadOnlyList<MapRegionAsset> Regions,
+    IReadOnlyList<MapLandmarkAsset> Landmarks,
     IReadOnlyList<string> Open,
+    IReadOnlyList<string> OpenLandmarks,
     double South,
     double West,
     int HasCompass)
 {
     public static MapSnapshot Unavailable =>
-        new(0, 0, Array.Empty<MapRegionAsset>(), Array.Empty<string>(), 0, 0, 0);
+        new(0, 0, Array.Empty<MapRegionAsset>(), Array.Empty<MapLandmarkAsset>(),
+            Array.Empty<string>(), Array.Empty<string>(), 0, 0, 0);
 }

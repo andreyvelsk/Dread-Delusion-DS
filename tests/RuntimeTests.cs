@@ -18,9 +18,11 @@ var runtime = new CompanionRuntime(client);
 client.Start();
 
 var region = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1, 2, 3, 4, 0, 1, 1);
-var snapshot = new MapSnapshot(4500, 4500, new[] { region }, new[] { "hallowMid" }, 0.5, 0.5, 1);
+var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
+var snapshot = new MapSnapshot(4500, 4500, new[] { region }, new[] { landmark },
+    new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5, 0.5, 1);
 
-// First connection: map_assets + map_asset + map_state are sent.
+// First connection: map_assets + map_asset + map_landmarks + map_landmark + map_state are sent.
 using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
 using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
 {
@@ -29,15 +31,18 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
     Check(state.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must follow token");
     runtime.PublishMap(snapshot);
     var types = new List<string>();
-    for (int i = 0; i < 3; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    for (int i = 0; i < 5; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
     Check(types.Contains("map_assets"), "map_assets must be sent");
     Check(types.Contains("map_asset"), "map_asset must be sent");
+    Check(types.Contains("map_landmarks"), "map_landmarks must be sent");
+    Check(types.Contains("map_landmark"), "map_landmark must be sent");
     Check(types.Contains("map_state"), "map_state must be sent");
     socket.Client.LingerState = new LingerOption(true, 0);
 }
 
-// Defect 2: after a reconnect (page reload) the same snapshot must re-send map_assets and map_state,
-// so the reloaded page restores the open regions instead of showing "open the map in game".
+// Defect 2: after a reconnect (page reload) the same snapshot must re-send map_assets, map_landmarks
+// and map_state, so the reloaded page restores the open regions/landmarks instead of showing
+// "open the map in game".
 int epoch = client.ConnectionEpoch;
 var deadline = DateTime.UtcNow.AddSeconds(8);
 while (client.ConnectionEpoch == epoch && DateTime.UtcNow < deadline) await Task.Delay(20);
@@ -50,8 +55,10 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
     Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed");
     runtime.PublishMap(snapshot);
     var types = new List<string>();
-    for (int i = 0; i < 3; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    for (int i = 0; i < 5; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
     Check(types.Contains("map_assets"), "map_assets must be re-sent after reconnect");
+    Check(types.Contains("map_landmarks"), "map_landmarks must be re-sent after reconnect");
+    Check(types.Contains("map_landmark"), "map_landmark must be re-sent after reconnect");
     Check(types.Contains("map_state"), "map_state must be re-sent after reconnect");
 }
-Console.WriteLine("PASS: map_state is re-sent after a reconnect");
+Console.WriteLine("PASS: map_assets, map_landmarks and map_state are re-sent after a reconnect");

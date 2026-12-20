@@ -13,12 +13,14 @@ static class MapTests
     {
         MapSpriteProvider.Log = _ => { };
         LayoutFormula();
+        LandmarkLayout();
         Resampler();
         Bounded();
         Comparer();
         Serializer();
         Provider();
-        Console.WriteLine("PASS: map layout, resampler, bound, comparer, serializer, provider");
+        LandmarkProvider();
+        Console.WriteLine("PASS: map layout, landmark layout, resampler, bound, comparer, serializer, provider, landmark provider");
     }
 
     private static void LayoutFormula()
@@ -35,6 +37,16 @@ static class MapTests
         var endgameSE = MapLayout.Compute(905, -1066, 2250, 2250, 4500, 4500);
         Check(Math.Abs(endgameSE.X - 2030) < 0.001, "endgameSE x");
         Check(Math.Abs(endgameSE.Y - 2191) < 0.001, "endgameSE y");
+    }
+
+    private static void LandmarkLayout()
+    {
+        // A landmark is a direct child of the landmark container (inside Map_Full); its centre is
+        // taken in the map container's local space like the regions. Container is 4500x4500.
+        var layout = MapLayout.Compute(-30, -33, 150, 150, 4500, 4500);
+        Check(Math.Abs(layout.X - 2145) < 0.001, "landmark x");
+        Check(Math.Abs(layout.Y - 2208) < 0.001, "landmark y");
+        Check(layout.W == 150 && layout.H == 150, "landmark size");
     }
 
     private static void Resampler()
@@ -62,7 +74,9 @@ static class MapTests
     private static void Comparer()
     {
         var region = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1, 2, 3, 4, 0, 1, 1);
-        var a = new MapSnapshot(4500, 4500, new[] { region }, new[] { "hallowMid" }, 0.5, 0.5, 1);
+        var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
+        var a = new MapSnapshot(4500, 4500, new[] { region }, new[] { landmark },
+            new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5, 0.5, 1);
         var b = a with { Open = new[] { "hallowMid", "hallowWest" } };
         Check(MapSnapshotComparer.AssetsEqual(a, b), "assets must be equal");
         Check(!MapSnapshotComparer.StateEquals(a, b), "open change must be detected");
@@ -70,12 +84,21 @@ static class MapTests
         Check(!MapSnapshotComparer.StateEquals(a, a with { HasCompass = 0 }), "compass change must be detected");
         Check(MapSnapshotComparer.StateEquals(a, a with { Regions = Array.Empty<MapRegionAsset>() }), "assets must not affect state");
         Check(!MapSnapshotComparer.AssetsEqual(a, a with { Width = 100 }), "container change must be detected");
+        // Landmarks are part of the static assets; open landmarks are part of the dynamic state.
+        Check(!MapSnapshotComparer.AssetsEqual(a, a with { Landmarks = Array.Empty<MapLandmarkAsset>() }), "landmark removal must be detected");
+        Check(!MapSnapshotComparer.AssetsEqual(a, a with { Landmarks = new[] { landmark with { Name = "Другое" } } }), "landmark name change must be detected");
+        Check(!MapSnapshotComparer.AssetsEqual(a, a with { Landmarks = new[] { landmark with { X = 9 } } }), "landmark layout change must be detected");
+        Check(MapSnapshotComparer.AssetsEqual(a, a with { OpenLandmarks = new[] { "LMRK_FARM" } }), "open landmarks must not affect assets");
+        Check(MapSnapshotComparer.StateEquals(a, a with { Landmarks = Array.Empty<MapLandmarkAsset>() }), "landmarks must not affect state");
+        Check(!MapSnapshotComparer.StateEquals(a, a with { OpenLandmarks = new[] { "LMRK_BELLTOWER", "LMRK_FARM" } }), "open landmark change must be detected");
     }
 
     private static void Serializer()
     {
         var region = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1057.5, 745.5, 975, 975, 0, 1, 1);
-        var snapshot = new MapSnapshot(4500, 4500, new[] { region }, new[] { "hallowMid" }, 0.5618, 0.5012, 1);
+        var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 2145, 2208, 150, 150, 0, 1, 1);
+        var snapshot = new MapSnapshot(4500, 4500, new[] { region }, new[] { landmark },
+            new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5618, 0.5012, 1);
         using var assets = JsonDocument.Parse(StateSerializer.SerializeMapAssets(snapshot));
         Check(assets.RootElement.GetProperty("v").GetInt32() == 1, "assets v");
         Check(assets.RootElement.GetProperty("type").GetString() == "map_assets", "assets type");
@@ -88,9 +111,25 @@ static class MapTests
         Check(asset.RootElement.GetProperty("type").GetString() == "map_asset", "asset type");
         Check(asset.RootElement.GetProperty("id").GetString() == "hallowMid", "asset id");
         Check(asset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "asset icon");
+        // Landmark layout carries id, localized name and rectangle (no sprite).
+        using var landmarks = JsonDocument.Parse(StateSerializer.SerializeMapLandmarks(snapshot));
+        Check(landmarks.RootElement.GetProperty("v").GetInt32() == 1, "landmarks v");
+        Check(landmarks.RootElement.GetProperty("type").GetString() == "map_landmarks", "landmarks type");
+        var l = landmarks.RootElement.GetProperty("landmarks")[0];
+        Check(l.GetProperty("id").GetString() == "LMRK_BELLTOWER", "landmark id");
+        Check(l.GetProperty("name").GetString() == "Колокольня", "landmark name");
+        Check(l.GetProperty("x").GetDouble() == 2145, "landmark x");
+        Check(l.GetProperty("y").GetDouble() == 2208, "landmark y");
+        Check(l.GetProperty("w").GetDouble() == 150 && l.GetProperty("h").GetDouble() == 150, "landmark size");
+        Check(!l.TryGetProperty("icon", out _), "landmark layout must not carry the sprite");
+        using var landmarkAsset = JsonDocument.Parse(StateSerializer.SerializeMapLandmark("LMRK_BELLTOWER", "data:image/png;base64,AAAA"));
+        Check(landmarkAsset.RootElement.GetProperty("type").GetString() == "map_landmark", "landmark asset type");
+        Check(landmarkAsset.RootElement.GetProperty("id").GetString() == "LMRK_BELLTOWER", "landmark asset id");
+        Check(landmarkAsset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "landmark asset icon");
         using var state = JsonDocument.Parse(StateSerializer.SerializeMapState(snapshot));
         Check(state.RootElement.GetProperty("type").GetString() == "map_state", "state type");
         Check(state.RootElement.GetProperty("open")[0].GetString() == "hallowMid", "state open");
+        Check(state.RootElement.GetProperty("openLandmarks")[0].GetString() == "LMRK_BELLTOWER", "state openLandmarks");
         Check(state.RootElement.GetProperty("player").GetProperty("south").GetDouble() == 0.5618, "state south");
         Check(state.RootElement.GetProperty("hasCompass").GetInt32() == 1, "state compass");
     }
@@ -133,5 +172,57 @@ static class MapTests
         provider.Clear();
         provider.TryRead(mapUI, 1);
         Check(Texture2D.Reads == reads + 1, "clear must invalidate the asset cache");
+    }
+
+    private static void LandmarkProvider()
+    {
+        var mapUI = new MapUserInterface();
+        mapUI.mapFullTransform.sizeDelta = new Vector2(4500, 4500);
+        mapUI.mapFullTransform.position = new Vector3(0, 0, 0);
+        var parent = new GameObject { name = "LandmarksParent" };
+        mapUI.landmarkParent = parent;
+
+        var go = new GameObject { name = "Landmark_Belltower", activeSelf = false };
+        var image = new Image();
+        var texture = new Texture { Id = 30, width = 4, height = 4 };
+        image.sprite = new Sprite { Id = 6, texture = texture, textureRect = new Rect(0, 0, 4, 4) };
+        image.rectTransform.position = new Vector3(-30, -33, 0);
+        image.rectTransform.sizeDelta = new Vector2(150, 150);
+        go.Add(image);
+        go.Add(new MapLandmark { mouseOverTooltip = new MouseOverTooltip { titleKey = "LMRK_BELLTOWER" } });
+        parent.AddChild(go);
+
+        var provider = new MapLandmarkProvider();
+        var landmarks = provider.TryRead(mapUI, 1);
+        Check(landmarks != null, "landmark provider must return assets");
+        Check(landmarks!.Count == 1, "one landmark");
+        var asset = landmarks[0];
+        Check(asset.Id == "LMRK_BELLTOWER", "landmark id from titleKey");
+        Check(asset.Name == "Колокольня", "landmark name from fallback table");
+        Check(Math.Abs(asset.X - 2145) < 0.001 && Math.Abs(asset.Y - 2208) < 0.001, "landmark layout");
+        Check(asset.W == 150 && asset.H == 150, "landmark sprite size");
+        Check(asset.Icon.StartsWith("data:image/png;base64,"), "landmark icon");
+        Check(provider.ReadOpen().Count == 0, "closed landmark must not be open");
+
+        int reads = Texture2D.Reads;
+        provider.TryRead(mapUI, 1);
+        Check(Texture2D.Reads == reads, "landmark assets must be cached");
+
+        go.activeSelf = true;
+        var open = provider.ReadOpen();
+        Check(open.Count == 1 && open[0] == "LMRK_BELLTOWER", "open landmark must be reported");
+        Check(Texture2D.Reads == reads, "open read must not re-extract landmark sprites");
+
+        // Localization: DelusionTextFiles overrides the fallback name.
+        DelusionTextFiles.instance = new DelusionTextFiles();
+        DelusionTextFiles.instance.texts["LMRK_BELLTOWER"] = "Локализованная Колокольня";
+        provider.Clear();
+        var localized = provider.TryRead(mapUI, 1);
+        Check(localized != null && localized[0].Name == "Локализованная Колокольня", "localized name must win");
+        DelusionTextFiles.instance = null;
+
+        provider.Clear();
+        provider.TryRead(mapUI, 1);
+        Check(Texture2D.Reads == reads + 2, "clear must invalidate the landmark cache");
     }
 }

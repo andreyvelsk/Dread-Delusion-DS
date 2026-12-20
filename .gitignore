@@ -13,3 +13,9 @@ gameFiles/
 
 # Logs and temporary files
 *.log
+
+# Build artifacts copied into the package (produced by `dotnet build` + copy step)
+packages/dreaddelusion/game/BepInEx/plugins/DreadDelusionCompanion/*.dll
+
+# Local DLL backups
+dll-backups/

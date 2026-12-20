@@ -20,6 +20,9 @@ namespace UnityEngine
         public Vector3 localPosition;
         public Vector3 lossyScale = new(1, 1, 1);
         public Transform? parent;
+        public readonly List<Transform> children = new();
+        public int childCount => children.Count;
+        public Transform GetChild(int index) => children[index];
         public Vector3 InverseTransformPoint(Vector3 point) => new(point.x - position.x, point.y - position.y, point.z - position.z);
     }
 
@@ -39,10 +42,13 @@ namespace UnityEngine
     {
         public string name = "";
         public bool activeSelf;
-        public Transform transform = new();
+        public Transform transform;
         private readonly List<Component> _components = new();
 
+        public GameObject() { transform = new Transform(); transform.gameObject = this; }
+
         public void Add(Component component) { component.gameObject = this; component.transform = transform; _components.Add(component); }
+        public void AddChild(GameObject child) { transform.children.Add(child.transform); child.transform.parent = transform; }
         public T? GetComponent<T>() where T : Component => _components.OfType<T>().FirstOrDefault();
         public T? GetComponentInChildren<T>(bool includeInactive) where T : Component => _components.OfType<T>().FirstOrDefault();
     }
@@ -79,6 +85,7 @@ public class MapUserInterface : UnityEngine.MonoBehaviour
 {
     public UnityEngine.RectTransform mapFullTransform = new();
     public UnityEngine.RectTransform? playerIconRect;
+    public UnityEngine.GameObject? landmarkParent;
     public int hasCompass;
 
     public UnityEngine.GameObject? hallowMid, hallowWest, hallowEast, hallowSouth;
@@ -129,4 +136,24 @@ public class MapUserInterface : UnityEngine.MonoBehaviour
         "pwyllWest" => pwyllWest,
         _ => null
     };
+}
+
+/// <summary>Minimal stub of the game's <c>MouseOverTooltip</c> (the landmark title key source).</summary>
+public sealed class MouseOverTooltip
+{
+    public string? titleKey;
+}
+
+/// <summary>Minimal stub of the game's <c>MapLandmark</c> component (the landmark id source).</summary>
+public sealed class MapLandmark : UnityEngine.MonoBehaviour
+{
+    public MouseOverTooltip? mouseOverTooltip;
+}
+
+/// <summary>Minimal stub of the game's <c>DelusionTextFiles</c> localization manager.</summary>
+public sealed class DelusionTextFiles
+{
+    public static DelusionTextFiles? instance;
+    public readonly System.Collections.Generic.Dictionary<string, string> texts = new();
+    public string? GetText(string key) => texts.TryGetValue(key, out var value) ? value : null;
 }

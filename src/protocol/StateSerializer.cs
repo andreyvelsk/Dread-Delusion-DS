@@ -50,12 +50,39 @@ internal static class StateSerializer
     });
 
     /// <summary>
-    /// Dynamic map state (open regions + player position + compass). Sent on change.
+    /// Static landmark layout: id, localized name and rectangle of every landmark (no sprites).
+    /// Sent once, when the map becomes available. The sprites follow as separate
+    /// <c>map_landmark</c> messages because the combined payload exceeds the transport line limit.
+    /// </summary>
+    public static string SerializeMapLandmarks(MapSnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "map_landmarks",
+        landmarks = snapshot.Landmarks.Select(landmark => new
+        {
+            id = landmark.Id,
+            name = landmark.Name,
+            x = landmark.X, y = landmark.Y, w = landmark.W, h = landmark.H,
+            rotation = landmark.Rotation, scaleX = landmark.ScaleX, scaleY = landmark.ScaleY
+        }).ToArray()
+    });
+
+    /// <summary>
+    /// One landmark's PNG data URL. Sent once per landmark (the sprite is too large to share a
+    /// line with the others).
+    /// </summary>
+    public static string SerializeMapLandmark(string id, string icon) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "map_landmark", id, icon
+    });
+
+    /// <summary>
+    /// Dynamic map state (open regions/landmarks + player position + compass). Sent on change.
     /// </summary>
     public static string SerializeMapState(MapSnapshot snapshot) => JsonSerializer.Serialize(new
     {
         v = 1, type = "map_state",
         open = snapshot.Open.ToArray(),
+        openLandmarks = snapshot.OpenLandmarks.ToArray(),
         player = new { south = snapshot.South, west = snapshot.West },
         hasCompass = snapshot.HasCompass
     });

@@ -49,11 +49,11 @@ internal sealed class CompanionRuntime
     }
 
     /// <summary>
-    /// Publishes the map snapshot. The static assets (<c>map_assets</c>) are sent once (and again
-    /// after a reconnect); the dynamic state (<c>map_state</c>) is sent when it changes and is also
-    /// re-sent after a reconnect, so a reloaded page restores the open regions and player position
-    /// instead of showing "open the map in game". Both use the outgoing queue so they never clobber
-    /// the latest <c>dd_state</c> snapshot.
+    /// Publishes the map snapshot. The static assets (<c>map_assets</c> + <c>map_landmarks</c>) are
+    /// sent once (and again after a reconnect); the dynamic state (<c>map_state</c>) is sent when it
+    /// changes and is also re-sent after a reconnect, so a reloaded page restores the open
+    /// regions/landmarks and player position instead of showing "open the map in game". Both use
+    /// the outgoing queue so they never clobber the latest <c>dd_state</c> snapshot.
     /// </summary>
     public void PublishMap(MapSnapshot? snapshot)
     {
@@ -77,8 +77,18 @@ internal sealed class CompanionRuntime
                 assetsTotal += assetMessage.Length;
                 _transport.Send(assetMessage);
             }
+            // Landmark layout first, then one sprite message per landmark (same split as regions).
+            var landmarksMessage = StateSerializer.SerializeMapLandmarks(snapshot);
+            _transport.Send(landmarksMessage);
+            long landmarksTotal = 0;
+            foreach (var landmark in snapshot.Landmarks)
+            {
+                var landmarkMessage = StateSerializer.SerializeMapLandmark(landmark.Id, landmark.Icon);
+                landmarksTotal += landmarkMessage.Length;
+                _transport.Send(landmarkMessage);
+            }
             assetsSent = true;
-            Log?.Invoke($"[MAPSEND] map_assets len={assetsMessage.Length} regions={snapshot.Regions.Count} assetsTotal={assetsTotal} epoch={epoch}");
+            Log?.Invoke($"[MAPSEND] map_assets len={assetsMessage.Length} regions={snapshot.Regions.Count} assetsTotal={assetsTotal} map_landmarks len={landmarksMessage.Length} landmarks={snapshot.Landmarks.Count} landmarksTotal={landmarksTotal} epoch={epoch}");
         }
         bool stateChanged = !MapSnapshotComparer.StateEquals(snapshot, _lastMapState);
         bool stateReconnect = _lastMapState != null && epoch != _mapStateEpoch;
@@ -90,9 +100,9 @@ internal sealed class CompanionRuntime
             var stateMessage = StateSerializer.SerializeMapState(snapshot);
             _transport.Send(stateMessage);
             stateSent = true;
-            if (stateReconnect) Log?.Invoke($"[MAPSEND] map_state resend epoch={epoch} open={snapshot.Open.Count}");
-            else if (!_mapStateLogged) { _mapStateLogged = true; Log?.Invoke($"[MAPSEND] map_state len={stateMessage.Length} open={snapshot.Open.Count}"); }
-            else if (!_mapOpenLogged && snapshot.Open.Count > 0) { _mapOpenLogged = true; Log?.Invoke($"[MAPSEND] map_state open={string.Join(",", snapshot.Open)}"); }
+            if (stateReconnect) Log?.Invoke($"[MAPSEND] map_state resend epoch={epoch} open={snapshot.Open.Count} openLandmarks={snapshot.OpenLandmarks.Count}");
+            else if (!_mapStateLogged) { _mapStateLogged = true; Log?.Invoke($"[MAPSEND] map_state len={stateMessage.Length} open={snapshot.Open.Count} openLandmarks={snapshot.OpenLandmarks.Count}"); }
+            else if (!_mapOpenLogged && (snapshot.Open.Count > 0 || snapshot.OpenLandmarks.Count > 0)) { _mapOpenLogged = true; Log?.Invoke($"[MAPSEND] map_state open={string.Join(",", snapshot.Open)} openLandmarks={string.Join(",", snapshot.OpenLandmarks)}"); }
         }
         LogPublishMap(snapshot, assetsSent, stateSent);
     }
@@ -112,10 +122,10 @@ internal sealed class CompanionRuntime
             return;
         }
         _publishMapNullLogged = false;
-        var signature = $"{string.Join(",", snapshot.Open)}|{snapshot.Regions.Count}";
+        var signature = $"{string.Join(",", snapshot.Open)}|{snapshot.Regions.Count}|{snapshot.Landmarks.Count}|{string.Join(",", snapshot.OpenLandmarks)}";
         bool changed = signature != _lastPublishMapSignature;
         if (!changed && !assetsSent && !stateSent) return;
         _lastPublishMapSignature = signature;
-        Log?.Invoke($"[MAPDIAG] publishMap assetsSent={assetsSent} assetsRegions={snapshot.Regions.Count} stateSent={stateSent} open=[{string.Join(",", snapshot.Open)}]");
+        Log?.Invoke($"[MAPDIAG] publishMap assetsSent={assetsSent} assetsRegions={snapshot.Regions.Count} landmarkAssets={snapshot.Landmarks.Count} stateSent={stateSent} open=[{string.Join(",", snapshot.Open)}] openLandmarks=[{string.Join(",", snapshot.OpenLandmarks)}]");
     }
 }

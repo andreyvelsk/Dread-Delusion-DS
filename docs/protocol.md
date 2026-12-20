@@ -138,14 +138,53 @@
 | `id` | строка | Идентификатор региона (связывает с `map_assets.regions[].id`) |
 | `icon` | строка | PNG data URL спрайта региона, ≤ 900 000 символов Base64 |
 
+### `map_landmarks` — раскладка меток локаций (игра → страница, один раз)
+
+Формируется в [`StateSerializer.SerializeMapLandmarks`](../src/protocol/StateSerializer.cs:57).
+Отправляется один раз при появлении карты (и повторно после переподключения), в том же блоке, что и
+`map_assets`. Содержит только раскладку — спрайты идут отдельными сообщениями `map_landmark`.
+
+```json
+{
+  "v": 1, "type": "map_landmarks",
+  "landmarks": [
+    { "id": "LMRK_BELLTOWER", "name": "Колокольня", "x": 1200.5, "y": 800.2, "w": 24, "h": 24,
+      "rotation": 0, "scaleX": 1, "scaleY": 1 }
+  ]
+}
+```
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `landmarks[].id` | строка | Стабильный ID метки (`MapLandmark.mouseOverTooltip.titleKey`, например `LMRK_BELLTOWER`); совпадает с `map_landmark.id` и с `map_state.openLandmarks[]` |
+| `landmarks[].name` | строка | Локализованное название (`DelusionTextFiles.GetText` или fallback-таблица) |
+| `landmarks[].x` / `y` | число | Левый верхний угол экранного прямоугольника спрайта метки в системе координат с началом в левом верхнем углу (x вправо, y вниз), в тех же единицах, что `map_assets.width`/`height` |
+| `landmarks[].w` / `h` | число | Размер экранного прямоугольника спрайта метки |
+| `landmarks[].rotation` | число | `eulerZ` (у меток `0`) |
+| `landmarks[].scaleX` / `scaleY` | число | `localScale` (у меток `1`) |
+
+### `map_landmark` — спрайт метки (игра → страница, один раз на метку)
+
+Формируется в [`StateSerializer.SerializeMapLandmark`](../src/protocol/StateSerializer.cs:73).
+
+```json
+{ "v": 1, "type": "map_landmark", "id": "LMRK_BELLTOWER", "icon": "data:image/png;base64,…" }
+```
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `id` | строка | Идентификатор метки (связывает с `map_landmarks.landmarks[].id`) |
+| `icon` | строка | PNG data URL спрайта метки, ≤ 900 000 символов Base64 |
+
 ### `map_state` — состояние карты (игра → страница, при изменении и после переподключения)
 
-Формируется в [`StateSerializer.SerializeMapState`](../src/protocol/StateSerializer.cs:55).
+Формируется в [`StateSerializer.SerializeMapState`](../src/protocol/StateSerializer.cs:81).
 
 ```json
 {
   "v": 1, "type": "map_state",
   "open": ["hallowMid", "hallowEast", "hallowSouth", "pwyllNorth", "pwyllWest"],
+  "openLandmarks": ["LMRK_BELLTOWER", "LMRK_TOWER"],
   "player": { "south": 0.5618456, "west": 0.50116897 },
   "hasCompass": 1
 }
@@ -154,6 +193,7 @@
 | Поле | Тип | Описание |
 |---|---|---|
 | `open` | массив строк | `id` регионов с `activeSelf = true` (видимые на карте) |
+| `openLandmarks` | массив строк | `id` меток с `activeSelf = true` (видимые на карте). Необязательное: старый плагин его не шлёт, страница трактует отсутствие как пустой список |
 | `player.south` | число 0–1 | `GetPlayerMapPos.southPercentage` (доля по оси юг) |
 | `player.west` | число 0–1 | `GetPlayerMapPos.westPercentage` (доля по оси запад) |
 | `hasCompass` | целое | `MapUserInterface.hasCompass` (0/1) |
@@ -228,7 +268,7 @@ PNG). `south`/`west` валидны только после первого от�
 
 ## Валидация на странице
 
-[`DDProtocol.parse`](../packages/dreaddelusion/page/protocol.js:3) возвращает один из видов:
+[`DDProtocol.parse`](../packages/dreaddelusion/page/protocol.js:68) возвращает один из видов:
 
 | Вид | Когда |
 |---|---|
@@ -238,6 +278,8 @@ PNG). `south`/`west` валидны только после первого от�
 | `state` | Корректный `dd_state` |
 | `map_assets` | Корректный `map_assets` |
 | `map_asset` | Корректный `map_asset` |
+| `map_landmarks` | Корректный `map_landmarks` |
+| `map_landmark` | Корректный `map_landmark` |
 | `map_state` | Корректный `map_state` |
 
 Проверки `dd_state`: `seq` — безопасное целое ≥ 0; `play` — bool; каждое значение ресурса —
@@ -249,6 +291,12 @@ URL отклоняются).
 конечными `x/y/w/h` (`w/h > 0`), `rotation`/`scaleX`/`scaleY`; `map_asset` — непустой `id` и `icon`
 (тот же формат, что у иконок ячеек); `map_state` — `open` массив строк, `player.south`/`west` числа
 0–1, `hasCompass` 0/1.
+
+Проверки меток **мягкие** (не роняют кадр): `map_landmarks` — `landmarks` необязателен; запись с
+непустым `id`, конечными `x/y/w/h` (`w/h > 0`) и конечными `rotation`/`scaleX`/`scaleY` принимается,
+иначе пропускается; `name` необязателен (по умолчанию пустая строка). `map_landmark` — непустой `id`
+и `icon` (тот же формат, что у иконок ячеек). В `map_state` `openLandmarks` необязателен, нестроковые
+элементы отбрасываются.
 
 ## Версионирование
 

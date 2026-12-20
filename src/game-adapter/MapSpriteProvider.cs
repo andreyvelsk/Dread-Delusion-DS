@@ -50,7 +50,8 @@ internal sealed class MapSpriteProvider
     {
         var assets = TryGetAssets(mapUI, contextId);
         if (assets == null) return null;
-        return new MapSnapshot(assets.Width, assets.Height, assets.Regions, ReadOpen(mapUI), 0, 0, 0);
+        return new MapSnapshot(assets.Width, assets.Height, assets.Regions,
+            Array.Empty<MapLandmarkAsset>(), ReadOpen(mapUI), Array.Empty<string>(), 0, 0, 0);
     }
 
     private Assets? TryGetAssets(MapUserInterface mapUI, int contextId)
