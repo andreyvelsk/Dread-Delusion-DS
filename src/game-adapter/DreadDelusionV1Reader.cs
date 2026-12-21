@@ -47,6 +47,9 @@ internal sealed class DreadDelusionV1Reader
             for (int i = 0; i < 6 && (int)stats.itemQuickSlot != command.Index; i++) switchMethod.Invoke(DelusionEquipment.instance, null);
         }
         if ((int)stats.itemQuickSlot != command.Index || slots[command.Index]?.itemInstanceID != command.InstanceId || slots[command.Index]?.item?.itemID != command.ItemId) return false;
+        // "quick_select" stops here: the slot is now the game's current quick slot (the first tap of a
+        // card). "quick_use" additionally uses the item in it (the second tap of the active card).
+        if (command.Command == Protocol.UseCommand.Select) return true;
         var use = HarmonyLib.AccessTools.Method(typeof(DelusionPlayerActions), "QuickUseItem", Type.EmptyTypes);
         if (use == null || actions == null) return false;
         use.Invoke(actions, null);

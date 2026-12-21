@@ -41,7 +41,7 @@
 | `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Сетка карточек предметов (6 ячеек; пусто / предмет / активная) |
 | `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas-отрисовка карты, зум/пан |
 | `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Подключение к `window.droiddeck` |
-| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, вкладки, отправка `quick_use` |
+| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, вкладки, отправка `quick_select`/`quick_use` |
 
 ## Поток данных
 

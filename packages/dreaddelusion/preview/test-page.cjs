@@ -372,7 +372,8 @@ const cardState = {status:'ready', quickSlots:{available:true, version:1, active
   null
 ]}, cards:{sprites:{slot:cardAsset.icon, 'slot-active':activeAsset.icon, placeholder:placeholderAsset.icon}}};
 const cardUse = () => {};
-DDInventoryView.render(cardState, cardUse);
+const cardSelect = () => {};
+DDInventoryView.render(cardState, cardUse, cardSelect);
 assert.equal(itemCards.children.length, 6, 'exactly six cards');
 // Empty slot: no item, no badge, no item icon — the game's placeholder is shown instead.
 assert.match(itemCards.children[0].className, /empty/);
@@ -395,10 +396,31 @@ assert.equal(itemCards.children[2].style.backgroundImage, "url('" + activeAsset.
 assert.equal(itemCards.children[1].style.backgroundImage, "url('" + cardAsset.icon + "')");
 // Incremental update: an unchanged state keeps the same nodes; a changed activeIndex re-renders.
 const cardNodes = itemCards.children.slice();
-DDInventoryView.render(cardState, cardUse);
+DDInventoryView.render(cardState, cardUse, cardSelect);
 assert.equal(itemCards.children[0], cardNodes[0], 'unchanged state keeps the nodes');
 const movedState = JSON.parse(JSON.stringify(cardState)); movedState.quickSlots.activeIndex = 1;
-DDInventoryView.render(movedState, cardUse);
+DDInventoryView.render(movedState, cardUse, cardSelect);
 assert.match(itemCards.children[1].className, /active/);
 assert.ok(!/active/.test(itemCards.children[2].className), 'old active card is no longer marked');
+// Two-step interaction: a tap on the already-active card uses the item (quick_use); the first tap
+// on a non-active card selects it (quick_select) and moves the highlight immediately, and a second
+// tap on the now-active card uses it.
+let cardUsed = null, cardSelected = null;
+const useSpy = (index, item, version) => { cardUsed = {index, item, version}; };
+const selectSpy = (index, item, version) => { cardSelected = {index, item, version}; };
+DDInventoryView.render(cardState, useSpy, selectSpy); // activeIndex is 2
+itemCards.children[2].onclick();
+assert.equal(cardUsed.index, 2, 'tap on the active card uses the item');
+assert.equal(cardUsed.item.instanceId, 'two');
+assert.equal(cardSelected, null, 'tap on the active card must not select');
+cardUsed = null; cardSelected = null;
+itemCards.children[1].onclick();
+assert.equal(cardSelected.index, 1, 'first tap on a non-active card selects it');
+assert.equal(cardSelected.item.instanceId, 'one');
+assert.equal(cardUsed, null, 'first tap must not use the item');
+assert.match(itemCards.children[1].className, /active/, 'selected card is highlighted immediately');
+assert.ok(!/active/.test(itemCards.children[2].className), 'old active card is no longer highlighted');
+itemCards.children[1].onclick();
+assert.equal(cardUsed.index, 1, 'second tap on the now-active card uses the item');
+assert.equal(cardUsed.item.instanceId, 'one');
 console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, DOM rendering, map background, player marker and design token tests passed');

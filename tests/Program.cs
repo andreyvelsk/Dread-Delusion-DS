@@ -48,8 +48,13 @@ Console.WriteLine("PASS: token, UTF-8, full snapshot, reconnect, changed snapsho
 var now = DateTimeOffset.UtcNow;
 var json = "{\"v\":1,\"type\":\"command\",\"command\":\"quick_use\",\"requestId\":\"r1\",\"index\":2,\"itemId\":\"potion\",\"instanceId\":\"instance\",\"stateVersion\":4}";
 Check(DreadDelusionCompanion.Protocol.UseCommand.TryParse(json, out var command), "valid command rejected");
-Check(command!.Index == 2 && command.StateVersion == 4, "command fields lost");
+Check(command!.Command == "quick_use" && command.Index == 2 && command.StateVersion == 4, "command fields lost");
 Check(!DreadDelusionCompanion.Protocol.UseCommand.TryParse(json.Replace("\"index\":2", "\"index\":6"), out _), "bad index accepted");
+// The two-step interaction sends "quick_select" (make the slot active) and "quick_use" (use it).
+var selectJson = json.Replace("\"quick_use\"", "\"quick_select\"");
+Check(DreadDelusionCompanion.Protocol.UseCommand.TryParse(selectJson, out var selectCommand), "quick_select rejected");
+Check(selectCommand!.Command == "quick_select" && selectCommand.Index == 2, "quick_select fields lost");
+Check(!DreadDelusionCompanion.Protocol.UseCommand.TryParse(json.Replace("\"quick_use\"", "\"quick_drop\""), out _), "unknown command accepted");
 var dedup = new DreadDelusionCompanion.Protocol.CommandDeduplicator(2, TimeSpan.FromSeconds(10));
 Check(dedup.TryAccept("r1", now), "first request rejected");
 Check(!dedup.TryAccept("r1", now.AddSeconds(1)), "duplicate accepted");

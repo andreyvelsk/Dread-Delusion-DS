@@ -2,8 +2,14 @@ using System.Text.Json;
 
 namespace DreadDelusionCompanion.Protocol;
 
-public sealed record UseCommand(string RequestId, int Index, string ItemId, string InstanceId, long StateVersion, long ExpiresAtMs)
+public sealed record UseCommand(string Command, string RequestId, int Index, string ItemId, string InstanceId, long StateVersion, long ExpiresAtMs)
 {
+    // "quick_select" only makes the slot active (the game's current quick slot); "quick_use" also
+    // uses the item in it. The page sends "quick_select" on the first tap of a card and "quick_use"
+    // on the second tap of the already-active card.
+    public const string Select = "quick_select";
+    public const string Use = "quick_use";
+
     public static bool TryParse(string line, out UseCommand? command)
     {
         command = null;
@@ -11,7 +17,9 @@ public sealed record UseCommand(string RequestId, int Index, string ItemId, stri
         {
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            if (root.GetProperty("v").GetInt32() != 1 || root.GetProperty("type").GetString() != "command" || root.GetProperty("command").GetString() != "quick_use") return false;
+            if (root.GetProperty("v").GetInt32() != 1 || root.GetProperty("type").GetString() != "command") return false;
+            var name = root.GetProperty("command").GetString();
+            if (name != Select && name != Use) return false;
             var id = root.GetProperty("requestId").GetString();
             var item = root.GetProperty("itemId").GetString();
             var instance = root.GetProperty("instanceId").GetString();
@@ -19,7 +27,7 @@ public sealed record UseCommand(string RequestId, int Index, string ItemId, stri
             long version = root.GetProperty("stateVersion").GetInt64();
             long expires = root.TryGetProperty("expiresAtMs", out var expiry) ? expiry.GetInt64() : DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds();
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(item) || string.IsNullOrWhiteSpace(instance) || index is < 0 or >= 6 || version < 0) return false;
-            command = new UseCommand(id, index, item, instance, version, expires);
+            command = new UseCommand(name, id, index, item, instance, version, expires);
             return true;
         }
         catch { return false; }
