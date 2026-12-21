@@ -34,6 +34,7 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 | Журнал | `dotnet run --project companion/tests/JournalTests.csproj -c Release` | Извлечение рамки и иконок вкладок, кеш, сериализация `journal_assets`/`journal_asset` |
 | Переподключение карты и журнала | `dotnet run --project companion/tests/RuntimeTests.csproj -c Release` | `map_assets`/`map_state` и `journal_assets`/`journal_asset` отправляются один раз и переотправляются после переподключения |
 | Страница | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Разбор протокола, store, отрисовка DOM, инкрементальное обновление, иконки, карта |
+| Шрифт игры | `node companion/packages/dreaddelusion/preview/test-font.cjs` | Чтение UI-шрифта из файлов игры, применение через FontFace, кеш в IndexedDB и фолбэки |
 
 Тестовые проекты используют общие исходники через `Compile Include` и изолируют артефакты через
 [`tests/Directory.Build.props`](../tests/Directory.Build.props:1).

@@ -8,7 +8,7 @@ using DreadDelusionCompanion.Transport;
 
 namespace DreadDelusionCompanion;
 
-[BepInPlugin("dreaddelusion.companion", "Dread Delusion Companion", "0.1.0")]
+[BepInPlugin("dreaddelusion.companion", "Dread Delusion Companion", "0.5.0")]
 public sealed class CompanionPlugin : BasePlugin
 {
     private static CompanionPlugin? _instance;
