@@ -1,18 +1,19 @@
 (function (root) {
   "use strict";
   // Canvas view of the in-game map. The game sends a 4500x4500 container with one rectangle per
-  // region (top-left origin, y down) and a PNG per region. Only the regions listed in `open` are
-  // drawn; each sprite is fitted into its slot preserving aspect (Image.preserveAspect = true).
-  // The player marker uses playerX = (1 - west) * width, playerY = south * height.
+  // region (top-left origin, y down) and a PNG per region. The whole container (the parchment
+  // backing) is panned/zoomed freely inside the frame; only the regions listed in `open` are drawn
+  // on top. The player marker uses playerX = (1 - west) * width, playerY = south * height.
   const MIN_ZOOM = 1;
-  const MAX_ZOOM = 8;
-  const PADDING = 8;
+  // Zoom 1 (the minimum) makes the backing COVER the viewport, so the map can never be shrunk below
+  // the parchment — there is never empty space around it. The map opens near the top of the range
+  // (INITIAL_ZOOM), close to the maximum, so a region is readable right away.
+  const MAX_ZOOM = 6;
+  const INITIAL_ZOOM = 5;
   // Pointer movement (CSS px) below which a press+release counts as a tap rather than a pan.
   const TAP_SLOP = 8;
-  // Zoom factor applied when a landmark is tapped.
-  const LANDMARK_ZOOM = 1.5;
   // A tapped landmark grows to this scale (animated) instead of being outlined, and shows its name.
-  const LANDMARK_ACTIVE_SCALE = 1.4;
+  const LANDMARK_ACTIVE_SCALE = 1.1;
   const LANDMARK_ANIM_MS = 180;
   const images = {};
   let map = null;
@@ -21,7 +22,7 @@
   let box = null;
   let cw = 0, ch = 0, dpr = 1;
   let fitScale = 1;
-  let zoom = 1;
+  let zoom = INITIAL_ZOOM;
   let panX = 0, panY = 0;
   let drag = null;
   let pinch = null;
@@ -29,6 +30,9 @@
   let activeLandmark = null;
   let activeScale = 1;
   let activeAnim = null;
+  // Whether the active landmark's name label is shown. Cleared immediately on deselect so the label
+  // disappears at once (the sprite still animates back to its normal size).
+  let labelOn = false;
   const pointers = new Map();
   let bound = false;
 
@@ -50,32 +54,13 @@
 
   function clamp(value, lo, hi) { return value < lo ? lo : value > hi ? hi : value; }
 
-  // The rectangle the view fits and centres on: the union of the open regions' slots, or the
-  // whole container when nothing is open yet. Fitting the open regions (instead of the full
-  // 4500x4500 container) is what makes the map readable on first open.
+  // The rectangle the view fits and pans over: the whole map container (4500x4500). Fitting the
+  // full container shows the entire map inside the frame on first open, and clamping panning to it
+  // lets the user move the viewport freely across the whole parchment backing — not just the open
+  // regions (which previously restricted viewing to revealed areas).
   function viewRect() {
     if (!map) return null;
-    const open = map.open || [];
-    const openLandmarks = map.openLandmarks || [];
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const region of map.regions) {
-      if (open.indexOf(region.id) < 0) continue;
-      minX = Math.min(minX, region.x);
-      minY = Math.min(minY, region.y);
-      maxX = Math.max(maxX, region.x + region.w);
-      maxY = Math.max(maxY, region.y + region.h);
-    }
-    // Open landmarks extend the fitted rectangle too, so a landmark in an unrevealed area is not
-    // pushed off-screen when it is the only thing open.
-    for (const landmark of map.landmarks || []) {
-      if (openLandmarks.indexOf(landmark.id) < 0) continue;
-      minX = Math.min(minX, landmark.x);
-      minY = Math.min(minY, landmark.y);
-      maxX = Math.max(maxX, landmark.x + landmark.w);
-      maxY = Math.max(maxY, landmark.y + landmark.h);
-    }
-    if (!isFinite(minX)) return { x: 0, y: 0, w: map.width, h: map.height };
-    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    return { x: 0, y: 0, w: map.width, h: map.height };
   }
 
   function getImage(id, src) {
@@ -103,8 +88,10 @@
     if (canvas.height !== h) canvas.height = h;
     const view = viewRect();
     if (view && view.w > 0 && view.h > 0) {
-      const fit = Math.min((cw - PADDING * 2) / view.w, (ch - PADDING * 2) / view.h);
-      fitScale = fit > 0 ? fit : 1;
+      // Cover, not contain: the base scale (zoom 1) makes the backing fill the viewport edge to
+      // edge, so the map cannot be shrunk below the parchment (see MIN_ZOOM).
+      const cover = Math.max(cw / view.w, ch / view.h);
+      fitScale = cover > 0 ? cover : 1;
     }
   }
 
@@ -153,6 +140,13 @@
     ctx.clearRect(0, 0, cw, ch);
     // Everything below is drawn in container coordinates (4500x4500).
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * originX, dpr * originY);
+    // Parchment background (map_incomplete) under the regions: the game stretches it over the whole
+    // Map_Full container, so it is drawn at (0, 0, width, height) and pans/zooms with the regions.
+    // When the sprite is unavailable the CSS token colour on #map-box shows through instead.
+    if (map.background) {
+      const bg = getImage("mapbg", map.background);
+      if (bg && bg.ready) ctx.drawImage(bg.img, 0, 0, map.width, map.height);
+    }
     const open = map.open || [];
     for (const region of map.regions) {
       if (open.indexOf(region.id) < 0) continue;
@@ -212,18 +206,31 @@
     if (player && !(player.south === 0 && player.west === 0)) {
       const px = (1 - player.west) * map.width;
       const py = player.south * map.height;
-      const r = 9 / s;
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fillStyle = token("--gold-hi", "#e6c063");
-      ctx.fill();
-      ctx.lineWidth = 2 / s;
-      ctx.strokeStyle = token("--panel", "#1a1410");
-      ctx.stroke();
+      // The game's player marker sprite (the red square with a cross) is drawn centred on the
+      // player position at its container-coordinate size (playerIcon.w/h), so it keeps the same
+      // scale as the map and the location landmarks. Until the sprite arrives (or in older game
+      // versions) the fallback gold circle is drawn instead.
+      const marker = map.playerIcon;
+      const markerEntry = marker && marker.icon ? getImage("player", marker.icon) : null;
+      if (markerEntry && markerEntry.ready) {
+        const dw = marker.w, dh = marker.h;
+        ctx.drawImage(markerEntry.img, px - dw / 2, py - dh / 2, dw, dh);
+      } else {
+        const r = 9 / s;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = token("--gold-hi", "#e6c063");
+        ctx.fill();
+        ctx.lineWidth = 2 / s;
+        ctx.strokeStyle = token("--panel", "#1a1410");
+        ctx.stroke();
+      }
     }
     // Active landmark: the sprite itself grows (see the loop above); here only the name label is
-    // drawn, in screen pixels (transform reset to dpr) so it stays readable at any zoom.
-    if (activeLandmark) {
+    // drawn, in screen pixels (transform reset to dpr) so it stays readable at any zoom. The label
+    // is always placed just to the right of the icon (no flip/position search); it disappears the
+    // moment the selection is cleared (labelOn), without waiting for the sprite animation.
+    if (activeLandmark && labelOn) {
       let active = null;
       for (const landmark of map.landmarks || []) {
         if (landmark.id === activeLandmark && openLandmarks.indexOf(landmark.id) >= 0) { active = landmark; break; }
@@ -234,16 +241,15 @@
           const cx = active.x + active.w / 2, cy = active.y + active.h / 2;
           const sx = originX + cx * s;
           const sy = originY + cy * s;
-          const r = Math.max(active.w, active.h) * s * activeScale / 2 + 6;
+          const r = Math.max(active.w, active.h) * s * activeScale / 2 + 2;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.font = "14px " + ((root.DDFont && root.DDFont.family()) || "sans-serif");
           ctx.textBaseline = "middle";
           const padX = 6, th = 22;
           const tw = ctx.measureText(name).width + padX * 2;
-          let lx = sx + r + 6, ly = sy - th / 2;
-          if (lx + tw > cw) lx = sx - r - 6 - tw;
-          lx = clamp(lx, 0, Math.max(0, cw - tw));
-          ly = clamp(ly, 0, Math.max(0, ch - th));
+          // Always to the right of the icon, close to it; only clamped vertically to stay on screen.
+          const lx = sx + r + 2;
+          const ly = clamp(sy - th / 2, 0, Math.max(0, ch - th));
           ctx.fillStyle = token("--map-popup-bg", "#000000");
           ctx.fillRect(lx, ly, tw, th);
           ctx.fillStyle = token("--map-popup-text", "#ffffff");
@@ -330,8 +336,8 @@
   }
 
   // Tap handling: convert the screen point to container coordinates and pick the nearest landmark
-  // whose rectangle (with a small screen-space padding) contains it. A hit zooms in slightly and
-  // marks the landmark active; a miss clears the selection.
+  // whose rectangle (with a small screen-space padding) contains it. A hit marks the landmark active
+  // and shows its name (no zoom); a miss clears the selection.
   function handleTap(e) {
     if (!map || !canvas) return;
     const view = viewRect();
@@ -354,15 +360,16 @@
       if (d < best) { best = d; hit = landmark; }
     }
     if (hit) {
-      // Activate immediately (label + scale pop) and only then zoom. zoomAt is a no-op at max zoom,
-      // so draw explicitly to make sure the tap is reflected without having to move the viewport.
+      // Activate immediately (label + scale pop). The viewport is left untouched — a tap no longer
+      // zooms; draw explicitly so the tap is reflected without moving the view.
       if (activeLandmark !== hit.id) { activeLandmark = hit.id; activeScale = 1; }
+      labelOn = true;
       animateActive(LANDMARK_ACTIVE_SCALE);
-      zoomAt(p.x, p.y, LANDMARK_ZOOM);
       draw();
     } else {
-      // Animate the shrink back to normal (same transition as on select), then clear the selection
-      // once it has settled. The label stays visible until the shrink completes.
+      // Clear the selection at once so the label disappears immediately; the sprite still animates
+      // back to its normal size (activeLandmark is finally unset when the shrink settles).
+      labelOn = false;
       animateActive(1, function () { activeLandmark = null; });
     }
   }
@@ -380,7 +387,12 @@
   }
 
   function render(nextMap) {
-    if (nextMap) map = nextMap;
+    if (nextMap) {
+      // A new map snapshot (first load or context change) resets the view to the initial zoom; a
+      // repeated render of the same snapshot (state updates, tab switches) keeps the user's view.
+      if (nextMap !== map) { zoom = INITIAL_ZOOM; panX = 0; panY = 0; }
+      map = nextMap;
+    }
     if (!map) return;
     const el = document.getElementById("map-canvas");
     if (!el) return;
@@ -393,7 +405,11 @@
     }
     const statusEl = document.getElementById("map-status");
     if (statusEl) {
-      statusEl.textContent = map.regions.length === 0 ? "Карта недоступна" : (map.open.length === 0 ? "Откройте карту в игре" : "");
+      // Only the "map unavailable" error is shown; otherwise the status line is hidden entirely so
+      // its dark bar does not leave an empty strip at the bottom of the frame.
+      const status = map.regions.length === 0 ? "Карта недоступна" : "";
+      statusEl.textContent = status;
+      if (statusEl.style) statusEl.style.display = status ? "" : "none";
     }
     resize();
     clampPan();

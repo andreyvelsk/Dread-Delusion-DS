@@ -13,6 +13,9 @@ public static class MapSnapshotComparer
         if (ReferenceEquals(left, right)) return true;
         if (left is null || right is null) return false;
         if (left.Width != right.Width || left.Height != right.Height) return false;
+        if (left.Background != right.Background) return false;
+        if (left.PlayerIcon != right.PlayerIcon) return false;
+        if (left.PlayerIconW != right.PlayerIconW || left.PlayerIconH != right.PlayerIconH) return false;
         if (left.Regions.Count != right.Regions.Count) return false;
         for (int i = 0; i < left.Regions.Count; i++)
             if (left.Regions[i] != right.Regions[i]) return false;

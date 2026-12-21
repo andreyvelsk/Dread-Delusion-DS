@@ -52,6 +52,32 @@
     return { kind: "map_landmark", id: message.id, icon: message.icon };
   }
 
+  // map_player_icon: the player marker sprite (red square with a cross) and its on-screen size in
+  // container coordinates. The page draws it centred on the player position instead of the fallback
+  // circle; the size keeps the marker at the same scale as the map and the location landmarks.
+  function parseMapPlayerIcon(message) {
+    if (!isIcon(message.icon)) return { kind: "error" };
+    if (!Number.isFinite(message.w) || message.w <= 0 || !Number.isFinite(message.h) || message.h <= 0) return { kind: "error" };
+    return { kind: "map_player_icon", icon: message.icon, w: message.w, h: message.h };
+  }
+
+  // map_background: the map's parchment background PNG data URL (map_incomplete on Map_Full). At
+  // full resolution the data URL can exceed a single transport line, so it is split into ordered
+  // chunks ({index, total, data}) that the page reassembles; a legacy single message with `icon`
+  // is still accepted. The page draws the background in container coordinates under the regions.
+  function parseMapBackground(message) {
+    if (typeof message.icon === "string") {
+      if (!isIcon(message.icon)) return { kind: "error" };
+      return { kind: "map_background", index: 0, total: 1, data: message.icon };
+    }
+    if (!Number.isSafeInteger(message.total) || message.total < 1) return { kind: "error" };
+    if (!Number.isSafeInteger(message.index) || message.index < 0 || message.index >= message.total) return { kind: "error" };
+    if (typeof message.data !== "string" || message.data.length === 0) return { kind: "error" };
+    // Printable ASCII only (the data URL prefix and Base64 body); keeps control bytes out.
+    if (!/^[\x20-\x7E]+$/.test(message.data)) return { kind: "error" };
+    return { kind: "map_background", index: message.index, total: message.total, data: message.data };
+  }
+
   // map_state: which regions/landmarks are open, the player position and the compass flag.
   function parseMapState(message) {
     if (!Array.isArray(message.open) || message.open.some(id => typeof id !== "string")) return { kind: "error" };
@@ -97,6 +123,8 @@
     if (message.type === "map_asset") return parseMapAsset(message);
     if (message.type === "map_landmarks") return parseMapLandmarks(message);
     if (message.type === "map_landmark") return parseMapLandmark(message);
+    if (message.type === "map_player_icon") return parseMapPlayerIcon(message);
+    if (message.type === "map_background") return parseMapBackground(message);
     if (message.type === "map_state") return parseMapState(message);
     if (message.type === "journal_assets") return parseJournalAssets(message);
     if (message.type === "journal_asset") return parseJournalAsset(message);

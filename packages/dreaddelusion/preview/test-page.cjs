@@ -18,7 +18,7 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error'];
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error'];
 lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); if (i === 3) assert.equal(latest.resources.health.current, 0); if (i === 4) assert.equal(latest.resources.magic, null); });
 assert.equal(DDProtocol.parse('{').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":3,"type":"dd_state"}').kind, 'error');
@@ -82,6 +82,19 @@ const mapAssets = {v:1,type:'map_assets',width:4500,height:4500,regions:[{id:'ha
 assert.equal(DDProtocol.parse(JSON.stringify(mapAssets)).kind, 'map_assets');
 const mapAsset = {v:1,type:'map_asset',id:'hallowMid',icon:'data:image/png;base64,iVBORw0KGgo='};
 assert.equal(DDProtocol.parse(JSON.stringify(mapAsset)).kind, 'map_asset');
+const mapBackground = {v:1,type:'map_background',icon:'data:image/png;base64,iVBORw0KGgo='};
+assert.equal(DDProtocol.parse(JSON.stringify(mapBackground)).kind, 'map_background');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_background',icon:'https://example.com/x.png'})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_background',icon:''})).kind, 'error');
+// The full-resolution background may arrive split into ordered chunks (index/total) that the page
+// reassembles; a legacy single `icon` message is still accepted.
+const bgChunk0 = {v:1,type:'map_background',index:0,total:2,data:'data:image/png;base64,iVBO'};
+const bgChunk1 = {v:1,type:'map_background',index:1,total:2,data:'Rw0KGgo='};
+assert.equal(DDProtocol.parse(JSON.stringify(bgChunk0)).kind, 'map_background');
+assert.equal(DDProtocol.parse(JSON.stringify(bgChunk1)).kind, 'map_background');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_background',index:2,total:2,data:'x'})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_background',index:0,total:0,data:'x'})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_background',index:0,total:1,data:''})).kind, 'error');
 const mapState = {v:1,type:'map_state',open:['hallowMid'],player:{south:0.5,west:0.25},hasCompass:1};
 assert.equal(DDProtocol.parse(JSON.stringify(mapState)).kind, 'map_state');
 assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_asset',id:'x',icon:'https://example.com/x.png'})).kind, 'error');
@@ -109,7 +122,15 @@ function makeCtx() {
   return ctx;
 }
 let mapCtx = null;
-const mapStatus = {textContent: ''};
+// The container transform is the one with a non-zero translation (setTransform args are
+// a,b,c,d,e,f, so the translation is at indices 5/6); the dpr-only transform and the label
+// transform have translation 0. Its scale (index 1) is fitScale * zoom and its translation
+// (indices 5/6) is the container origin in canvas pixels, which is enough to map a container point
+// to a tap coordinate at any zoom.
+const containerTransform = () => { const c = drawCalls.filter(x => x[0] === 'setTransform' && (x[5] !== 0 || x[6] !== 0)); return c.length ? c[c.length - 1] : [0, 1, 0, 0, 1, 0, 0]; };
+const mapScale = () => containerTransform()[1];
+const screenPoint = (x, y) => { const t = containerTransform(); return { x: t[5] + x * t[1], y: t[6] + y * t[1] }; };
+const mapStatus = {textContent: '', style: {}};
 const mapListeners = {};
 const mapCanvas = {width: 0, height: 0, parentElement: {clientWidth: 400, clientHeight: 300}, addEventListener(type, fn) { mapListeners[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: 0}), getContext: () => (mapCtx = mapCtx || makeCtx())};
 context.document.getElementById = id => id === 'map-canvas' ? mapCanvas : id === 'map-status' ? mapStatus : id === 'status' ? status : slots;
@@ -127,13 +148,19 @@ assert.ok(arc, 'player marker drawn');
 assert.equal(arc[1], (1 - 0.25) * 4500); // playerX = (1 - west) * width
 assert.equal(arc[2], 0.5 * 4500); // playerY = south * height
 assert.equal(mapStatus.textContent, '');
-// The view fits the open regions, not the whole 4500x4500 container: the content centre maps to
-// the canvas centre (canvas is 400x300, dpr = 1).
+// With regions present but nothing open yet, no "open the map in game" hint is shown: the whole
+// backing is viewable, so the hint was removed.
+DDMapView.render({width:4500,height:4500,regions:[{id:'hallowMid',x:1000,y:2000,w:975,h:975,rotation:0,scaleX:1,scaleY:1}],sprites:{},open:[],landmarks:[],landmarkSprites:{},openLandmarks:[],player:null,hasCompass:0});
+assert.equal(mapStatus.textContent, '', 'no hint when regions exist but none are open');
+assert.equal(mapStatus.style.display, 'none', 'status line hidden when there is no message');
+// The view fits the whole 4500x4500 container (not just the open regions): the container centre
+// maps to the canvas centre (canvas is 400x300, dpr = 1), so the entire map is inside the frame
+// and panning is free across the whole backing.
 const transforms = drawCalls.filter(c => c[0] === 'setTransform');
 const container = transforms[transforms.length - 1];
 const scale = container[1];
-assert.ok(Math.abs(container[5] + (1000 + 975 / 2) * scale - 200) < 1e-6, 'content centre maps to canvas centre x');
-assert.ok(Math.abs(container[6] + (2000 + 975 / 2) * scale - 150) < 1e-6, 'content centre maps to canvas centre y');
+assert.ok(Math.abs(container[5] + 2250 * scale - 200) < 1e-6, 'container centre maps to canvas centre x');
+assert.ok(Math.abs(container[6] + 2250 * scale - 150) < 1e-6, 'container centre maps to canvas centre y');
 // --- landmarks: protocol validation, order-independent store, rendering, tap ---
 const mapLandmarks = {v:1,type:'map_landmarks',landmarks:[{id:'LMRK_BELLTOWER',name:'Колокольня',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1}]};
 const parsedLandmarks = DDProtocol.parse(JSON.stringify(mapLandmarks));
@@ -170,7 +197,7 @@ assert.equal(landmarkDraw[2], 2145);
 assert.equal(landmarkDraw[3], 2208);
 assert.equal(landmarkDraw[4], 150);
 assert.equal(landmarkDraw[5], 150);
-const renderScale = Math.max(...drawCalls.filter(c => c[0] === 'setTransform').map(c => c[1]));
+const renderScale = mapScale();
 // Only the landmarks the game currently shows (openLandmarks) are drawn: an undiscovered landmark
 // stays hidden even though its layout and sprite are present.
 drawCalls.length = 0;
@@ -179,35 +206,37 @@ DDMapView.render(hiddenMap);
 const hiddenDraws = drawCalls.filter(c => c[0] === 'drawImage');
 assert.equal(hiddenDraws.length, 1, 'only the open landmark is drawn');
 assert.equal(hiddenDraws[0][2], 2145);
-// Tap on the landmark centre (which maps to the canvas centre): zoom in slightly + show the label.
+// Tap on the landmark: it grows slightly and shows its label, without changing the zoom. The tap
+// point is derived from the container transform, so it holds at any initial zoom.
 DDMapView.render(landmarkMap);
+const bell = screenPoint(2145 + 75, 2208 + 75);
 drawCalls.length = 0;
-mapListeners.pointerdown({pointerId:1, clientX:200, clientY:150, type:'pointerdown'});
-mapListeners.pointerup({pointerId:1, clientX:200, clientY:150, type:'pointerup'});
-// The active landmark grows (no outline ring) and its name is shown immediately on tap.
+mapListeners.pointerdown({pointerId:1, clientX:bell.x, clientY:bell.y, type:'pointerdown'});
+mapListeners.pointerup({pointerId:1, clientX:bell.x, clientY:bell.y, type:'pointerup'});
+// The active landmark grows slightly (no outline ring) and its name is shown immediately on tap.
 const activeDraw = drawCalls.find(c => c[0] === 'drawImage');
 assert.ok(activeDraw, 'active landmark drawn');
-assert.ok(Math.abs(activeDraw[4] - 150 * 1.4) < 1e-6, 'active landmark scaled up by 1.4x');
+assert.ok(Math.abs(activeDraw[4] - 150 * 1.1) < 1e-6, 'active landmark scaled up by 1.1x');
 assert.ok(!drawCalls.find(c => c[0] === 'arc'), 'no highlight ring drawn');
 const label = drawCalls.find(c => c[0] === 'fillText');
 assert.ok(label, 'landmark label drawn');
 assert.equal(label[1], 'Колокольня');
-const tapScale = Math.max(...drawCalls.filter(c => c[0] === 'setTransform').map(c => c[1]));
-assert.ok(Math.abs(tapScale / renderScale - 1.5) < 1e-6, 'tap must zoom in by 1.5x');
-// Tapping empty space deselects: the landmark animates back to its normal size (instant in the
-// stub, where requestAnimationFrame is unavailable) and the label disappears. Two far-apart
-// landmarks keep each one small on screen, so a tap away from both is a real miss. Zoom out first
-// (the earlier tap left zoom at 1.5) so the coordinates are predictable: at zoom 1 pan clamps to 0.
-mapListeners.wheel({clientX:200, clientY:150, deltaY:2000, preventDefault(){}});
+const tapScale = mapScale();
+assert.ok(Math.abs(tapScale / renderScale - 1) < 1e-6, 'tap must not change zoom');
+// Tapping empty space deselects at once: the label disappears immediately and the landmark returns
+// to its normal size. Two far-apart landmarks keep each one small on screen, so a tap away from both
+// is a real miss. Tap points are derived from the container transform, so they hold at any zoom.
 const twoMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'A',name:'A',x:0,y:0,w:150,h:150,rotation:0,scaleX:1,scaleY:1},{id:'B',name:'B',x:4000,y:4000,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{A:'data:image/png;base64,iVBORw0KGgo=',B:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['A','B'],player:null,hasCompass:0};
 DDMapView.render(twoMap);
+const a = screenPoint(75, 75); // landmark A centre
 drawCalls.length = 0;
-mapListeners.pointerdown({pointerId:3, clientX:63, clientY:13, type:'pointerdown'});
-mapListeners.pointerup({pointerId:3, clientX:63, clientY:13, type:'pointerup'});
+mapListeners.pointerdown({pointerId:3, clientX:a.x, clientY:a.y, type:'pointerdown'});
+mapListeners.pointerup({pointerId:3, clientX:a.x, clientY:a.y, type:'pointerup'});
 assert.ok(drawCalls.find(c => c[0] === 'fillText'), 'landmark A activated by tap');
 drawCalls.length = 0;
-mapListeners.pointerdown({pointerId:4, clientX:380, clientY:290, type:'pointerdown'});
-mapListeners.pointerup({pointerId:4, clientX:380, clientY:290, type:'pointerup'});
+// The canvas centre maps to the container centre (2250, 2250), on neither landmark: a real miss.
+mapListeners.pointerdown({pointerId:4, clientX:200, clientY:150, type:'pointerdown'});
+mapListeners.pointerup({pointerId:4, clientX:200, clientY:150, type:'pointerup'});
 const deselectDraws = drawCalls.filter(c => c[0] === 'drawImage');
 assert.ok(deselectDraws.length >= 1, 'landmarks still drawn after deselect');
 assert.equal(deselectDraws[0][4], 150, 'deselected landmark back to normal size');
@@ -262,4 +291,47 @@ context.getComputedStyle = () => ({ getPropertyValue: name => name === '--gold-h
 const tokenMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[],landmarkSprites:{},openLandmarks:[],player:{south:0.5,west:0.25},hasCompass:1};
 DDMapView.render(tokenMap);
 assert.equal(mapCtx.fillStyle, '#abcdef', 'player marker uses the --gold-hi token');
-console.log('Page protocol, store, bridge, sample, map, landmark, journal, DOM rendering and design token tests passed');
+// --- map background: store keeps the parchment sprite and the canvas draws it under the regions ---
+const bgStore = DDStore.create(s => { latest = s; });
+bgStore.bridgeStatus('connected');
+bgStore.message(JSON.stringify(mapBackground));
+assert.equal(latest.map.background, mapBackground.icon, 'store must keep the map background');
+// Chunked background: the store buffers the parts and only assigns the assembled data URL once the
+// last chunk lands.
+const chunkStore = DDStore.create(s => { latest = s; });
+chunkStore.bridgeStatus('connected');
+chunkStore.message(JSON.stringify(bgChunk0));
+assert.equal(latest.map.background, '', 'background must not be set until all chunks arrive');
+chunkStore.message(JSON.stringify(bgChunk1));
+assert.equal(latest.map.background, 'data:image/png;base64,iVBORw0KGgo=', 'background must be reassembled from chunks');
+drawCalls.length = 0;
+DDMapView.render({width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[],landmarkSprites:{},openLandmarks:[],player:null,hasCompass:0,background:mapBackground.icon});
+const bgDraw = drawCalls.find(c => c[0] === 'drawImage');
+assert.ok(bgDraw, 'map background drawn');
+assert.equal(bgDraw[2], 0); assert.equal(bgDraw[3], 0);
+assert.equal(bgDraw[4], 4500); assert.equal(bgDraw[5], 4500);
+// --- player marker: the game's sprite replaces the fallback circle ---
+const playerIcon = {v:1,type:'map_player_icon',icon:'data:image/png;base64,iVBORw0KGgo=',w:50,h:50};
+assert.equal(DDProtocol.parse(JSON.stringify(playerIcon)).kind, 'map_player_icon');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_player_icon',icon:'https://example.com/x.png',w:50,h:50})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_player_icon',icon:'data:image/png;base64,iVBORw0KGgo=',w:0,h:50})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_player_icon',icon:'data:image/png;base64,iVBORw0KGgo=',w:50,h:0})).kind, 'error');
+// Store: the sprite + size are kept independently of the layout/state.
+const playerStore = DDStore.create(s => { latest = s; });
+playerStore.bridgeStatus('connected');
+playerStore.message(JSON.stringify(playerIcon));
+assert.equal(latest.map.playerIcon.icon, playerIcon.icon);
+assert.equal(latest.map.playerIcon.w, 50);
+assert.equal(latest.map.playerIcon.h, 50);
+// Rendering: the sprite is drawn centred on the player position at its container-coordinate size
+// (same scale as the map and the landmarks), and the fallback circle is not drawn.
+drawCalls.length = 0;
+DDMapView.render({width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[],landmarkSprites:{},openLandmarks:[],player:{south:0.5,west:0.25},hasCompass:1,playerIcon:{icon:playerIcon.icon,w:50,h:50}});
+const markerDraw = drawCalls.find(c => c[0] === 'drawImage');
+assert.ok(markerDraw, 'player marker sprite drawn');
+assert.equal(markerDraw[2], (1 - 0.25) * 4500 - 25); // px - w/2
+assert.equal(markerDraw[3], 0.5 * 4500 - 25); // py - h/2
+assert.equal(markerDraw[4], 50);
+assert.equal(markerDraw[5], 50);
+assert.ok(!drawCalls.find(c => c[0] === 'arc'), 'no fallback circle when the sprite is available');
+console.log('Page protocol, store, bridge, sample, map, landmark, journal, DOM rendering, map background, player marker and design token tests passed');

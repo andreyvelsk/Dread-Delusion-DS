@@ -53,6 +53,25 @@ public sealed record MapLandmarkAsset(
 /// compass is owned). The static part is sent once as <c>map_assets</c>/<c>map_landmarks</c>; the
 /// dynamic part is sent on change as <c>map_state</c>.
 /// </summary>
+/// <param name="Background">
+/// PNG data URL of the map's parchment background (<c>map_incomplete</c>, the <c>Map_Full</c>
+/// image). The page draws it in container coordinates under the region sprites, so the revealed
+/// regions sit on the same parchment as in the game. Empty when the sprite is unavailable; sent
+/// once as <c>map_background</c>.
+/// </param>
+/// <param name="PlayerIcon">
+/// PNG data URL of the player marker sprite (<c>MapUserInterface.playerIcon</c>, the red square
+/// with a cross). The page draws it centred on the player position instead of the fallback circle.
+/// Empty when the sprite is unavailable; sent once as <c>map_player_icon</c>.
+/// </param>
+/// <param name="PlayerIconW">
+/// Width of the player marker in container coordinates (<c>playerIconRect.sizeDelta.x</c>), so the
+/// marker keeps the same scale as the map and the location landmarks. Zero when unavailable.
+/// </param>
+/// <param name="PlayerIconH">
+/// Height of the player marker in container coordinates (<c>playerIconRect.sizeDelta.y</c>). Zero
+/// when unavailable.
+/// </param>
 public sealed record MapSnapshot(
     int Width,
     int Height,
@@ -62,7 +81,11 @@ public sealed record MapSnapshot(
     IReadOnlyList<string> OpenLandmarks,
     double South,
     double West,
-    int HasCompass)
+    int HasCompass,
+    string Background = "",
+    string PlayerIcon = "",
+    double PlayerIconW = 0,
+    double PlayerIconH = 0)
 {
     public static MapSnapshot Unavailable =>
         new(0, 0, Array.Empty<MapRegionAsset>(), Array.Empty<MapLandmarkAsset>(),

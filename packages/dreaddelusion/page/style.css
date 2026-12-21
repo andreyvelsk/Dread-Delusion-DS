@@ -126,6 +126,18 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 .health { --color: var(--health); } .magic { --color: var(--magic); } .stamina { --color: var(--stamina); }
 @media (max-width: 300px) { .name { display: none; } .resource-heading { font-size: 13px; } }
 
-#map-box { position: relative; flex: 1 1 auto; min-height: 0; background: var(--bg); border: 1px solid var(--line); overflow: hidden; touch-action: none; }
+/* Map tab: the canvas fills the whole content area (no frame border) and the parchment texture is
+   drawn on it (map_background). The map is shown as a plain rectangle — no torn-paper mask, so the
+   whole map stays inside the frame; the --map-bg token shows through where the parchment sprite is
+   unavailable. */
+#map { position: relative; }
+#map-box {
+  position: absolute;
+  inset: 0;
+  background: var(--map-bg);
+  overflow: hidden;
+  touch-action: none;
+}
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-#map-status { min-height: 20px; margin: 6px 0 0; color: var(--text-dim); font-size: 13px; font-family: var(--ui-font); }
+/* The status line overlays the map (white-on-dark, like the map label) instead of taking height. */
+#map-status { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px 10px; color: var(--text); background: var(--panel); font-size: 13px; font-family: var(--ui-font); }

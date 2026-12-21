@@ -80,6 +80,28 @@ internal sealed class CompanionRuntime
                 assetsTotal += assetMessage.Length;
                 _transport.Send(assetMessage);
             }
+            // The parchment background is static too; sent once with the other map assets. It is
+            // sent at full resolution, so it is split into ordered chunks (each below the transport
+            // line limit) that the page reassembles. Skipped when the sprite is unavailable (the
+            // page then falls back to the design-token colour).
+            long backgroundLength = 0;
+            if (snapshot.Background.Length > 0)
+            {
+                foreach (var backgroundMessage in StateSerializer.SerializeMapBackgroundChunks(snapshot.Background))
+                {
+                    backgroundLength += backgroundMessage.Length;
+                    _transport.Send(backgroundMessage);
+                }
+            }
+            // The player marker sprite is static too; sent once with the other map assets. Skipped
+            // when the sprite is unavailable (the page then keeps its fallback circle).
+            long playerIconLength = 0;
+            if (snapshot.PlayerIcon.Length > 0)
+            {
+                var playerIconMessage = StateSerializer.SerializeMapPlayerIcon(snapshot.PlayerIcon, snapshot.PlayerIconW, snapshot.PlayerIconH);
+                playerIconLength = playerIconMessage.Length;
+                _transport.Send(playerIconMessage);
+            }
             // Landmark layout first, then one sprite message per landmark (same split as regions).
             var landmarksMessage = StateSerializer.SerializeMapLandmarks(snapshot);
             _transport.Send(landmarksMessage);
@@ -91,7 +113,7 @@ internal sealed class CompanionRuntime
                 _transport.Send(landmarkMessage);
             }
             assetsSent = true;
-            Log?.Invoke($"[MAPSEND] map_assets len={assetsMessage.Length} regions={snapshot.Regions.Count} assetsTotal={assetsTotal} map_landmarks len={landmarksMessage.Length} landmarks={snapshot.Landmarks.Count} landmarksTotal={landmarksTotal} epoch={epoch}");
+            Log?.Invoke($"[MAPSEND] map_assets len={assetsMessage.Length} regions={snapshot.Regions.Count} assetsTotal={assetsTotal} map_background={backgroundLength} map_player_icon={playerIconLength} map_landmarks len={landmarksMessage.Length} landmarks={snapshot.Landmarks.Count} landmarksTotal={landmarksTotal} epoch={epoch}");
         }
         bool stateChanged = !MapSnapshotComparer.StateEquals(snapshot, _lastMapState);
         bool stateReconnect = _lastMapState != null && epoch != _mapStateEpoch;

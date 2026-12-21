@@ -77,6 +77,12 @@ static class MapTests
         var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
         var a = new MapSnapshot(4500, 4500, new[] { region }, new[] { landmark },
             new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5, 0.5, 1);
+        Check(!MapSnapshotComparer.AssetsEqual(a, a with { Background = "data:image/png;base64,BBBB" }), "background change must be detected");
+        Check(MapSnapshotComparer.StateEquals(a, a with { Background = "data:image/png;base64,BBBB" }), "background must not affect state");
+        // The player marker sprite + size are static assets too.
+        Check(!MapSnapshotComparer.AssetsEqual(a, a with { PlayerIcon = "data:image/png;base64,CCCC" }), "player icon change must be detected");
+        Check(!MapSnapshotComparer.AssetsEqual(a, a with { PlayerIconW = 50 }), "player icon size change must be detected");
+        Check(MapSnapshotComparer.StateEquals(a, a with { PlayerIcon = "data:image/png;base64,CCCC" }), "player icon must not affect state");
         var b = a with { Open = new[] { "hallowMid", "hallowWest" } };
         Check(MapSnapshotComparer.AssetsEqual(a, b), "assets must be equal");
         Check(!MapSnapshotComparer.StateEquals(a, b), "open change must be detected");
@@ -126,6 +132,33 @@ static class MapTests
         Check(landmarkAsset.RootElement.GetProperty("type").GetString() == "map_landmark", "landmark asset type");
         Check(landmarkAsset.RootElement.GetProperty("id").GetString() == "LMRK_BELLTOWER", "landmark asset id");
         Check(landmarkAsset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "landmark asset icon");
+        using var background = JsonDocument.Parse(StateSerializer.SerializeMapBackgroundChunk("data:image/png;base64,BBBB", 0, 1));
+        Check(background.RootElement.GetProperty("type").GetString() == "map_background", "background type");
+        Check(background.RootElement.GetProperty("index").GetInt32() == 0, "background index");
+        Check(background.RootElement.GetProperty("total").GetInt32() == 1, "background total");
+        Check(background.RootElement.GetProperty("data").GetString() == "data:image/png;base64,BBBB", "background data");
+        // The full-resolution background exceeds a single transport line, so it is split into ordered
+        // chunks that each fit the 1 MiB line limit and reassemble exactly.
+        var longUrl = "data:image/png;base64," + new string('A', StateSerializer.MapBackgroundChunkSize * 2 + 10);
+        var chunks = new System.Collections.Generic.List<string>(StateSerializer.SerializeMapBackgroundChunks(longUrl));
+        Check(chunks.Count == 3, "background chunk count");
+        var rebuilt = new System.Text.StringBuilder();
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            Check(chunks[i].Length < 1_048_576, "background chunk must fit the line limit");
+            using var chunk = JsonDocument.Parse(chunks[i]);
+            Check(chunk.RootElement.GetProperty("index").GetInt32() == i, "background chunk index");
+            Check(chunk.RootElement.GetProperty("total").GetInt32() == 3, "background chunk total");
+            rebuilt.Append(chunk.RootElement.GetProperty("data").GetString());
+        }
+        Check(rebuilt.ToString() == longUrl, "background chunks must reassemble");
+        // The player marker sprite + size travel in their own message.
+        using var playerIcon = JsonDocument.Parse(StateSerializer.SerializeMapPlayerIcon("data:image/png;base64,AAAA", 50, 50));
+        Check(playerIcon.RootElement.GetProperty("v").GetInt32() == 1, "player icon v");
+        Check(playerIcon.RootElement.GetProperty("type").GetString() == "map_player_icon", "player icon type");
+        Check(playerIcon.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "player icon icon");
+        Check(playerIcon.RootElement.GetProperty("w").GetDouble() == 50, "player icon w");
+        Check(playerIcon.RootElement.GetProperty("h").GetDouble() == 50, "player icon h");
         using var state = JsonDocument.Parse(StateSerializer.SerializeMapState(snapshot));
         Check(state.RootElement.GetProperty("type").GetString() == "map_state", "state type");
         Check(state.RootElement.GetProperty("open")[0].GetString() == "hallowMid", "state open");
@@ -139,6 +172,12 @@ static class MapTests
         var mapUI = new MapUserInterface();
         mapUI.mapFullTransform.sizeDelta = new Vector2(4500, 4500);
         mapUI.mapFullTransform.position = new Vector3(0, 0, 0);
+        // The parchment background lives on the Map_Full image (mapFullTransform's GameObject).
+        var backgroundGo = new GameObject { name = "Map_Full", activeSelf = true };
+        var backgroundImage = new Image();
+        backgroundImage.sprite = new Sprite { Id = 9, texture = new Texture { Id = 109, width = 8, height = 8 }, textureRect = new Rect(0, 0, 8, 8) };
+        backgroundGo.Add(backgroundImage);
+        mapUI.mapFullTransform.gameObject = backgroundGo;
         var go = new GameObject { name = "Hw_Mid", activeSelf = false };
         var image = new Image();
         var texture = new Texture { Id = 20, width = 4, height = 4 };
@@ -147,6 +186,14 @@ static class MapTests
         image.rectTransform.sizeDelta = new Vector2(975, 975);
         go.Add(image);
         mapUI.hallowMid = go;
+        // The player marker sprite lives on the playerIcon GameObject; its on-screen size comes from
+        // playerIconRect.sizeDelta (its parent is Map_Full, so the size is in container units).
+        var playerGo = new GameObject { name = "PlayerIcon", activeSelf = true };
+        var playerImage = new Image();
+        playerImage.sprite = new Sprite { Id = 7, texture = new Texture { Id = 70, width = 4, height = 4 }, textureRect = new Rect(0, 0, 4, 4) };
+        playerImage.rectTransform.sizeDelta = new Vector2(50, 50);
+        playerGo.Add(playerImage);
+        mapUI.playerIcon = playerGo;
 
         var provider = new MapSpriteProvider();
         var snapshot = provider.TryRead(mapUI, 1);
@@ -158,6 +205,9 @@ static class MapTests
         Check(Math.Abs(region.X - 1732.5) < 0.001 && Math.Abs(region.Y - 1795.5) < 0.001, "region layout");
         Check(region.W == 975 && region.H == 975, "region sprite size");
         Check(region.Icon.StartsWith("data:image/png;base64,"), "region icon");
+        Check(snapshot.Background.StartsWith("data:image/png;base64,"), "background icon");
+        Check(snapshot.PlayerIcon.StartsWith("data:image/png;base64,"), "player icon sprite");
+        Check(snapshot.PlayerIconW == 50 && snapshot.PlayerIconH == 50, "player icon size");
         Check(snapshot.Open.Count == 0, "closed region must not be open");
 
         int reads = Texture2D.Reads;
@@ -171,7 +221,7 @@ static class MapTests
 
         provider.Clear();
         provider.TryRead(mapUI, 1);
-        Check(Texture2D.Reads == reads + 1, "clear must invalidate the asset cache");
+        Check(Texture2D.Reads == reads + 3, "clear must invalidate the asset cache (region + background + player icon)");
     }
 
     private static void LandmarkProvider()

@@ -90,6 +90,7 @@ namespace UnityEngine.UI
 public class MapUserInterface : UnityEngine.MonoBehaviour
 {
     public UnityEngine.RectTransform mapFullTransform = new();
+    public UnityEngine.GameObject? playerIcon;
     public UnityEngine.RectTransform? playerIconRect;
     public UnityEngine.GameObject? landmarkParent;
     public int hasCompass;

@@ -35,7 +35,8 @@ internal sealed class MapSpriteProvider
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for measuring asset sizes.</summary>
     internal static System.Action<string>? Log;
 
-    private sealed record Assets(int Width, int Height, IReadOnlyList<MapRegionAsset> Regions);
+    private sealed record Assets(int Width, int Height, IReadOnlyList<MapRegionAsset> Regions, string Background,
+        string PlayerIcon, double PlayerIconW, double PlayerIconH);
 
     private Assets? _assets;
     private int _contextId;
@@ -51,7 +52,8 @@ internal sealed class MapSpriteProvider
         var assets = TryGetAssets(mapUI, contextId);
         if (assets == null) return null;
         return new MapSnapshot(assets.Width, assets.Height, assets.Regions,
-            Array.Empty<MapLandmarkAsset>(), ReadOpen(mapUI), Array.Empty<string>(), 0, 0, 0);
+            Array.Empty<MapLandmarkAsset>(), ReadOpen(mapUI), Array.Empty<string>(), 0, 0, 0,
+            assets.Background, assets.PlayerIcon, assets.PlayerIconW, assets.PlayerIconH);
     }
 
     private Assets? TryGetAssets(MapUserInterface mapUI, int contextId)
@@ -73,9 +75,18 @@ internal sealed class MapSpriteProvider
                 if (asset != null) { regions.Add(asset); extracted.Add(name); }
                 else skipped.Add($"{name}:{skipReason ?? "unknown"}");
             }
-            Log?.Invoke($"[MAPDIAG] extracted=[{string.Join(",", extracted)}] skipped=[{string.Join(",", skipped)}]");
+            // The parchment background (map_incomplete on Map_Full) is static, so it is extracted
+            // once together with the regions and cached. It may be unavailable (older versions), in
+            // which case the page falls back to the design-token colour.
+            string background = ReadBackground(mapUI);
+            // The player marker sprite (playerIcon) is static too; extracted once with the regions.
+            // Its size is taken from playerIconRect.sizeDelta so the page draws it at the same scale
+            // as the map and the landmarks. Unavailable in older versions -> the page keeps the
+            // fallback circle.
+            ReadPlayerIcon(mapUI, out string playerIcon, out double playerIconW, out double playerIconH);
+            Log?.Invoke($"[MAPDIAG] extracted=[{string.Join(",", extracted)}] skipped=[{string.Join(",", skipped)}] background={background.Length} playerIcon={playerIcon.Length}");
             if (regions.Count == 0) return null;
-            _assets = new Assets(width, height, regions);
+            _assets = new Assets(width, height, regions, background, playerIcon, playerIconW, playerIconH);
             _contextId = contextId;
             return _assets;
         }
@@ -95,6 +106,77 @@ internal sealed class MapSpriteProvider
         }
         catch { }
         return open;
+    }
+
+    /// <summary>
+    /// Extracts the map's parchment background: the <c>map_incomplete</c> sprite on the
+    /// <c>Map_Full</c> image (the map container root). The sprite is stretched over the whole
+    /// container in the game, so the page draws it at <c>(0, 0, Width, Height)</c>. Returns an empty
+    /// string when the sprite is unavailable (the page then uses its design-token background).
+    /// <para>
+    /// The background is encoded at <b>full resolution</b> — it is a single texture stretched over
+    /// the whole map, so any downscaling is immediately visible. The transport line limit is worked
+    /// around by splitting the data URL into chunks on send (see
+    /// <see cref="CompanionRuntime.PublishMap"/>), not by shrinking the image.
+    /// </para>
+    /// </summary>
+    private static string ReadBackground(MapUserInterface mapUI)
+    {
+        try
+        {
+            var go = mapUI.mapFullTransform != null ? mapUI.mapFullTransform.gameObject : null;
+            if (go == null) return "";
+            var image = go.GetComponent<Image>();
+            if (image == null) image = go.GetComponentInChildren<Image>(true);
+            if (image == null) return "";
+            var sprite = image.sprite;
+            if (sprite == null) return "";
+            var rgba = SpritePixelReader.TryRead(sprite, out int w, out int h);
+            if (rgba == null) return "";
+            var icon = PngEncoder.DataUrl(w, h, rgba, System.IO.Compression.CompressionLevel.Optimal);
+            Log?.Invoke($"[MAPDIAG] background sprite={sprite.name} texSize={w}x{h} base64={icon.Length}");
+            return icon;
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>
+    /// Extracts the player marker sprite: the <c>Image</c> on <c>MapUserInterface.playerIcon</c>
+    /// (the red square with a cross). The marker's on-screen size is taken from
+    /// <c>playerIconRect.sizeDelta</c> (its parent is <c>Map_Full</c>, so the size is already in
+    /// container units) so the page draws it at the same scale as the map and the landmarks. The
+    /// sprite is small, so it is encoded with the same bounded encoder as the regions. Returns an
+    /// empty icon and zero size when the sprite is unavailable (the page then keeps its fallback
+    /// circle).
+    /// </summary>
+    private static void ReadPlayerIcon(MapUserInterface mapUI, out string icon, out double width, out double height)
+    {
+        icon = ""; width = 0; height = 0;
+        try
+        {
+            var go = mapUI.playerIcon;
+            if (go == null && mapUI.playerIconRect != null) go = mapUI.playerIconRect.gameObject;
+            if (go == null) return;
+            var image = go.GetComponent<Image>();
+            if (image == null) image = go.GetComponentInChildren<Image>(true);
+            if (image == null) return;
+            var sprite = image.sprite;
+            if (sprite == null) return;
+            var rgba = SpritePixelReader.TryRead(sprite, out int w, out int h);
+            if (rgba == null) return;
+            icon = EncodeBounded("playerIcon", w, h, rgba);
+            var rt = image.rectTransform;
+            if (rt != null)
+            {
+                width = rt.sizeDelta.x * rt.localScale.x;
+                height = rt.sizeDelta.y * rt.localScale.y;
+            }
+            // Fall back to the sprite's own size when the rect is unavailable, so the marker is
+            // still drawn at a sensible scale.
+            if (width <= 0 || height <= 0) { width = w; height = h; }
+            Log?.Invoke($"[MAPDIAG] playerIcon sprite={sprite.name} spriteSize={w}x{h} size=({width:0.#},{height:0.#}) base64={icon.Length}");
+        }
+        catch { }
     }
 
     private static MapRegionAsset? TryReadRegion(MapUserInterface mapUI, string name, RectTransform container, int containerWidth, int containerHeight, out string? skipReason)

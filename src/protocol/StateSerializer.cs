@@ -50,6 +50,41 @@ internal static class StateSerializer
     });
 
     /// <summary>
+    /// Maximum number of characters of the background PNG data URL carried by a single
+    /// <c>map_background</c> chunk. Kept well below DroidDeck's 1 MiB line limit so the whole JSON
+    /// message fits with room to spare.
+    /// </summary>
+    public const int MapBackgroundChunkSize = 800_000;
+
+    /// <summary>
+    /// One chunk of the map's parchment background PNG data URL (<c>map_incomplete</c> on
+    /// <c>Map_Full</c>). The background is sent at full resolution, so its data URL can exceed a
+    /// single transport line; it is split into <paramref name="total"/> ordered chunks that the page
+    /// reassembles. Sent once (and after a reconnect) together with the other static map assets.
+    /// </summary>
+    public static string SerializeMapBackgroundChunk(string data, int index, int total) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "map_background", index, total, data
+    });
+
+    /// <summary>
+    /// Splits the full-resolution background PNG data URL into ordered <c>map_background</c> chunk
+    /// messages (each at most <see cref="MapBackgroundChunkSize"/> characters). Returns nothing for
+    /// an empty data URL (the background is unavailable and the page keeps its token fallback).
+    /// </summary>
+    public static IEnumerable<string> SerializeMapBackgroundChunks(string dataUrl)
+    {
+        if (string.IsNullOrEmpty(dataUrl)) yield break;
+        int total = Math.Max(1, (dataUrl.Length + MapBackgroundChunkSize - 1) / MapBackgroundChunkSize);
+        for (int index = 0; index < total; index++)
+        {
+            int start = index * MapBackgroundChunkSize;
+            int length = Math.Min(MapBackgroundChunkSize, dataUrl.Length - start);
+            yield return SerializeMapBackgroundChunk(dataUrl.Substring(start, length), index, total);
+        }
+    }
+
+    /// <summary>
     /// Static landmark layout: id, localized name and rectangle of every landmark (no sprites).
     /// Sent once, when the map becomes available. The sprites follow as separate
     /// <c>map_landmark</c> messages because the combined payload exceeds the transport line limit.
@@ -73,6 +108,17 @@ internal static class StateSerializer
     public static string SerializeMapLandmark(string id, string icon) => JsonSerializer.Serialize(new
     {
         v = 1, type = "map_landmark", id, icon
+    });
+
+    /// <summary>
+    /// The player marker sprite (<c>MapUserInterface.playerIcon</c>) and its on-screen size in
+    /// container coordinates. Sent once with the other static map assets (and after a reconnect);
+    /// the page draws it centred on the player position instead of the fallback circle. The size
+    /// keeps the marker at the same scale as the map and the location landmarks.
+    /// </summary>
+    public static string SerializeMapPlayerIcon(string icon, double w, double h) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "map_player_icon", icon, w, h
     });
 
     /// <summary>
