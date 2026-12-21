@@ -32,6 +32,22 @@
   const pointers = new Map();
   let bound = false;
 
+  // Canvas cannot read CSS custom properties directly, so the design tokens are read once from the
+  // document root (style.css :root) and cached; the canvas then matches the design system. The
+  // fallbacks mirror the token defaults so the map still renders if the stylesheet is unavailable.
+  const tokenCache = {};
+  function token(name, fallback) {
+    const cached = tokenCache[name];
+    if (cached !== undefined) return cached;
+    let value = "";
+    if (typeof getComputedStyle === "function" && document && document.documentElement) {
+      value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+    if (!value) return fallback;
+    tokenCache[name] = value;
+    return value;
+  }
+
   function clamp(value, lo, hi) { return value < lo ? lo : value > hi ? hi : value; }
 
   // The rectangle the view fits and centres on: the union of the open regions' slots, or the
@@ -199,10 +215,10 @@
       const r = 9 / s;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fillStyle = "#f4d06a";
+      ctx.fillStyle = token("--gold-hi", "#e6c063");
       ctx.fill();
       ctx.lineWidth = 2 / s;
-      ctx.strokeStyle = "#1a120c";
+      ctx.strokeStyle = token("--panel", "#1a1410");
       ctx.stroke();
     }
     // Active landmark: the sprite itself grows (see the loop above); here only the name label is
@@ -228,9 +244,9 @@
           if (lx + tw > cw) lx = sx - r - 6 - tw;
           lx = clamp(lx, 0, Math.max(0, cw - tw));
           ly = clamp(ly, 0, Math.max(0, ch - th));
-          ctx.fillStyle = "rgba(20, 16, 12, 0.85)";
+          ctx.fillStyle = token("--map-popup-bg", "#000000");
           ctx.fillRect(lx, ly, tw, th);
-          ctx.fillStyle = "#f4d06a";
+          ctx.fillStyle = token("--map-popup-text", "#ffffff");
           ctx.fillText(name, lx + padX, ly + th / 2);
         }
       }

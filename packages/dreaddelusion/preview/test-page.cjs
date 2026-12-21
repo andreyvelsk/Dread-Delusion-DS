@@ -254,4 +254,12 @@ assert.ok(tabMap._cls.has('on'), 'map tab active after switch');
 assert.ok(!tabResources._cls.has('on'), 'resources tab inactive after switch');
 assert.equal(panelMap.hidden, false);
 assert.equal(panelResources.hidden, true);
-console.log('Page protocol, store, bridge, sample, map, landmark, journal and DOM rendering tests passed');
+// --- design tokens: the canvas reads CSS custom properties (style.css :root) and caches them ---
+// Earlier renders ran without getComputedStyle, so the token helper used its fallbacks (which are
+// not cached). Once the stylesheet is readable, the canvas picks up the live token values.
+context.document.documentElement = {};
+context.getComputedStyle = () => ({ getPropertyValue: name => name === '--gold-hi' ? ' #abcdef ' : '' });
+const tokenMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[],landmarkSprites:{},openLandmarks:[],player:{south:0.5,west:0.25},hasCompass:1};
+DDMapView.render(tokenMap);
+assert.equal(mapCtx.fillStyle, '#abcdef', 'player marker uses the --gold-hi token');
+console.log('Page protocol, store, bridge, sample, map, landmark, journal, DOM rendering and design token tests passed');

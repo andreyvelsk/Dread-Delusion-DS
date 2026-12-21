@@ -62,3 +62,43 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
     Check(types.Contains("map_state"), "map_state must be re-sent after reconnect");
 }
 Console.WriteLine("PASS: map_assets, map_landmarks and map_state are re-sent after a reconnect");
+
+// Journal UI assets: the gothic frame + the two tab icons are static, so they are sent once per
+// connection and re-sent after a reconnect (so a reloaded page restores the frame). The client
+// reconnects on its own; accepting the next connection blocks until it does, so no epoch polling
+// (which races with the reconnect) is needed.
+var journal = new JournalSnapshot("data:image/png;base64,FRAME", 413, 336,
+    new[] { new JournalTabAsset("inventory", "data:image/png;base64,BAG"), new JournalTabAsset("quest", "data:image/png;base64,GOBLET") });
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first for journal");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed for journal");
+    runtime.PublishJournal(journal);
+    var types = new List<string>();
+    for (int i = 0; i < 4; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    Check(types[0] == "journal_assets", "journal_assets must be sent first");
+    Check(types.Count(t => t == "journal_asset") == 3, "frame + two tab icons must be sent");
+    // Static assets: a second publish on the same connection must not re-send.
+    runtime.PublishJournal(journal);
+    string? quiet = null;
+    try { quiet = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(300)); } catch (TimeoutException) { }
+    Check(quiet == null, "journal assets must be sent once per connection");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+
+// After a reconnect the static journal assets must be re-sent.
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first after journal reconnect");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed after journal reconnect");
+    runtime.PublishJournal(journal);
+    var types = new List<string>();
+    for (int i = 0; i < 4; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    Check(types[0] == "journal_assets", "journal_assets must be re-sent after reconnect");
+    Check(types.Count(t => t == "journal_asset") == 3, "frame + two tab icons must be re-sent after reconnect");
+}
+Console.WriteLine("PASS: journal_assets and journal_asset are sent once and re-sent after a reconnect");
