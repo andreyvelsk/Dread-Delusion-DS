@@ -26,7 +26,7 @@
 | `hasCompass` | Есть ли компас (0/1) |
 | `GetPlayerMapPos.southPercentage` / `westPercentage` | Позиция игрока в долях 0–1 |
 
-Особенности, установленные probe-сборкой (см. [`MAP-PROBE-REPORT.md`](../../MAP-PROBE-REPORT.md:1)):
+Особенности, установленные probe-сборкой (см. [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)):
 
 - **Отдельные текстуры на регион** (не общий атлас): 650×650, 900×900 или 1500×1500. Спрайт —
   под-прямоугольник `textureRect` внутри своей текстуры.
@@ -55,7 +55,7 @@
 её спрайт слегка увеличивается (с анимацией) и рядом появляется подпись с названием.
 
 Особенности, установленные probe-сборкой (см.
-[`MAP-LANDMARKS-PROBE-REPORT.md`](../../MAP-LANDMARKS-PROBE-REPORT.md:1)):
+[`MAP-LANDMARKS-PROBE-REPORT.md`](../../docs/map/MAP-LANDMARKS-PROBE-REPORT.md:1)):
 
 - **Источник списка — дети `MapUserInterface.landmarkParent`** (`LandmarksParent`, 47 шт. = 31
   «map landmark» + 16 «region landmark»). Массив `landmarks` (`Image[]`, 32) — подмножество с
@@ -340,5 +340,5 @@ canvas.
 - Работа с игрой: [`game-adapter.md`](game-adapter.md)
 - Архитектура: [`architecture.md`](architecture.md)
 - Производительность: [`performance.md`](performance.md)
-- Отчёт probe-сборки: [`MAP-PROBE-REPORT.md`](../../MAP-PROBE-REPORT.md:1)
-- Отчёт probe меток: [`MAP-LANDMARKS-PROBE-REPORT.md`](../../MAP-LANDMARKS-PROBE-REPORT.md:1)
+- Отчёт probe-сборки: [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)
+- Отчёт probe меток: [`MAP-LANDMARKS-PROBE-REPORT.md`](../../docs/map/MAP-LANDMARKS-PROBE-REPORT.md:1)

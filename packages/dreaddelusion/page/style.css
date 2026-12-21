@@ -7,6 +7,14 @@
   --bg-glow: #241a14;
   --gold: #c9a24a;
   --gold-hi: #e6c063;
+  /* Journal frame geometry (Main-Journal-Panel, 413x336). The frame has side protrusions: the left
+     tower (0..39, 40 px) and the right bracket (392..412, 21 px); the body is 40..391 (352 px).
+     The body fills the viewport width, the protrusions go off-screen, the top is pinned to the
+     screen and the vertical excess is clipped at the bottom (variant 2). */
+  --frame-w: 413;
+  --frame-h: 336;
+  --body-left: 40;
+  --body-w: 352;
   font-family: var(--ui-font);
   background: var(--bg);
   color: #eee4d0;
@@ -16,32 +24,35 @@
 html.game-font { --ui-font: "Alagard", Georgia, serif; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at top, var(--bg-glow), var(--bg) 70%); }
+body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(ellipse at top, var(--bg-glow), var(--bg) 70%); }
 
 /* The journal frame. The game's `Main-Journal-Panel` (413x336) is the container background: the
-   tabs sit in its top windows and the content fills its centre. The frame scales uniformly to fit
-   the screen (contain, no stretch): the width takes the larger of the two screen constraints, so
-   the frame fills the screen along its dominant axis and the height follows from the aspect ratio.
+   tabs sit in its top windows and the content fills its centre. The frame scales uniformly (no
+   stretch) so that its BODY (352 px of 413) fills the viewport width; the side protrusions (left
+   tower 40 px, right bracket 21 px) are pushed off-screen. The top is pinned to the screen and the
+   vertical excess is clipped at the bottom (variant 2), so the tab navigation is always visible.
    Every inner element is positioned in % of the frame, so tabs and content stay on their seats at
-   any scale. The background image and the aspect ratio are set at runtime from the journal_asset
-   / journal_assets messages. */
+   any scale. The background image is set at runtime from the journal_asset / journal_assets
+   messages. */
 .journal {
-  position: relative;
-  aspect-ratio: 413 / 336;
-  width: min(100vw, calc(100vh * 413 / 336));
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--body-left) / var(--body-w) * 100vw);
+  width: calc(var(--frame-w) / var(--body-w) * 100vw);
+  height: calc(var(--frame-h) / var(--body-w) * 100vw);
   background-color: var(--bg);
-  background-position: center;
+  background-position: 0 0;
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
 
-/* Tab buttons in the frame's top windows (positions measured in % of the frame). Windows 3-4 are
-   not implemented and stay as the frame background. */
+/* Tab buttons in the frame's top windows. Positions are measured in % of the frame by overlaying
+   the Main-Journal-Panel sprite: the windows sit at x 73..141 / 144..213, y 19..57 of 413x336.
+   Windows 3-4 are not implemented and stay as the frame background. */
 .journal-tab {
   position: absolute;
-  top: 8.9%;
-  width: 16.4%;
-  height: 8.3%;
+  top: 5.65%;
+  height: 11.6%;
   padding: 0;
   border: 0;
   background: none;
@@ -49,19 +60,11 @@ body { margin: 0; min-height: 100vh; display: grid; place-items: center; overflo
   filter: brightness(0.72) saturate(0.85);
   transition: filter .12s ease;
 }
-.journal-tab[data-tab="resources"] { left: 17.5%; }
-.journal-tab[data-tab="map"] { left: 36.3%; }
+.journal-tab[data-tab="resources"] { left: 17.68%; width: 16.71%; }
+.journal-tab[data-tab="map"] { left: 34.87%; width: 16.95%; }
 .journal-tab-icon { display: block; width: 100%; height: 100%; object-fit: fill; }
-/* Active tab: brighter, with a gold frame + glow (as in the game). */
+/* Active tab: brighter (as in the game). */
 .journal-tab.on { filter: brightness(1.12) saturate(1.1); }
-.journal-tab.on::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--gold-hi);
-  box-shadow: 0 0 6px 1px var(--gold), inset 0 0 4px var(--gold);
-  pointer-events: none;
-}
 
 /* Content inside the frame's centre (measured: 320x224 at (56,72) in a 413x336 frame). */
 .journal-content {

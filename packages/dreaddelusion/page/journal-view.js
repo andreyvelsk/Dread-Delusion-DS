@@ -35,10 +35,6 @@
     if (el) {
       const frame = journal.sprites && journal.sprites.frame;
       if (frame && el._frameSrc !== frame) { el._frameSrc = frame; el.style.backgroundImage = "url('" + frame + "')"; }
-      if (journal.frameWidth > 0 && journal.frameHeight > 0) {
-        const ratio = journal.frameWidth + " / " + journal.frameHeight;
-        if (el._frameRatio !== ratio) { el._frameRatio = ratio; el.style.aspectRatio = ratio; }
-      }
     }
     for (const button of tabs()) {
       const icon = journal.sprites && journal.sprites[button.dataset.icon];

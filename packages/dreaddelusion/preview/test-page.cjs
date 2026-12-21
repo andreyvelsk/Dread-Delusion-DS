@@ -245,7 +245,6 @@ context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabResource
 const journalIcon = 'data:image/png;base64,iVBORw0KGgo=';
 DDJournalView.render({frameWidth: 413, frameHeight: 336, sprites: {frame: journalIcon, inventory: journalIcon, quest: journalIcon}});
 assert.equal(journalEl.style.backgroundImage, "url('" + journalIcon + "')");
-assert.equal(journalEl.style.aspectRatio, '413 / 336');
 assert.equal(tabResources._img.src, journalIcon);
 assert.equal(tabMap._img.src, journalIcon);
 assert.ok(tabResources._cls.has('on'), 'resources tab active by default');
