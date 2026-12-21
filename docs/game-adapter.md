@@ -31,6 +31,9 @@
    Ресурсы по-прежнему передаются в снимке, но страница их **игнорирует** (первая вкладка показывает
    только карточки предметов).
 4. Читает быстрые ячейки из `DelusionEquipment.instance.eqpUseables` (массив из 6 элементов).
+5. Читает ячейки заклинаний из `DelusionEquipment.instance.eqpSpells` (массив из 6 элементов),
+   активный индекс из `CharacterStats.spellQuickSlot` и число открытых ячеек из навыка
+   `CharacterStats.casting`.
 
 ### Быстрые ячейки
 
@@ -47,6 +50,36 @@
 
 Активный индекс берётся из `CharacterStats.itemQuickSlot`. Если массив ячеек недоступен или имеет
 неверную длину, возвращается `QuickSlotSnapshot.Unavailable` с причиной.
+
+### Ячейки заклинаний
+
+[`ReadSpells`](../src/game-adapter/DreadDelusionV1Reader.cs:137) читает вторую группу карточек —
+заклинания — по образцу быстрых ячеек:
+
+- **Массив** — `DelusionEquipment.instance.eqpSpells` (6 позиций). Для каждой непустой ячейки
+  собираются те же поля, что и у предметов (`itemInstanceID`, `item.itemID`, `ReturnItemName()`,
+  `rarity`, `amount`, `isStackable`), а иконка берётся через
+  [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:14) — тот же
+  `ItemInstance.ReturnItemSprite()`, что и у предметов (атлас `ITEMS_Spells`, `textureRect` 62×62).
+- **Активный индекс** — `CharacterStats.spellQuickSlot` (enum `QuickSlot`).
+- **Навык «Колдовство»** — `CharacterStats.casting` (`SkillType.Casting`); значение берётся
+  **с баффами** (`GetValue()`), как в игре.
+- **Число открытых ячеек** — по порогам игрового `DelusionEquipment.CalculateSpellSlots()`
+  (`20/30/40/50/60` → `+1` ячейка, ячейка 0 всегда открыта):
+
+  ```
+  availableCount = 1 + clamp(floor(casting / 10) − 1, 0, 5)
+  ```
+
+  | `casting` | 0–19 | 20–29 | 30–39 | 40–49 | 50–59 | ≥60 |
+  |---|---|---|---|---|---|---|
+  | Открыто ячеек | 1 | 2 | 3 | 4 | 5 | 6 |
+
+  Страница рисует первые `availableCount` ячеек доступными, остальные — заблокированными.
+
+Если массив недоступен, имеет неверную длину или чтение падает, возвращается
+`SpellSlotSnapshot.Unavailable` с причиной (каждое чтение игрового поля — в `try/catch`).
+Подробности probe: [`SPELL-PROBE-REPORT.md`](../../docs/assets/SPELL-PROBE-REPORT.md).
 
 ## Извлечение иконок
 
@@ -134,6 +167,13 @@
 Если любая проверка не проходит, команда отклоняется (`ok: false`) без побочных эффектов. Это
 защищает от использования не того предмета при устаревшем состоянии.
 
+**`spell_select`** обрабатывается отдельной веткой
+([`SelectSpell`](../src/game-adapter/DreadDelusionV1Reader.cs:69)) с той же защитой: проверяются
+состояние мира, доступность снимка заклинаний и совпадение `spellSlots.version` с `stateVersion`,
+наличие ожидаемого заклинания в ячейке `index`, затем ячейка переключается через
+`DelusionEquipment.SwitchSpell` (не более 6 раз) до совпадения с `CharacterStats.spellQuickSlot`.
+Каста нет — команда только делает ячейку текущей (одношаговое взаимодействие, MVP).
+
 ## Защита от повторов и устаревания
 
 - **TTL**: команда содержит `expiresAtMs`; просроченные отбрасываются при приёме и при выполнении.
@@ -149,6 +189,8 @@
   переключением слота, а не прямой адресацией. Поэтому взаимодействие с карточкой двухшаговое:
   `quick_select` делает ячейку текущей, `quick_use` использует предмет в ней.
 - Иконки крупнее 128×128 не передаются.
+- Ячейки заклинаний читаются из `DelusionEquipment.eqpSpells`; число открытых ячеек зависит от
+  навыка «Колдовство» (`CharacterStats.casting`), а не от содержимого массива.
 - Спрайты карты крупнее лимита строки транспорта даунскейлятся (box-фильтр).
 - Метки локаций извлекаются из детей `landmarkParent`; ID — `titleKey`, название —
   `DelusionTextFiles.GetText` с fallback-таблицей на 47 записей.

@@ -6,7 +6,10 @@ public sealed record ResourceSnapshot(
     ResourceValue? Health,
     ResourceValue? Magic,
     ResourceValue? Stamina,
-    QuickSlotSnapshot QuickSlots)
+    QuickSlotSnapshot QuickSlots,
+    SpellSlotSnapshot? SpellSlots = null)
 {
-    public static ResourceSnapshot Unavailable => new(false, null, null, null, QuickSlotSnapshot.Unavailable(0, "game state unavailable"));
+    public static ResourceSnapshot Unavailable => new(false, null, null, null,
+        QuickSlotSnapshot.Unavailable(0, "game state unavailable"),
+        SpellSlotSnapshot.Unavailable("game state unavailable"));
 }

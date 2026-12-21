@@ -28,6 +28,7 @@ internal sealed class CompanionRuntime
     private bool _publishMapNullLogged;
     private long _sequence;
     private long _version;
+    private long _spellVersion;
     public ResourceSnapshot? Last => _last;
 
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for confirming map sends.</summary>
@@ -49,7 +50,12 @@ internal sealed class CompanionRuntime
     {
         if (ResourceSnapshotComparer.StructuralEquals(snapshot, _last)) return;
         if (_last == null || !ResourceSnapshotComparer.QuickSlotsEqual(snapshot.QuickSlots, _last.QuickSlots)) _version++;
-        snapshot = snapshot with { QuickSlots = snapshot.QuickSlots with { Version = _version } };
+        if (_last == null || !ResourceSnapshotComparer.SpellSlotsEqual(snapshot.SpellSlots, _last.SpellSlots)) _spellVersion++;
+        snapshot = snapshot with
+        {
+            QuickSlots = snapshot.QuickSlots with { Version = _version },
+            SpellSlots = snapshot.SpellSlots is { } spells ? spells with { Version = _spellVersion } : null
+        };
         _last = snapshot;
         _transport.Publish(StateSerializer.Serialize(snapshot, ++_sequence));
     }

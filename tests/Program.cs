@@ -54,6 +54,10 @@ Check(!DreadDelusionCompanion.Protocol.UseCommand.TryParse(json.Replace("\"index
 var selectJson = json.Replace("\"quick_use\"", "\"quick_select\"");
 Check(DreadDelusionCompanion.Protocol.UseCommand.TryParse(selectJson, out var selectCommand), "quick_select rejected");
 Check(selectCommand!.Command == "quick_select" && selectCommand.Index == 2, "quick_select fields lost");
+// The spell row sends "spell_select" (make the spell slot active) with the same guard.
+var spellJson = json.Replace("\"quick_use\"", "\"spell_select\"");
+Check(DreadDelusionCompanion.Protocol.UseCommand.TryParse(spellJson, out var spellCommand), "spell_select rejected");
+Check(spellCommand!.Command == "spell_select" && spellCommand.Index == 2, "spell_select fields lost");
 Check(!DreadDelusionCompanion.Protocol.UseCommand.TryParse(json.Replace("\"quick_use\"", "\"quick_drop\""), out _), "unknown command accepted");
 var dedup = new DreadDelusionCompanion.Protocol.CommandDeduplicator(2, TimeSpan.FromSeconds(10));
 Check(dedup.TryAccept("r1", now), "first request rejected");

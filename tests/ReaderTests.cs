@@ -18,6 +18,8 @@ static class ReaderTests
         Console.WriteLine("PASS: map landmark cache survives an unloaded region and resets on a context change");
         JournalCacheSurvivesUnloadedRegion();
         Console.WriteLine("PASS: journal asset cache survives an unloaded region and resets on a context change");
+        SpellSlotsRead();
+        Console.WriteLine("PASS: spell slots, active index and casting-based available count are read");
     }
 
     // Defect 1: before the save is loaded (currentMasterRegion == 0) Read must not drop the map
@@ -223,4 +225,72 @@ static class ReaderTests
         button.targetGraphic = image;
         return button;
     }
+
+    // ST-16: the spell row reads the six eqpSpells cards, the active spell quick-slot
+    // (CharacterStats.spellQuickSlot) and the number of slots unlocked by the "Колдовство" (casting)
+    // skill: 1 + clamp(floor(casting / 10) - 1, 0, 5). A missing or wrong-length array degrades to
+    // an unavailable snapshot instead of throwing.
+    private static void SpellSlotsRead()
+    {
+        DelusionRegions.instance = new DelusionRegions { currentMasterRegion = 1 };
+        var stats = new DelusionStats
+        {
+            Id = 7,
+            characterStats = new CharacterStats { spellQuickSlot = 2, casting = new Stat { Value = 40 } }
+        };
+        DelusionEquipment.instance = new DelusionEquipment
+        {
+            eqpSpells = new ItemInstance?[]
+            {
+                Spell("spell-home", "SPELL_HOME", "Возвращение домой", "Rare", 1),
+                null,
+                Spell("spell-charm", "SPELL_CHARM", "Обольщение", "Common", 1),
+                null, null, null
+            }
+        };
+
+        var reader = new DreadDelusionV1Reader();
+        var spells = reader.Read(stats).SpellSlots;
+        Check(spells is { Available: true }, "spell slots must be read");
+        var read = spells!;
+        Check(read.Slots.Count == 6, "six spell slots must be read");
+        Check(read.Slots[0]!.InstanceId == "spell-home" && read.Slots[0]!.ItemId == "SPELL_HOME"
+            && read.Slots[0]!.Name == "Возвращение домой" && read.Slots[0]!.Rarity == "Rare", "first spell must be read");
+        Check(read.Slots[1] == null, "an empty spell slot must stay null");
+        Check(read.Slots[2]!.Name == "Обольщение", "third spell must be read");
+        Check(read.ActiveIndex == 2, "the active spell quick-slot must be read");
+        Check(read.AvailableCount == 4, "casting 40 must unlock 4 slots");
+
+        // Boundary values of the casting -> available-count formula.
+        Check(AvailableCount(0) == 1, "casting 0 must unlock 1 slot");
+        Check(AvailableCount(10) == 1, "casting 10 must unlock 1 slot");
+        Check(AvailableCount(20) == 2, "casting 20 must unlock 2 slots");
+        Check(AvailableCount(40) == 4, "casting 40 must unlock 4 slots");
+        Check(AvailableCount(60) == 6, "casting 60 must unlock 6 slots");
+        Check(AvailableCount(100) == 6, "casting above 60 must stay capped at 6 slots");
+
+        // A missing spell array degrades to an unavailable snapshot.
+        DelusionEquipment.instance = new DelusionEquipment { eqpSpells = null };
+        var missing = reader.Read(stats).SpellSlots;
+        Check(missing is { Available: false }, "a missing spell array must be unavailable");
+        Check(missing!.Reason == "spell-slot array unavailable", "a missing spell array must report a reason");
+
+        // A wrong-length array degrades to an unavailable snapshot too.
+        DelusionEquipment.instance = new DelusionEquipment { eqpSpells = new ItemInstance?[5] };
+        var wrongLength = reader.Read(stats).SpellSlots;
+        Check(wrongLength is { Available: false }, "a wrong-length spell array must be unavailable");
+
+        DelusionEquipment.instance = null;
+    }
+
+    private static int AvailableCount(float casting)
+    {
+        DelusionRegions.instance = new DelusionRegions { currentMasterRegion = 1 };
+        var stats = new DelusionStats { Id = 7, characterStats = new CharacterStats { casting = new Stat { Value = casting } } };
+        DelusionEquipment.instance = new DelusionEquipment { eqpSpells = new ItemInstance?[6] };
+        return new DreadDelusionV1Reader().Read(stats).SpellSlots!.AvailableCount;
+    }
+
+    private static ItemInstance Spell(string instanceId, string itemId, string name, string rarity, int amount) =>
+        new() { itemInstanceID = instanceId, item = new ItemDefinition { itemID = itemId }, Name = name, rarity = rarity, amount = amount };
 }

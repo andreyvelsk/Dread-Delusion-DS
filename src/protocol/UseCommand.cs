@@ -6,9 +6,11 @@ public sealed record UseCommand(string Command, string RequestId, int Index, str
 {
     // "quick_select" only makes the slot active (the game's current quick slot); "quick_use" also
     // uses the item in it. The page sends "quick_select" on the first tap of a card and "quick_use"
-    // on the second tap of the already-active card.
+    // on the second tap of the already-active card. "spell_select" is the spell-row equivalent of
+    // "quick_select": it makes the requested spell slot the game's current spell quick slot.
     public const string Select = "quick_select";
     public const string Use = "quick_use";
+    public const string SpellSelect = "spell_select";
 
     public static bool TryParse(string line, out UseCommand? command)
     {
@@ -19,7 +21,7 @@ public sealed record UseCommand(string Command, string RequestId, int Index, str
             var root = doc.RootElement;
             if (root.GetProperty("v").GetInt32() != 1 || root.GetProperty("type").GetString() != "command") return false;
             var name = root.GetProperty("command").GetString();
-            if (name != Select && name != Use) return false;
+            if (name != Select && name != Use && name != SpellSelect) return false;
             var id = root.GetProperty("requestId").GetString();
             var item = root.GetProperty("itemId").GetString();
             var instance = root.GetProperty("instanceId").GetString();

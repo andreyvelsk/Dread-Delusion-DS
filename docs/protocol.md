@@ -71,6 +71,21 @@
         "rarity": "Poor", "amount": 67, "stackable": true, "icon": "data:image/png;base64,…" },
       null, null, null, null, null
     ]
+  },
+  "spellSlots": {
+    "available": true,
+    "activeIndex": 2,
+    "availableCount": 4,
+    "version": 3,
+    "reason": null,
+    "slots": [
+      { "instanceId": "spellHome", "itemId": "spellHome", "name": "Возвращение Домой",
+        "rarity": "Poor", "amount": 1, "stackable": false, "icon": "data:image/png;base64,…" },
+      null,
+      { "instanceId": "spellCharm", "itemId": "spellCharm", "name": "Обольщение",
+        "rarity": "Poor", "amount": 1, "stackable": false, "icon": "data:image/png;base64,…" },
+      null, null, null
+    ]
   }
 }
 ```
@@ -92,8 +107,14 @@
 | `slots[].amount` | целое | Количество |
 | `slots[].stackable` | bool | `Item.isStackable`: предмет стакается (зелья, метательные ножи). Необязательное: старый плагин его не шлёт, страница трактует отсутствие как `false` |
 | `slots[].icon` | строка или `null` | PNG data URL |
+| `spellSlots.available` | bool | Доступны ли карточки заклинаний |
+| `spellSlots.activeIndex` | целое 0–5 | Индекс активной ячейки заклинаний (`CharacterStats.spellQuickSlot`) |
+| `spellSlots.availableCount` | целое 1–6 | Сколько из 6 ячеек открыто навыком «Колдовство» (`CharacterStats.casting`); остальные страница рисует заблокированными |
+| `spellSlots.version` | целое | Версия содержимого ячеек заклинаний; увеличивается только при изменении |
+| `spellSlots.reason` | строка или `null` | Причина недоступности |
+| `spellSlots.slots` | массив из 6 или `null` | Ячейки заклинаний; `null` — пустая ячейка. Поля элемента те же, что у `quickSlots.slots[]` (`instanceId`, `itemId`, `name`, `rarity`, `amount`, `stackable`, `icon`) |
 
-Когда `play` = `false`, поля `resources` и `quickSlots` могут отсутствовать.
+Когда `play` = `false`, поля `resources`, `quickSlots` и `spellSlots` могут отсутствовать.
 
 Снимок отправляется только при изменении — сразу, без окна частоты. Если изменения приходят
 быстрее, чем транспорт успевает их записать, хранится и уходит только **последний** снимок
@@ -289,14 +310,17 @@ PNG). `south`/`west` валидны только после первого от�
 **не отправляется**: у игры нет отдельного спрайта выделения (подсвечивается сама ячейка), а
 активная карточка на странице **не выделяется рамкой** (жёлтая рамка убрана).
 
-### `command` — команда быстрой ячейки (страница → игра)
+### `command` — команда ячейки (страница → игра)
 
 Формируется в [`app.js`](../packages/dreaddelusion/page/app.js:3), разбирается в
-[`UseCommand`](../src/protocol/UseCommand.cs:7). Взаимодействие с карточкой **двухшаговое**:
+[`UseCommand`](../src/protocol/UseCommand.cs:7). Взаимодействие с карточкой предмета
+**двухшаговое**, с карточкой заклинания — **одношаговое**:
 
-- **`quick_select`** — первый тап по неактивной карточке: делает ячейку текущей быстрой ячейкой
-  игры (игровой эффект, без использования предмета);
-- **`quick_use`** — тап по уже активной карточке: использует предмет в текущей ячейке.
+- **`quick_select`** — первый тап по неактивной карточке предмета: делает ячейку текущей быстрой
+  ячейкой игры (игровой эффект, без использования предмета);
+- **`quick_use`** — тап по уже активной карточке предмета: использует предмет в текущей ячейке;
+- **`spell_select`** — тап по карточке заклинания: делает ячейку текущей быстрой ячейкой
+  заклинаний игры (`CharacterStats.spellQuickSlot`), без каста (MVP — только выбор слота).
 
 ```json
 {
@@ -314,18 +338,18 @@ PNG). `south`/`west` валидны только после первого от�
 
 | Поле | Тип | Описание |
 |---|---|---|
-| `command` | строка | `quick_select` (сделать ячейку активной) или `quick_use` (использовать предмет) |
+| `command` | строка | `quick_select` (сделать ячейку предмета активной), `quick_use` (использовать предмет) или `spell_select` (сделать ячейку заклинания активной) |
 | `requestId` | строка | Уникальный идентификатор запроса (для дедупликации и ответа) |
 | `index` | целое 0–5 | Индекс ячейки |
 | `itemId` | строка | Ожидаемый игровой идентификатор |
 | `instanceId` | строка | Ожидаемый идентификатор экземпляра |
-| `stateVersion` | целое ≥ 0 | Версия ячеек, на которой основана команда |
+| `stateVersion` | целое ≥ 0 | Версия ячеек, на которой основана команда (`quickSlots.version` для предметов, `spellSlots.version` для заклинаний) |
 | `expiresAtMs` | целое | Unix-время в мс; после истечения команда отклоняется |
 
 **Валидация на стороне плагина** ([`UseCommand.TryParse`](../src/protocol/UseCommand.cs:7)):
-`v == 1`, `type == "command"`, `command` — `quick_select` или `quick_use`, непустые
-`requestId`/`itemId`/`instanceId`, `index` в диапазоне 0–5, `stateVersion ≥ 0`. При отсутствии
-`expiresAtMs` подставляется «сейчас + 5 с».
+`v == 1`, `type == "command"`, `command` — `quick_select`, `quick_use` или `spell_select`,
+непустые `requestId`/`itemId`/`instanceId`, `index` в диапазоне 0–5, `stateVersion ≥ 0`. При
+отсутствии `expiresAtMs` подставляется «сейчас + 5 с».
 
 **Защита от повторов** ([`CommandDeduplicator`](../src/protocol/UseCommand.cs:29)): не более 32
 уникальных `requestId` за 10 секунд; повторный `requestId` отклоняется. Очередь команд ограничена
@@ -376,6 +400,11 @@ PNG). `south`/`west` валидны только после первого от�
 `data:image/png;base64,…` (внешние URL отклоняются). Поле `resources` не разбирается и не
 валидируется.
 
+`spellSlots` разбирается так же, как `quickSlots` ([`parseSpellSlots`](../packages/dreaddelusion/page/protocol.js:134)):
+`available` — bool, `version` — безопасное целое, `slots` — массив из 6 элементов, `activeIndex` —
+0–5, `availableCount` — целое 0–6. Отсутствие поля трактуется как «старый плагин» (карточки
+заклинаний недоступны), а не как ошибка.
+
 Проверки карты: `map_assets` — `width`/`height` конечны и > 0, `regions[]` с непустым `id` и
 конечными `x/y/w/h` (`w/h > 0`), `rotation`/`scaleX`/`scaleY`; `map_asset` — непустой `id` и `icon`
 (тот же формат, что у иконок ячеек); `map_background` — `index`/`total` (целые, `0 ≤ index < total`) и
@@ -396,7 +425,8 @@ PNG). `south`/`west` валидны только после первого от�
 
 Поле `v` фиксирует версию протокола. При несовпадении сообщение отклоняется, а страница показывает
 «Ошибка протокола или несовместимая версия». Для обратной совместимости отсутствие `quickSlots`
-трактуется как «старый плагин» (ячейки недоступны), а не как ошибка.
+или `spellSlots` трактуется как «старый плагин» (соответствующие ячейки недоступны), а не как
+ошибка.
 
 ## Примеры
 

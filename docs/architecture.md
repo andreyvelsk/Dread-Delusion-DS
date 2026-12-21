@@ -26,7 +26,7 @@
 | `TcpLineClient` | [`src/transport/TcpLineClient.cs`](../src/transport/TcpLineClient.cs:1) | TCP-клиент, построчный фрейминг, переподключение |
 | `StateSerializer` | [`src/protocol/StateSerializer.cs`](../src/protocol/StateSerializer.cs:1) | Сериализация снимка в JSON |
 | `UseCommand` / `CommandDeduplicator` | [`src/protocol/UseCommand.cs`](../src/protocol/UseCommand.cs:1) | Разбор команд и защита от повторов |
-| `ResourceSnapshot` / `QuickSlotSnapshot` | [`src/domain/`](../src/domain/) | Модели состояния |
+| `ResourceSnapshot` / `QuickSlotSnapshot` / `SpellSlotSnapshot` | [`src/domain/`](../src/domain/) | Модели состояния (ресурсы, ячейки предметов, ячейки заклинаний) |
 | `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Модель карты и раздельное сравнение ассетов/состояния |
 | `CardSnapshot` | [`src/domain/CardSnapshot.cs`](../src/domain/CardSnapshot.cs:1) | Модель спрайтов карточек предметов (фон слота) |
 | `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Структурное сравнение снимков |
@@ -38,10 +38,10 @@
 | `DDProtocol` | [`page/protocol.js`](../packages/dreaddelusion/page/protocol.js:1) | Разбор и валидация входящих сообщений |
 | `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Состояние страницы, порядок `seq`, статусы, данные карты |
 | `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Легаси-список ячеек (используется только тестами страницы) |
-| `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Сетка карточек предметов (6 ячеек; пусто / предмет / активная) |
+| `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Две строки карточек: заклинания (6 ячеек; заблокировано / пусто / заклинание / активно) и предметы (6 ячеек; пусто / предмет / активная) |
 | `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas-отрисовка карты, зум/пан |
 | `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Подключение к `window.droiddeck` |
-| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, вкладки, отправка `quick_select`/`quick_use` |
+| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, вкладки, отправка `quick_select`/`quick_use`/`spell_select` |
 
 ## Поток данных
 
@@ -52,11 +52,15 @@ DelusionStats.SlowUpdate (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnStats
        └─ DreadDelusionV1Reader.Read
             ├─ characterStats → health / magic / stamina (страница их игнорирует)
-            └─ DelusionEquipment.eqpUseables → 6 ячеек (+ Item.isStackable)
+            ├─ DelusionEquipment.eqpUseables → 6 ячеек предметов (+ Item.isStackable)
+            │    └─ QuickSlotSpriteProvider.TryGetDataUrl (кеш)
+            └─ DelusionEquipment.eqpSpells → 6 ячеек заклинаний
+                 ├─ CharacterStats.spellQuickSlot → activeIndex
+                 ├─ CharacterStats.casting → availableCount
                  └─ QuickSlotSpriteProvider.TryGetDataUrl (кеш)
        └─ CompanionRuntime.Publish
             ├─ ResourceSnapshotComparer.StructuralEquals  (нет изменений → выход)
-            ├─ стабилизация версии ячеек
+            ├─ стабилизация версий ячеек предметов и заклинаний
             └─ StateSerializer.Serialize → TcpLineClient.Publish (latest-wins)
 ```
 
@@ -64,6 +68,27 @@ DelusionStats.SlowUpdate (Unity main thread)
 снимки не накапливаются. Снимок отправляется **сразу при изменении** (без окна частоты), поэтому
 страница получает максимально свежие значения. Чтение выполняется на каждом игровом тике — оно
 дешёвое, так как иконки закешированы, а идентичные снимки не сериализуются.
+
+### Поток данных заклинаний (игра → страница)
+
+```
+DreadDelusionV1Reader.ReadSpells (Unity main thread)
+  ├─ DelusionEquipment.eqpSpells → 6 ячеек (QuickSlotItem)
+  │    └─ QuickSlotSpriteProvider.TryGetDataUrl (кеш, ReturnItemSprite)
+  ├─ CharacterStats.spellQuickSlot → activeIndex
+  └─ CharacterStats.casting → availableCount = 1 + clamp(floor(casting/10) − 1, 0, 5)
+       └─ SpellSlotSnapshot.Create (валидация инвариантов)
+CompanionRuntime.Publish
+  ├─ ResourceSnapshotComparer.SpellSlotsEqual  (нет изменений → версия не растёт)
+  ├─ отдельный счётчик версии заклинаний (_spellVersion)
+  └─ StateSerializer.Serialize → dd_state.spellSlots → TcpLineClient.Publish
+Страница
+  └─ DDProtocol.parseSpellSlots → DDStore.state.spellSlots → DDInventoryView (строка заклинаний)
+```
+
+Заклинания идут в том же снимке `dd_state`, что и предметы, но с **отдельным счётчиком версии**
+(`spellSlots.version`): изменение заклинаний не сдвигает `quickSlots.version` и наоборот. Подробнее
+о чтении: [`game-adapter.md`](game-adapter.md); о формате: [`protocol.md`](protocol.md).
 
 ### Публикация карты (игра → страница)
 

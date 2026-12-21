@@ -6,6 +6,24 @@ namespace DreadDelusionCompanion.Protocol;
 internal static class StateSerializer
 {
     private static object? Resource(ResourceValue? value) => value is { } v ? new { current = v.Current, max = v.Max } : null;
+
+    private static object SpellSlots(SpellSlotSnapshot? value)
+    {
+        var slots = value ?? SpellSlotSnapshot.Unavailable("game state unavailable");
+        return new
+        {
+            available = slots.Available,
+            activeIndex = slots.ActiveIndex,
+            availableCount = slots.AvailableCount,
+            version = slots.Version,
+            reason = slots.Reason,
+            slots = slots.Available ? slots.Slots.Select(item => item == null ? null : new
+            {
+                instanceId = item.InstanceId, itemId = item.ItemId, name = item.Name, rarity = item.Rarity, amount = item.Amount, stackable = item.Stackable, icon = item.Icon
+            }).ToArray() : null
+        };
+    }
+
     public static string Serialize(ResourceSnapshot snapshot, long seq) => JsonSerializer.Serialize(new
     {
         v = 1, type = "dd_state", seq, play = snapshot.Play,
@@ -20,7 +38,8 @@ internal static class StateSerializer
             {
                 instanceId = item.InstanceId, itemId = item.ItemId, name = item.Name, rarity = item.Rarity, amount = item.Amount, stackable = item.Stackable, icon = item.Icon
             }).ToArray() : null
-        }
+        },
+        spellSlots = SpellSlots(snapshot.SpellSlots)
     });
 
     /// <summary>

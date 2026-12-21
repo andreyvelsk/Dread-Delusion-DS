@@ -34,7 +34,8 @@ onStatus('waiting'); onStatus('connected'); onMessage(snapshot(0, readySlots)); 
 onStatus('port_busy'); assert.equal(latest.status, 'waiting'); assert.equal(latest.quickSlots, null);
 const slots = {children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); }};
 const itemCards = {children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); }};
-context.document = {getElementById: id => id === 'item-cards' ? itemCards : slots, createElement: () => ({children: [], style: {}, append(...items) { this.children.push(...items); }}), querySelector: () => null};
+const spellCards = {children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); }};
+context.document = {getElementById: id => id === 'item-cards' ? itemCards : id === 'spell-cards' ? spellCards : slots, createElement: () => ({children: [], style: {}, append(...items) { this.children.push(...items); }}), querySelector: () => null};
 assert.equal(latest.map.regions.length, 2); assert.equal(latest.map.sprites.hallowMid, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.open), ['hallowMid', 'hallowEast']); assert.equal(latest.map.player.south, 0.5618456);
 assert.equal(latest.map.landmarks.length, 1); assert.equal(latest.map.landmarks[0].name, 'Колокольня'); assert.equal(latest.map.landmarkSprites.LMRK_BELLTOWER, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.openLandmarks), ['LMRK_BELLTOWER']);
 DDView.render({status:'unavailable',reason:'<img>',quickSlots:null});
@@ -128,7 +129,7 @@ const screenPoint = (x, y) => { const t = containerTransform(); return { x: t[5]
 const mapStatus = {textContent: '', style: {}};
 const mapListeners = {};
 const mapCanvas = {width: 0, height: 0, parentElement: {clientWidth: 400, clientHeight: 300}, addEventListener(type, fn) { mapListeners[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: 0}), getContext: () => (mapCtx = mapCtx || makeCtx())};
-context.document.getElementById = id => id === 'map-canvas' ? mapCanvas : id === 'map-status' ? mapStatus : id === 'item-cards' ? itemCards : slots;
+context.document.getElementById = id => id === 'map-canvas' ? mapCanvas : id === 'map-status' ? mapStatus : id === 'item-cards' ? itemCards : id === 'spell-cards' ? spellCards : slots;
 DDMapView.render(latest.map);
 const drawImage = drawCalls.find(c => c[0] === 'drawImage');
 assert.ok(drawImage, 'region sprite drawn');
@@ -423,4 +424,110 @@ assert.ok(!/active/.test(itemCards.children[2].className), 'old active card is n
 itemCards.children[1].onclick();
 assert.equal(cardUsed.index, 1, 'second tap on the now-active card uses the item');
 assert.equal(cardUsed.item.instanceId, 'one');
-console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, DOM rendering, map background, player marker and design token tests passed');
+// --- spell cards: protocol validation, six-card row, locked/empty/spell/active states ---
+const spellSlots = {available:true, version:1, activeIndex:1, availableCount:4, slots:[
+  null,
+  {instanceId:'spell-one', itemId:'spell_home', name:'Возвращение домой', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
+  null,
+  {instanceId:'spell-two', itemId:'spell_charm', name:'Обольщение', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
+  null,
+  null
+]};
+const spellLine = seq => JSON.stringify({v:1,type:'dd_state',seq,play:true,quickSlots:readySlots,spellSlots});
+const parsedSpell = DDProtocol.parse(spellLine(100));
+assert.equal(parsedSpell.kind, 'state');
+assert.equal(parsedSpell.spellSlots.available, true);
+assert.equal(parsedSpell.spellSlots.version, 1);
+assert.equal(parsedSpell.spellSlots.activeIndex, 1);
+assert.equal(parsedSpell.spellSlots.availableCount, 4);
+assert.equal(parsedSpell.spellSlots.slots.length, 6);
+assert.equal(parsedSpell.spellSlots.slots[1].name, 'Возвращение домой');
+assert.equal(parsedSpell.spellSlots.slots[3].name, 'Обольщение');
+assert.equal(parsedSpell.spellSlots.slots[0], null);
+// Malformed spellSlots fail the whole frame: a wrong slot count, an out-of-range activeIndex, an
+// availableCount above six and a malformed item are all rejected.
+const badSpell = overrides => DDProtocol.parse(JSON.stringify({v:1,type:'dd_state',seq:100,play:true,quickSlots:readySlots,spellSlots:Object.assign({}, spellSlots, overrides)}));
+assert.equal(badSpell({slots:[null,null,null,null,null]}).kind, 'error', 'five slots rejected');
+assert.equal(badSpell({activeIndex:7}).kind, 'error', 'activeIndex >= 6 rejected');
+assert.equal(badSpell({availableCount:7}).kind, 'error', 'availableCount > 6 rejected');
+assert.equal(badSpell({slots:[{instanceId:'x'},null,null,null,null,null]}).kind, 'error', 'malformed item rejected');
+// A missing spellSlots field is "old game plugin": an unavailable snapshot, not an error; an explicit
+// unavailable snapshot is kept as well.
+const oldSpell = DDProtocol.parse(JSON.stringify({v:1,type:'dd_state',seq:100,play:true,quickSlots:readySlots}));
+assert.equal(oldSpell.kind, 'state');
+assert.equal(oldSpell.spellSlots.available, false);
+assert.equal(oldSpell.spellSlots.reason, 'old game plugin');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'dd_state',seq:100,play:true,quickSlots:readySlots,spellSlots:{available:false,version:2,reason:'no spells'}})).spellSlots.available, false);
+// Rendering: six spell cards in a row. Slots at or above availableCount (4) are locked; the active
+// slot (activeIndex 1) is highlighted like the equipment card; empty unlocked slots show the
+// placeholder; spell slots show their icon (name exposed as the card's title).
+const spellIcon = 'data:image/png;base64,iVBORw0KGgo=';
+const spellState = {status:'ready', quickSlots:null, spellSlots:{available:true, version:1, activeIndex:1, availableCount:4, slots:[
+  null,
+  {instanceId:'spell-one', itemId:'spell_home', name:'Возвращение домой', rarity:'Poor', amount:1, stackable:false, icon:spellIcon},
+  null,
+  {instanceId:'spell-two', itemId:'spell_charm', name:'Обольщение', rarity:'Poor', amount:1, stackable:false, icon:spellIcon},
+  null,
+  null
+]}, cards:{sprites:{slot:cardAsset.icon, 'slot-active':activeAsset.icon, placeholder:placeholderAsset.icon}}};
+const spellUse = () => {};
+const spellSelect = () => {};
+DDInventoryView.render(spellState, spellUse, spellSelect, spellSelect);
+assert.equal(spellCards.children.length, 6, 'exactly six spell cards');
+// Unlocked empty slot (index 0): placeholder, not locked.
+assert.match(spellCards.children[0].className, /empty/);
+assert.ok(!/locked/.test(spellCards.children[0].className), 'unlocked empty card is not locked');
+assert.ok(spellCards.children[0].children.some(c => c.className === 'item-card-placeholder' && c.src === placeholderAsset.icon), 'unlocked empty spell card shows the placeholder');
+// Active spell slot (index 1): icon, title, active background.
+assert.ok(spellCards.children[1].children.some(c => c.className === 'item-card-icon' && c.src === spellIcon), 'spell card shows the sprite');
+assert.equal(spellCards.children[1].title, 'Возвращение домой');
+assert.match(spellCards.children[1].className, /active/);
+assert.equal(spellCards.children[1].style.backgroundImage, "url('" + activeAsset.icon + "')");
+// Non-active spell slot (index 3): not marked, plain slot background.
+assert.equal(spellCards.children[3].title, 'Обольщение');
+assert.ok(!/active/.test(spellCards.children[3].className), 'non-active spell card is not marked');
+assert.equal(spellCards.children[3].style.backgroundImage, "url('" + cardAsset.icon + "')");
+// Locked slots (index 4, 5: i >= availableCount): dimmed class + cross, no placeholder.
+assert.match(spellCards.children[4].className, /locked/);
+assert.match(spellCards.children[5].className, /locked/);
+assert.ok(spellCards.children[4].children.some(c => c.className === 'item-card-cross'), 'locked card shows the cross');
+assert.ok(!spellCards.children[4].children.some(c => c.className === 'item-card-placeholder'), 'locked card has no placeholder');
+// Interaction: locked slots are inert; a tap on an unlocked spell card selects it (spell_select)
+// and moves the highlight immediately, before the game confirms.
+assert.equal(spellCards.children[4].disabled, true, 'locked card is inert');
+assert.equal(spellCards.children[1].disabled, false, 'unlocked spell card is tappable');
+let spellSelected = null;
+const spellSelectSpy = (index, item, version) => { spellSelected = {index, item, version}; };
+DDInventoryView.render(spellState, spellUse, spellSelect, spellSelectSpy);
+spellCards.children[3].onclick();
+assert.equal(spellSelected.index, 3, 'tap on an unlocked spell card selects it');
+assert.equal(spellSelected.item.instanceId, 'spell-two');
+assert.equal(spellSelected.version, 1);
+assert.match(spellCards.children[3].className, /active/, 'selected spell card is highlighted immediately');
+assert.ok(!/active/.test(spellCards.children[1].className), 'old active spell card is no longer highlighted');
+// --- command_result: the store surfaces the game's reply so the page can roll back an optimistic
+// highlight when a command is rejected ---
+const resultStore = DDStore.create(s => { latest = s; });
+let commandResult = null;
+resultStore.onCommandResult(r => { commandResult = r; });
+resultStore.bridgeStatus('connected');
+resultStore.message(JSON.stringify({v:1,type:'command_result',requestId:'req-1',ok:false,reason:'rejected'}));
+assert.equal(commandResult.requestId, 'req-1');
+assert.equal(commandResult.ok, false);
+assert.equal(commandResult.reason, 'rejected');
+resultStore.message(JSON.stringify({v:1,type:'command_result',requestId:'req-2',ok:true}));
+assert.equal(commandResult.requestId, 'req-2');
+assert.equal(commandResult.ok, true);
+assert.equal(commandResult.reason, '');
+// A malformed command_result is ignored (the handler is not called).
+commandResult = null;
+resultStore.message(JSON.stringify({v:1,type:'command_result',requestId:1,ok:false}));
+assert.equal(commandResult, null, 'malformed command_result is ignored');
+// Rollback: a rejected spell_select resets the optimistic highlight to the game's actual active slot.
+DDInventoryView.render(spellState, spellUse, spellSelect, spellSelectSpy); // activeIndex 1
+spellCards.children[3].onclick();
+assert.match(spellCards.children[3].className, /active/, 'optimistic highlight before rollback');
+DDInventoryView.rollbackSpellSelection();
+assert.match(spellCards.children[1].className, /active/, 'rollback restores the game active slot');
+assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highlight cleared after rollback');
+console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, command_result rollback, DOM rendering, map background, player marker and design token tests passed');

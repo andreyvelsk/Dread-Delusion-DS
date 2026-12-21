@@ -32,11 +32,14 @@ internal sealed class DreadDelusionV1Reader
     private void ClearQuickSlots() { _sprites.Clear(); }
     public bool Use(DelusionStats component, Protocol.UseCommand command, ResourceSnapshot? current)
     {
-        var slots = DelusionEquipment.instance?.eqpUseables;
         var stats = component.characterStats;
         var actions = DelusionPlayerActions.instance;
         var regions = DelusionRegions.instance;
         if (stats == null || actions == null || regions == null || (int)regions.currentMasterRegion == 0 || !actions.CheckIfPlayerActive() || UnityEngine.Time.timeScale == 0f || command.ExpiresAtMs < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return false;
+        // "spell_select" is the spell-row equivalent of "quick_select": it only makes the requested
+        // spell slot the game's current spell quick slot (no cast).
+        if (command.Command == Protocol.UseCommand.SpellSelect) return SelectSpell(stats, command, current);
+        var slots = DelusionEquipment.instance?.eqpUseables;
         if (slots == null || slots.Length != 6 || current?.QuickSlots is not { Available: true } state || state.Version != command.StateVersion) return false;
         var item = slots[command.Index];
         if (item == null || item.itemInstanceID != command.InstanceId || item.item?.itemID != command.ItemId) return false;
@@ -55,6 +58,29 @@ internal sealed class DreadDelusionV1Reader
         use.Invoke(actions, null);
         return true;
     }
+
+    /// <summary>
+    /// "spell_select" makes the requested spell slot the game's current spell quick slot
+    /// (<c>CharacterStats.spellQuickSlot</c>), mirroring "quick_select" for items: the slot is
+    /// switched through <c>DelusionEquipment.SwitchSpell</c> (at most six times) until it matches the
+    /// requested index. The command is rejected when the spell snapshot is unavailable, its version
+    /// does not match the command's, or the target slot does not hold the expected spell.
+    /// </summary>
+    private bool SelectSpell(CharacterStats stats, Protocol.UseCommand command, ResourceSnapshot? current)
+    {
+        var slots = DelusionEquipment.instance?.eqpSpells;
+        if (slots == null || slots.Length != SpellSlotSnapshot.SlotCount || current?.SpellSlots is not { Available: true } state || state.Version != command.StateVersion) return false;
+        var item = slots[command.Index];
+        if (item == null || item.itemInstanceID != command.InstanceId || item.item?.itemID != command.ItemId) return false;
+        if ((int)stats.spellQuickSlot != command.Index)
+        {
+            var switchMethod = HarmonyLib.AccessTools.Method(typeof(DelusionEquipment), "SwitchSpell", Type.EmptyTypes);
+            if (switchMethod == null || DelusionEquipment.instance == null) return false;
+            for (int i = 0; i < SpellSlotSnapshot.SlotCount && (int)stats.spellQuickSlot != command.Index; i++) switchMethod.Invoke(DelusionEquipment.instance, null);
+        }
+        return (int)stats.spellQuickSlot == command.Index && slots[command.Index]?.itemInstanceID == command.InstanceId && slots[command.Index]?.item?.itemID == command.ItemId;
+    }
+
     public ResourceSnapshot Read(DelusionStats component)
     {
         var stats = component?.characterStats;
@@ -71,7 +97,8 @@ internal sealed class DreadDelusionV1Reader
             Value(stats.currentHealth, stats.maxHealth),
             Value(stats.currentMana, stats.maxMana),
             Value(stats.currentStamina, stats.maxStamina),
-            ReadSlots(stats));
+            ReadSlots(stats),
+            ReadSpells(stats));
     }
 
     private QuickSlotSnapshot ReadSlots(CharacterStats stats)
@@ -95,6 +122,41 @@ internal sealed class DreadDelusionV1Reader
         catch (Exception)
         {
             return QuickSlotSnapshot.Unavailable(++_version, "quick-slot read failed");
+        }
+    }
+
+    /// <summary>
+    /// Reads the six spell cards (<c>DelusionEquipment.eqpSpells</c>), the active spell quick-slot
+    /// (<c>CharacterStats.spellQuickSlot</c>) and the number of slots unlocked by the "Колдовство"
+    /// skill (<c>CharacterStats.casting</c>). The available count follows the game's
+    /// <c>CalculateSpellSlots()</c> thresholds: <c>1 + clamp(floor(casting / 10) - 1, 0, 5)</c>
+    /// (slot 0 is always open). Icons are read through <see cref="QuickSlotSpriteProvider"/>. Every
+    /// game field read is guarded by <c>try/catch</c>; a missing array or a read failure degrades to
+    /// <see cref="SpellSlotSnapshot.Unavailable"/>.
+    /// </summary>
+    private SpellSlotSnapshot ReadSpells(CharacterStats stats)
+    {
+        try
+        {
+            var slots = DelusionEquipment.instance?.eqpSpells;
+            if (slots == null || slots.Length != SpellSlotSnapshot.SlotCount)
+                return SpellSlotSnapshot.Unavailable("spell-slot array unavailable", ++_version);
+            var items = new QuickSlotItem?[SpellSlotSnapshot.SlotCount];
+            for (int i = 0; i < items.Length; i++)
+            {
+                var item = slots[i];
+                if (item == null) continue;
+                items[i] = new QuickSlotItem(item.itemInstanceID ?? "", item.item?.itemID ?? "",
+                    item.ReturnItemName() ?? "", item.rarity.ToString(), item.amount, item.item?.isStackable ?? false, _sprites.TryGetDataUrl(item));
+            }
+            int active = (int)stats.spellQuickSlot;
+            float casting = stats.casting?.GetValue() ?? 0f;
+            int availableCount = 1 + Math.Clamp((int)Math.Floor(casting / 10f) - 1, 0, 5);
+            return SpellSlotSnapshot.Create(items, active, availableCount, ++_version);
+        }
+        catch (Exception)
+        {
+            return SpellSlotSnapshot.Unavailable("spell-slot read failed", ++_version);
         }
     }
 

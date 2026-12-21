@@ -128,6 +128,24 @@
     return { kind: "card_asset", id: message.id, icon: message.icon };
   }
 
+  // spellSlots mirrors quickSlots: a fixed six-slot list of spell cards, the active slot, the number
+  // of available slots and a version. It is validated the same way; a missing field is treated as
+  // "old game plugin" (an unavailable snapshot) so the page keeps working with older plugins.
+  function parseSpellSlots(raw) {
+    if (raw === undefined) return { available: false, reason: "old game plugin" };
+    if (!raw || typeof raw !== "object" || typeof raw.available !== "boolean" || !Number.isSafeInteger(raw.version)) return { kind: "error" };
+    if (!raw.available) return { available: false, reason: raw.reason || "" };
+    if (!Array.isArray(raw.slots) || raw.slots.length !== 6) return { kind: "error" };
+    const slots = raw.slots.map(item => item === null ? null :
+      item && typeof item === "object" && typeof item.instanceId === "string" && typeof item.name === "string" && Number.isSafeInteger(item.amount)
+        ? { instanceId: item.instanceId, itemId: String(item.itemId || ""), name: item.name, rarity: String(item.rarity || ""), amount: item.amount, stackable: item.stackable === true, icon: isIcon(item.icon) ? item.icon : null }
+        : null);
+    if (slots.some((item, i) => raw.slots[i] !== null && item === null)) return { kind: "error" };
+    if (raw.activeIndex !== null && (!Number.isSafeInteger(raw.activeIndex) || raw.activeIndex < 0 || raw.activeIndex >= 6)) return { kind: "error" };
+    if (!Number.isSafeInteger(raw.availableCount) || raw.availableCount < 0 || raw.availableCount > 6) return { kind: "error" };
+    return { available: true, slots, activeIndex: raw.activeIndex, availableCount: raw.availableCount, version: raw.version };
+  }
+
   function parse(line) {
     let message;
     try { message = JSON.parse(line); } catch (_) { return { kind: "error" }; }
@@ -150,13 +168,15 @@
     if (message.type === "card_asset") return parseCardAsset(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };
-    if (!message.play) return { kind: "state", seq: message.seq, play: false, quickSlots: null };
+    if (!message.play) return { kind: "state", seq: message.seq, play: false, quickSlots: null, spellSlots: null };
     // Health/magic/stamina are no longer consumed by the page (the first tab shows only the item
     // cards), so the `resources` field is ignored entirely.
     const quickSlots = message.quickSlots;
-    if (quickSlots === undefined) return { kind: "state", seq: message.seq, play: true, quickSlots: { available: false, reason: "old game plugin" } };
+    const spellSlots = parseSpellSlots(message.spellSlots);
+    if (spellSlots.kind === "error") return { kind: "error" };
+    if (quickSlots === undefined) return { kind: "state", seq: message.seq, play: true, quickSlots: { available: false, reason: "old game plugin" }, spellSlots: spellSlots };
     if (!quickSlots || typeof quickSlots !== "object" || typeof quickSlots.available !== "boolean" || !Number.isSafeInteger(quickSlots.version)) return { kind: "error" };
-    if (!quickSlots.available) return { kind: "state", seq: message.seq, play: true, quickSlots: { available: false, reason: quickSlots.reason || "" } };
+    if (!quickSlots.available) return { kind: "state", seq: message.seq, play: true, quickSlots: { available: false, reason: quickSlots.reason || "" }, spellSlots: spellSlots };
     if (!Array.isArray(quickSlots.slots) || quickSlots.slots.length !== 6) return { kind: "error" };
     const slots = quickSlots.slots.map(item => item === null ? null :
       item && typeof item === "object" && typeof item.instanceId === "string" && typeof item.name === "string" && Number.isSafeInteger(item.amount)
@@ -164,7 +184,7 @@
         : null);
     if (slots.some((item, i) => quickSlots.slots[i] !== null && item === null)) return { kind: "error" };
     if (quickSlots.activeIndex !== null && (!Number.isSafeInteger(quickSlots.activeIndex) || quickSlots.activeIndex < 0 || quickSlots.activeIndex >= 6)) return { kind: "error" };
-    return { kind: "state", seq: message.seq, play: true, quickSlots: { available: true, slots, activeIndex: quickSlots.activeIndex, version: quickSlots.version } };
+    return { kind: "state", seq: message.seq, play: true, quickSlots: { available: true, slots, activeIndex: quickSlots.activeIndex, version: quickSlots.version }, spellSlots: spellSlots };
   }
   root.DDProtocol = { parse: parse };
 })(window);

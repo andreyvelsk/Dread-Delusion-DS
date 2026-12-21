@@ -13,6 +13,8 @@ public sealed class CharacterStats
     public float currentHealth, currentMana, currentStamina;
     public Stat? maxHealth, maxMana, maxStamina;
     public int itemQuickSlot;
+    public int spellQuickSlot;
+    public Stat? casting;
 }
 
 public sealed class DelusionStats : UnityEngine.MonoBehaviour
@@ -25,6 +27,7 @@ public sealed class DelusionEquipment
 {
     public static DelusionEquipment? instance;
     public ItemInstance?[]? eqpUseables;
+    public ItemInstance?[]? eqpSpells;
 }
 
 public sealed class DelusionPlayerActions

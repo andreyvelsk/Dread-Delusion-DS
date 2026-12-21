@@ -1,8 +1,19 @@
 (function (root) {
   "use strict";
+  // command_result: the game's reply to a command ({requestId, ok, reason}). It is not part of the
+  // state protocol (protocol.js ignores it), so it is parsed here: the page uses it to roll back an
+  // optimistic highlight when the game rejects a command.
+  function parseCommandResult(line) {
+    let message;
+    try { message = JSON.parse(line); } catch (_) { return null; }
+    if (!message || typeof message !== "object" || message.v !== 1 || message.type !== "command_result") return null;
+    if (typeof message.requestId !== "string" || typeof message.ok !== "boolean") return null;
+    return { requestId: message.requestId, ok: message.ok, reason: typeof message.reason === "string" ? message.reason : "" };
+  }
   function create(render) {
     let connected = false;
     let seq = -1;
+    let onCommandResult = null;
     // Map data is kept separately from the resource snapshot: the layout, the sprites and the
     // open/position state arrive as independent messages (in any order), so they are merged into
     // one object that every published state points at.
@@ -16,9 +27,9 @@
     // Card UI sprites (the slot background) are likewise merged from independent messages: the
     // layout (card_assets) and one message per sprite (card_asset), in any order.
     const cards = { sprites: {} };
-    let state = { status: "waiting", quickSlots: null, reason: "", map: map, journal: journal, cards: cards };
-    function publish(status, quickSlots, reason) {
-      state = { status: status, quickSlots: quickSlots || null, reason: reason || "", map: map, journal: journal, cards: cards };
+    let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards };
+    function publish(status, quickSlots, spellSlots, reason) {
+      state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards };
       render(state);
     }
     function republish() { render(state); }
@@ -26,18 +37,27 @@
     // snapshot: a play state with available slots is "ready", otherwise "unavailable".
     function readyStatus(quickSlots) { return !quickSlots ? "loading" : quickSlots.available ? "ready" : "unavailable"; }
     return {
+      // The page registers here to be told about the game's replies to commands (command_result), so
+      // it can roll back an optimistic highlight when the game rejects a command.
+      onCommandResult: function (handler) { onCommandResult = handler; },
       bridgeStatus: function (status) {
         if (status !== "connected") {
           connected = false; seq = -1;
-          publish("waiting", null, status === "port_busy" ? "Порт занят" : "");
+          publish("waiting", null, null, status === "port_busy" ? "Порт занят" : "");
         } else if (!connected) {
           connected = true; seq = -1; publish("loading", null);
         }
       },
       message: function (line) {
         const msg = root.DDProtocol.parse(line);
-        if (msg.kind === "ignore") return;
-        if (msg.kind === "error") { publish("protocol_error", null); return; }
+        if (msg.kind === "ignore") {
+          // command_result is the game's reply to a command; surface it so the page can roll back an
+          // optimistic highlight when the game rejects the command.
+          const result = parseCommandResult(line);
+          if (result && onCommandResult) onCommandResult(result);
+          return;
+        }
+        if (msg.kind === "error") { publish("protocol_error", null, null); return; }
         if (msg.kind === "map_assets") {
           map.width = msg.width; map.height = msg.height; map.regions = msg.regions;
           republish(); return;
@@ -77,14 +97,14 @@
         if (msg.kind === "card_assets") { republish(); return; }
         if (msg.kind === "card_asset") { cards.sprites[msg.id] = msg.icon; republish(); return; }
         if (msg.kind === "status") {
-          if (msg.status === "ready") publish(readyStatus(state.quickSlots), state.quickSlots);
-          else publish(msg.status, null, msg.reason);
+          if (msg.status === "ready") publish(readyStatus(state.quickSlots), state.quickSlots, state.spellSlots);
+          else publish(msg.status, null, null, msg.reason);
           return;
         }
         if (!connected || msg.seq <= seq) return;
         seq = msg.seq;
-        if (!msg.play) { publish("loading", null); return; }
-        publish(readyStatus(msg.quickSlots), msg.quickSlots);
+        if (!msg.play) { publish("loading", null, null); return; }
+        publish(readyStatus(msg.quickSlots), msg.quickSlots, msg.spellSlots);
       }
     };
   }
