@@ -57,9 +57,10 @@ static class JournalTests
         Check(provider2.TryRead(new DelusionCharPanels(), 1) == null, "missing frame must be unavailable");
     }
 
-    // The card sprites (slot background testButton, slot-active testButton_Selected and the empty
-    // placeholder IconUsable) are read from the first itemSlot_* cell under the equipment panel and
-    // cached; Clear must invalidate the cache.
+    // The card sprites (slot background testButton, slot-active testButton_Selected, the empty
+    // placeholder IconUsable and the two spell-grid sprites: the empty spell cell's IconSpells and
+    // the locked spell cell's EmblemCross) are read from the equipment panel and cached; Clear must
+    // invalidate the cache.
     private static void Cards()
     {
         var cell = MakeImage("itemSlot_1", 70, 70, 1);              // slot background (testButton)
@@ -79,15 +80,25 @@ static class JournalTests
 
         var panel = new GameObject { name = "Equipment-Panel", activeSelf = true };
         panel.AddChild(cell);
+        // The spell grid: an unlocked cell carries the placeholder IconSpells on its child icon, a
+        // locked cell carries the cross EmblemCross.
+        var spellCell = MakeImage("SpellSlot_1", 70, 70, 4);
+        spellCell.AddChild(MakeImage("icon", 25, 25, 5));
+        panel.AddChild(spellCell);
+        var lockedCell = MakeImage("DummySpell_5", 70, 70, 6);
+        lockedCell.AddChild(MakeImage("icon", 40, 40, 7));
+        panel.AddChild(lockedCell);
         var panels = new DelusionCharPanels { equipmentPanel = panel };
 
         var provider = new CardSpriteProvider();
         var snapshot = provider.TryRead(panels, 1);
         Check(snapshot != null, "card provider must return a snapshot");
-        Check(snapshot!.Sprites.Count == 3, "three card sprites must be extracted");
+        Check(snapshot!.Sprites.Count == 5, "five card sprites must be extracted");
         Check(snapshot.Sprites[0].Id == "slot", "card sprite id must be slot");
         Check(snapshot.Sprites[1].Id == "slot-active", "card sprite id must be slot-active");
         Check(snapshot.Sprites[2].Id == "placeholder", "card sprite id must be placeholder");
+        Check(snapshot.Sprites[3].Id == "spell-placeholder", "card sprite id must be spell-placeholder");
+        Check(snapshot.Sprites[4].Id == "spell-locked", "card sprite id must be spell-locked");
         Check(snapshot.Sprites[0].Icon.StartsWith("data:image/png;base64,"), "card sprite must be a PNG data URL");
 
         int reads = Texture2D.Reads;
@@ -96,7 +107,7 @@ static class JournalTests
 
         provider.Clear();
         provider.TryRead(panels, 1);
-        Check(Texture2D.Reads == reads + 3, "clear must invalidate the card cache (slot + slot-active + placeholder)");
+        Check(Texture2D.Reads == reads + 5, "clear must invalidate the card cache (slot + slot-active + placeholder + spell-placeholder + spell-locked)");
 
         // A panel without an itemSlot_* cell is unavailable (never a partial snapshot).
         var provider2 = new CardSpriteProvider();

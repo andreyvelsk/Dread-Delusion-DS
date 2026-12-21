@@ -130,8 +130,12 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 .item-card.locked { cursor: default; z-index: 0; }
 .item-card.locked::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--dim); }
 .item-card-icon { width: 100%; height: 100%; object-fit: contain; padding: 12%; }
-/* Empty-cell placeholder (card_asset "placeholder"): the game's IconUsable, shown semi-transparent. */
+/* Empty-cell placeholder (card_asset "placeholder" / "spell-placeholder"): the game's IconUsable /
+   IconSpells, shown semi-transparent (the game draws them at alpha 0.51). */
 .item-card-placeholder { width: 100%; height: 100%; object-fit: contain; padding: 26%; opacity: 0.51; }
+/* Locked spell cell cross (card_asset "spell-locked" = the game's EmblemCross, or the drawn
+   fallback). Sits above the .item-card.locked dim overlay; its size/opacity are set inline. */
+.item-card-cross { object-fit: contain; }
 .item-card-amount { position: absolute; right: 2px; bottom: 1px; padding: 0 4px; color: var(--text); background: var(--panel); font-size: 18px; font-family: var(--ui-font); line-height: 1.2; }
 
 /* Map tab: the canvas fills the whole content area (no frame border) and the parchment texture is

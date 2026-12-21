@@ -492,6 +492,15 @@ assert.match(spellCards.children[4].className, /locked/);
 assert.match(spellCards.children[5].className, /locked/);
 assert.ok(spellCards.children[4].children.some(c => c.className === 'item-card-cross'), 'locked card shows the cross');
 assert.ok(!spellCards.children[4].children.some(c => c.className === 'item-card-placeholder'), 'locked card has no placeholder');
+// When the game's spell-grid sprites are delivered, the empty unlocked cell uses
+// "spell-placeholder" (IconSpells) and the locked cell uses "spell-locked" (EmblemCross) instead of
+// the equipment placeholder / drawn cross fallbacks.
+const spellPlaceholderAsset = {v:1,type:'card_asset',id:'spell-placeholder',icon:'data:image/png;base64,U1BFTExQSA=='};
+const spellLockedAsset = {v:1,type:'card_asset',id:'spell-locked',icon:'data:image/png;base64,U1BFTExMT0NL'};
+const spellSpriteState = Object.assign({}, spellState, {cards:{sprites:{slot:cardAsset.icon, 'slot-active':activeAsset.icon, placeholder:placeholderAsset.icon, 'spell-placeholder':spellPlaceholderAsset.icon, 'spell-locked':spellLockedAsset.icon}}});
+DDInventoryView.render(spellSpriteState, spellUse, spellSelect, spellSelect);
+assert.ok(spellCards.children[0].children.some(c => c.className === 'item-card-placeholder' && c.src === spellPlaceholderAsset.icon), 'empty spell card uses the spell placeholder sprite');
+assert.ok(spellCards.children[4].children.some(c => c.className === 'item-card-cross' && c.src === spellLockedAsset.icon), 'locked spell card uses the spell cross sprite');
 // Interaction: locked slots are inert; a tap on an unlocked spell card selects it (spell_select)
 // and moves the highlight immediately, before the game confirms.
 assert.equal(spellCards.children[4].disabled, true, 'locked card is inert');

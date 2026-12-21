@@ -19,6 +19,14 @@ namespace DreadDelusionCompanion.GameAdapter;
 /// <item><description><c>placeholder</c> — the empty-cell placeholder <c>IconUsable</c> (the sub-category tab icon) on the cell's child <c>icon*</c> image, shown semi-transparent.</description></item>
 /// </list>
 /// <para>
+/// The spell row of the same page (the <c>Tab2_Spells</c> grid) contributes two more sprites, read
+/// from the spell cells' child <c>icon*</c> images:
+/// </para>
+/// <list type="bullet">
+/// <item><description><c>spell-placeholder</c> — the empty unlocked spell cell's placeholder <c>IconSpells</c> (<c>ICONS_25pix</c>, 25x25), shown semi-transparent.</description></item>
+/// <item><description><c>spell-locked</c> — the locked (not yet unlocked by the Casting skill) spell cell's cross <c>EmblemCross</c> (<c>ICONS_40pix</c>, 40x40), shown faint over the dimmed cell.</description></item>
+/// </list>
+/// <para>
 /// The art is static for a given game context, so the sprites are extracted once and cached;
 /// unlike the map there is no dynamic state.
 /// </para>
@@ -62,7 +70,9 @@ internal sealed class CardSpriteProvider
     /// Reads the card sprites from the first <c>itemSlot_*</c> cell under
     /// <paramref name="equipmentPanel"/>. Every cell shares the same art, so one cell is enough.
     /// The <c>slot</c> sprite is required; <c>slot-active</c> and <c>placeholder</c> are added only
-    /// when found (a partial snapshot is never returned when the slot itself is missing).
+    /// when found (a partial snapshot is never returned when the slot itself is missing). The two
+    /// spell-row sprites (<c>spell-placeholder</c>, <c>spell-locked</c>) are read from the spell
+    /// grid (<c>Tab2_Spells</c>) on the same page and are likewise optional.
     /// </summary>
     private static List<CardAsset>? ReadSprites(GameObject? equipmentPanel)
     {
@@ -82,7 +92,36 @@ internal sealed class CardSpriteProvider
                 if (active != null) sprites.Add(new CardAsset("slot-active", active));
                 var placeholder = ReadPlaceholder(go);
                 if (placeholder != null) sprites.Add(new CardAsset("placeholder", placeholder));
+                // Spell row: the empty-cell placeholder (IconSpells) on an unlocked SpellSlot_* cell
+                // and the locked-cell cross (EmblemCross) on a DummySpell_* cell.
+                var spellPlaceholder = ReadGridCellIcon(images, "SpellSlot_");
+                if (spellPlaceholder != null) sprites.Add(new CardAsset("spell-placeholder", spellPlaceholder));
+                var spellLocked = ReadGridCellIcon(images, "DummySpell_");
+                if (spellLocked != null) sprites.Add(new CardAsset("spell-locked", spellLocked));
                 return sprites;
+            }
+            return null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Reads the sprite of the child <c>icon*</c> image of the first grid cell whose GameObject name
+    /// starts with <paramref name="cellPrefix"/>. Used for the spell grid: <c>SpellSlot_</c> cells
+    /// carry the placeholder <c>IconSpells</c>, <c>DummySpell_</c> cells carry the locked cross
+    /// <c>EmblemCross</c>. Returns <c>null</c> when no such cell or child icon is found.
+    /// </summary>
+    private static string? ReadGridCellIcon(Image[] images, string cellPrefix)
+    {
+        try
+        {
+            foreach (var image in images)
+            {
+                if (image == null) continue;
+                var go = image.gameObject;
+                if (go == null || !go.name.StartsWith(cellPrefix)) continue;
+                var icon = ReadPlaceholder(go);
+                if (icon != null) return icon;
             }
             return null;
         }

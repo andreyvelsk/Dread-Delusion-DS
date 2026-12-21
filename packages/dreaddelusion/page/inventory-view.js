@@ -14,16 +14,16 @@
   // slot whenever that changes (an in-game switch or our quick_select landing).
   //
   // The spell row reuses the same card design: a slot above the character's Casting skill
-  // (spellSlots.availableCount) is locked (dimmed via CSS .item-card.locked + a cross drawn here,
-  // because the game's EmblemCross sprite is not delivered to the page), an unlocked empty slot
-  // shows the placeholder, a slot with a spell shows its icon, and the active slot (spellSlots.
-  // activeIndex) is highlighted like the equipment card. Interaction is one-step for now: a tap on
-  // an unlocked, non-empty spell card selects it (spell_select, a game effect that makes it the
-  // game's current spell quick slot). The active card is highlighted immediately (optimistically)
-  // and re-synced from the game's active slot whenever that changes.
+  // (spellSlots.availableCount) is locked (dimmed via CSS .item-card.locked + the game's EmblemCross
+  // cross sprite, "spell-locked"), an unlocked empty slot shows the game's spell placeholder
+  // ("spell-placeholder", IconSpells), a slot with a spell shows its icon, and the active slot
+  // (spellSlots.activeIndex) is highlighted like the equipment card. Interaction is one-step for
+  // now: a tap on an unlocked, non-empty spell card selects it (spell_select, a game effect that
+  // makes it the game's current spell quick slot). The active card is highlighted immediately
+  // (optimistically) and re-synced from the game's active slot whenever that changes.
   const CARD_COUNT = 6;
-  // The locked-cell cross: the game draws the EmblemCross sprite, which the page does not receive, so
-  // a plain cross is drawn in JS as an inline SVG (light parchment stroke).
+  // The locked-cell cross fallback: the game's own EmblemCross sprite arrives as the "spell-locked"
+  // card asset; until it does, a plain cross is drawn in JS as an inline SVG (light parchment stroke).
   const CROSS_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='%23d9c9a8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E";
   let selectedIndex = null;
   let lastGameActive = null;
@@ -42,10 +42,17 @@
     });
   }
 
-  // The three static card sprites, or nulls until they arrive (the CSS tokens then show through).
+  // The static card sprites, or nulls until they arrive (the CSS tokens then show through). The two
+  // spell-row sprites ("spell-placeholder" / "spell-locked") are read from the game's spell grid.
   function cardSprites(state) {
     const sprites = state.cards && state.cards.sprites ? state.cards.sprites : {};
-    return { slot: sprites.slot || null, active: sprites["slot-active"] || null, placeholder: sprites.placeholder || null };
+    return {
+      slot: sprites.slot || null,
+      active: sprites["slot-active"] || null,
+      placeholder: sprites.placeholder || null,
+      spellPlaceholder: sprites["spell-placeholder"] || null,
+      spellLocked: sprites["spell-locked"] || null
+    };
   }
 
   // The slot background is the game's own art; the active card uses the highlighted variant. Without
@@ -115,10 +122,11 @@
 
   // Spell quick slots: the same six-cell row as the equipment cards, but slots above the character's
   // Casting skill (spellSlots.availableCount) are locked. A locked cell keeps the dimmed slot
-  // background (CSS .item-card.locked) and shows the cross; an unlocked empty cell shows the
-  // placeholder; a cell with a spell shows its icon (its name is exposed as the card's title); the
-  // active cell (spellSlots.activeIndex) is highlighted like the equipment card. When spellSlots is
-  // null or unavailable (an old game plugin) every cell is treated as locked.
+  // background (CSS .item-card.locked) and shows the game's cross sprite ("spell-locked"); an
+  // unlocked empty cell shows the game's spell placeholder ("spell-placeholder"); a cell with a spell
+  // shows its icon (its name is exposed as the card's title); the active cell (spellSlots.activeIndex)
+  // is highlighted like the equipment card. When spellSlots is null or unavailable (an old game
+  // plugin) every cell is treated as locked.
   function renderSpells(state, onSpellSelect) {
     const container = document.getElementById("spell-cards");
     if (!container) return;
@@ -132,7 +140,8 @@
     const previous = container._spellCardState;
     const changed = !previous || !sameSlots(previous.spellSlots, spellSlots) || previous.availableCount !== availableCount
       || previous.gameActive !== gameActive || previous.onSpellSelect !== onSpellSelect || previous.selectedSpellIndex !== selectedSpellIndex
-      || previous.slotSprite !== sprites.slot || previous.activeSprite !== sprites.active || previous.placeholderSprite !== sprites.placeholder;
+      || previous.slotSprite !== sprites.slot || previous.activeSprite !== sprites.active || previous.placeholderSprite !== sprites.placeholder
+      || previous.spellPlaceholderSprite !== sprites.spellPlaceholder || previous.spellLockedSprite !== sprites.spellLocked;
     if (!changed) return;
     container.replaceChildren();
     for (let i = 0; i < CARD_COUNT; i++) {
@@ -158,29 +167,33 @@
         icon.alt = "";
         icon.src = item.icon;
         card.append(icon);
-      } else if (!item && !locked && sprites.placeholder) {
-        // Unlocked empty cell: the game's placeholder icon (shown semi-transparent, as in game).
-        const placeholder = document.createElement("img");
-        placeholder.className = "item-card-placeholder";
-        placeholder.alt = "";
-        placeholder.src = sprites.placeholder;
-        card.append(placeholder);
+      } else if (!item && !locked) {
+        // Unlocked empty cell: the game's spell placeholder (IconSpells), falling back to the
+        // equipment placeholder until the spell sprite arrives.
+        const placeholderSprite = sprites.spellPlaceholder || sprites.placeholder;
+        if (placeholderSprite) {
+          const placeholder = document.createElement("img");
+          placeholder.className = "item-card-placeholder";
+          placeholder.alt = "";
+          placeholder.src = placeholderSprite;
+          card.append(placeholder);
+        }
       }
       if (locked) {
-        // Locked cell: the cross is drawn here (the dim overlay is CSS .item-card.locked::before, so
-        // the cross stays at full opacity above it).
+        // Locked cell: the game's EmblemCross sprite over the dim overlay (CSS .item-card.locked::
+        // before, so the cross stays above it). Falls back to the drawn cross until it arrives.
         const cross = document.createElement("img");
         cross.className = "item-card-cross";
         cross.alt = "";
-        cross.src = CROSS_ICON;
-        cross.style.width = "60%";
-        cross.style.height = "60%";
+        cross.src = sprites.spellLocked || CROSS_ICON;
+        cross.style.width = "55%";
+        cross.style.height = "55%";
         cross.style.opacity = "0.55";
         card.append(cross);
       }
       container.append(card);
     }
-    container._spellCardState = { spellSlots: spellSlots, availableCount: availableCount, gameActive: gameActive, onSpellSelect: onSpellSelect, selectedSpellIndex: selectedSpellIndex, slotSprite: sprites.slot, activeSprite: sprites.active, placeholderSprite: sprites.placeholder };
+    container._spellCardState = { spellSlots: spellSlots, availableCount: availableCount, gameActive: gameActive, onSpellSelect: onSpellSelect, selectedSpellIndex: selectedSpellIndex, slotSprite: sprites.slot, activeSprite: sprites.active, placeholderSprite: sprites.placeholder, spellPlaceholderSprite: sprites.spellPlaceholder, spellLockedSprite: sprites.spellLocked };
   }
 
   function render(state, onUse, onSelect, onSpellSelect) {

@@ -104,6 +104,22 @@
 - **Очистка** (`Clear`) вызывается при недоступном регионе, смене игрового контекста, ошибке чтения
   состояния и выгрузке плагина.
 
+### Спрайты карточек
+
+[`CardSpriteProvider.TryRead`](../src/game-adapter/CardSpriteProvider.cs:42) читает статичные UI-спрайты
+страницы экипировки (`equipmentPanel`) один раз на игровой контекст и кеширует их:
+
+- из первой ячейки `itemSlot_*` — фон слота (`slot` = `testButton`), подсветку активной ячейки
+  (`slot-active` = `testButton_Selected`) и плейсхолдер пустой ячейки предмета (`placeholder` =
+  `IconUsable`);
+- из сетки заклинаний (`Tab2_Spells` на той же странице) — плейсхолдер пустой доступной ячейки
+  заклинания (`spell-placeholder` = `IconSpells`) и крестик заблокированной ячейки
+  (`spell-locked` = `EmblemCross`).
+
+Спрайты заклинаний читаются из дочернего `icon*`-объекта ячеек `SpellSlot_*` / `DummySpell_*`. Если
+спрайт недоступен (старая версия игры), страница откатывается на `placeholder` и нарисованный в JS
+крестик.
+
 ## Карта
 
 [`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) читается из того
