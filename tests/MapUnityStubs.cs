@@ -51,6 +51,15 @@ namespace UnityEngine
         public void AddChild(GameObject child) { transform.children.Add(child.transform); child.transform.parent = transform; }
         public T? GetComponent<T>() where T : Component => _components.OfType<T>().FirstOrDefault();
         public T? GetComponentInChildren<T>(bool includeInactive) where T : Component => _components.OfType<T>().FirstOrDefault();
+        // Returns every matching component on this GameObject and its children (the real Unity
+        // semantics), so a provider that scans a panel for a named child image (e.g. the card
+        // provider's invSlot_*) finds it.
+        public T[] GetComponentsInChildren<T>(bool includeInactive) where T : Component
+        {
+            var found = new List<T>(_components.OfType<T>());
+            foreach (var child in transform.children) found.AddRange(child.gameObject.GetComponentsInChildren<T>(includeInactive));
+            return found.ToArray();
+        }
     }
 
     public struct Vector2
@@ -81,8 +90,16 @@ namespace UnityEngine.UI
 
     public class Button : UnityEngine.Behaviour
     {
+        public struct SpriteState
+        {
+            public UnityEngine.Sprite? highlightedSprite;
+            public UnityEngine.Sprite? pressedSprite;
+            public UnityEngine.Sprite? selectedSprite;
+            public UnityEngine.Sprite? disabledSprite;
+        }
         public Image? targetGraphic;
         public bool interactable = true;
+        public SpriteState spriteState;
     }
 }
 

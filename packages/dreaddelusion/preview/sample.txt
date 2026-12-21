@@ -1,10 +1,10 @@
 {"v":1,"type":"dd_status","status":"loading"}
-{"v":1,"type":"dd_state","seq":1,"play":true,"resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}}}
-{"v":1,"type":"dd_state","seq":2,"play":true,"resources":{"health":{"current":70,"max":110},"magic":{"current":89,"max":100},"stamina":{"current":60,"max":120}}}
-{"v":1,"type":"dd_state","seq":3,"play":true,"resources":{"health":{"current":0,"max":110},"magic":{"current":89,"max":100},"stamina":{"current":60,"max":120}}}
-{"v":1,"type":"dd_state","seq":4,"play":true,"resources":{"health":{"current":0,"max":110},"magic":null,"stamina":{"current":60,"max":120}}}
+{"v":1,"type":"dd_state","seq":1,"play":true,"resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}},"quickSlots":{"available":true,"version":1,"activeIndex":0,"slots":[null,null,null,null,null,null]}}
+{"v":1,"type":"dd_state","seq":2,"play":true,"resources":{"health":{"current":70,"max":110},"magic":{"current":89,"max":100},"stamina":{"current":60,"max":120}},"quickSlots":{"available":true,"version":2,"activeIndex":0,"slots":[null,null,null,null,null,null]}}
+{"v":1,"type":"dd_state","seq":3,"play":true,"resources":{"health":{"current":0,"max":110},"magic":{"current":89,"max":100},"stamina":{"current":60,"max":120}},"quickSlots":{"available":true,"version":3,"activeIndex":0,"slots":[null,null,null,null,null,null]}}
+{"v":1,"type":"dd_state","seq":4,"play":true,"resources":{"health":{"current":0,"max":110},"magic":null,"stamina":{"current":60,"max":120}},"quickSlots":{"available":false,"version":4,"reason":"quick-slot array unavailable"}}
 {"v":1,"type":"dd_status","status":"unavailable","reason":"Данные игры недоступны"}
-{"v":1,"type":"dd_state","seq":5,"play":true,"extra":"ignored","resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}}}
+{"v":1,"type":"dd_state","seq":5,"play":true,"extra":"ignored","resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}},"quickSlots":{"available":true,"version":5,"activeIndex":0,"slots":[null,null,null,null,null,null]}}
 {"v":1,"type":"map_assets","width":4500,"height":4500,"regions":[{"id":"hallowMid","x":1732.5,"y":1795.5,"w":975,"h":975,"rotation":0,"scaleX":1,"scaleY":1},{"id":"hallowEast","x":2166.5,"y":1972.5,"w":1350,"h":1350,"rotation":0,"scaleX":1,"scaleY":1}]}
 {"v":1,"type":"map_asset","id":"hallowMid","icon":"data:image/png;base64,iVBORw0KGgo="}
 {"v":1,"type":"map_asset","id":"hallowEast","icon":"data:image/png;base64,iVBORw0KGgo="}
@@ -13,6 +13,10 @@
 {"v":1,"type":"map_landmark","id":"LMRK_BELLTOWER","icon":"data:image/png;base64,iVBORw0KGgo="}
 {"v":1,"type":"map_player_icon","icon":"data:image/png;base64,iVBORw0KGgo=","w":50,"h":50}
 {"v":1,"type":"map_state","open":["hallowMid","hallowEast"],"openLandmarks":["LMRK_BELLTOWER"],"player":{"south":0.5618456,"west":0.50116897},"hasCompass":1}
+{"v":1,"type":"card_assets","sprites":[{"id":"slot"},{"id":"slot-active"},{"id":"placeholder"}]}
+{"v":1,"type":"card_asset","id":"slot","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"card_asset","id":"slot-active","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"card_asset","id":"placeholder","icon":"data:image/png;base64,iVBORw0KGgo="}
 {broken json
 {"v":2,"type":"dd_state","seq":6,"play":true,"resources":{}}
 {"v":1,"type":"map_background","icon":"data:image/png;base64,iVBORw0KGgo="}

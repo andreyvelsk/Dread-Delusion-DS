@@ -8,8 +8,8 @@ const context = { window: {}, console };
 context.window.devicePixelRatio = 1;
 context.window.Image = class { set src(value) { this._src = value; this.naturalWidth = 100; this.naturalHeight = 200; if (this.onload) this.onload(); } get src() { return this._src; } };
 vm.createContext(context);
-for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
-const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDBridge } = context.window;
+for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'inventory-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
+const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDInventoryView, DDBridge } = context.window;
 let latest;
 const store = DDStore.create(s => { latest = s; });
 let onMessage, onStatus;
@@ -18,30 +18,26 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error'];
-lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); if (i === 3) assert.equal(latest.resources.health.current, 0); if (i === 4) assert.equal(latest.resources.magic, null); });
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error'];
+lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); });
 assert.equal(DDProtocol.parse('{').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":3,"type":"dd_state"}').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":1,"type":"unknown"}').kind, 'ignore');
-const snapshot = (seq, resource) => JSON.stringify({v:1,type:'dd_state',seq,play:true,resources:{health:resource,magic:resource,stamina:resource}});
-assert.equal(DDProtocol.parse(snapshot(9, {current: 1, max: 0})).kind, 'error');
-onMessage(snapshot(10, {current: 1.4, max: 5})); assert.equal(latest.status, 'ready');
-onMessage(snapshot(9, {current: 3, max: 5})); assert.equal(latest.resources.health.current, 1.4);
-onMessage('{"v":1,"type":"dd_state","seq":11,"play":false}'); assert.equal(latest.status, 'loading'); assert.equal(latest.resources, null);
+const readySlots = {available:true,version:1,activeIndex:0,slots:[null,null,null,null,null,null]};
+const snapshot = (seq, quickSlots) => JSON.stringify({v:1,type:'dd_state',seq,play:true,quickSlots});
+assert.equal(DDProtocol.parse(snapshot(9, {available:false,version:1})).kind, 'state');
+onMessage(snapshot(10, readySlots)); assert.equal(latest.status, 'ready');
+onMessage(snapshot(9, readySlots)); assert.equal(latest.quickSlots.version, 1);
+onMessage('{"v":1,"type":"dd_state","seq":11,"play":false}'); assert.equal(latest.status, 'loading'); assert.equal(latest.quickSlots, null);
 onMessage('{"v":1,"type":"dd_status","status":"ready"}'); assert.equal(latest.status, 'loading');
-onStatus('waiting'); onStatus('connected'); onMessage(snapshot(0, {current: 3, max: 5})); assert.equal(latest.status, 'ready');
-onStatus('port_busy'); assert.equal(latest.status, 'waiting'); assert.equal(latest.resources, null);
-const status = {dataset:{}};
-const rows = {};
-for (const n of ['health','magic','stamina']) { const value = {}, fill = {style:{}}; rows[n] = {value, fill, querySelector: s => s === '.value' ? value : fill}; }
+onStatus('waiting'); onStatus('connected'); onMessage(snapshot(0, readySlots)); assert.equal(latest.status, 'ready');
+onStatus('port_busy'); assert.equal(latest.status, 'waiting'); assert.equal(latest.quickSlots, null);
 const slots = {children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); }};
-context.document = {getElementById: id => id === 'status' ? status : slots, createElement: () => ({children: [], append(...items) { this.children.push(...items); }}), querySelector: s => rows[s.match(/"(.*?)"/)[1]]};
+const itemCards = {children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); }};
+context.document = {getElementById: id => id === 'item-cards' ? itemCards : slots, createElement: () => ({children: [], style: {}, append(...items) { this.children.push(...items); }}), querySelector: () => null};
 assert.equal(latest.map.regions.length, 2); assert.equal(latest.map.sprites.hallowMid, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.open), ['hallowMid', 'hallowEast']); assert.equal(latest.map.player.south, 0.5618456);
 assert.equal(latest.map.landmarks.length, 1); assert.equal(latest.map.landmarks[0].name, 'Колокольня'); assert.equal(latest.map.landmarkSprites.LMRK_BELLTOWER, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.openLandmarks), ['LMRK_BELLTOWER']);
-DDView.render({status:'unavailable',reason:'<img>',resources:{health:{current:1234567.8,max:100},magic:null,stamina:{current:0,max:10}}});
-assert.equal(status.textContent, 'Ресурсы недоступны: <img>');
-assert.equal(rows.health.value.textContent, '1,234,568/100'); assert.equal(rows.health.fill.style.width, '100%');
-assert.equal(rows.magic.value.textContent, '—/—'); assert.equal(rows.stamina.value.textContent, '0/10');
+DDView.render({status:'unavailable',reason:'<img>',quickSlots:null});
 assert.equal(slots.children.length, 6); assert.equal(slots.children[5].children[1].textContent, 'Недоступно');
 const items = [null, {instanceId:'one', itemId:'potion', name:'Зелье', rarity:'Poor', amount:4}, null, null, null, {instanceId:'six', itemId:'knife', name:'Нож', rarity:'Poor', amount:7}];
 const stateLine = JSON.stringify({v:1,type:'dd_state',seq:1,play:true,resources:{health:{current:1,max:2},magic:{current:1,max:2},stamina:{current:1,max:2}},quickSlots:{available:true,version:1,activeIndex:5,slots:items}});
@@ -55,7 +51,6 @@ const slotNodes = slots.children.slice();
 const updatedResources = JSON.parse(stateLine); updatedResources.seq = 2; updatedResources.resources.health.current = 2;
 renderStore.message(JSON.stringify(updatedResources));
 assert.equal(slots.children[0], slotNodes[0]); assert.equal(slots.children[5], slotNodes[5]);
-assert.equal(rows.health.value.textContent, '2/2');
 slots.children[5].onclick(); assert.equal(used.version, 1); assert.equal(used.item.instanceId, 'six');
 updatedResources.seq++; updatedResources.quickSlots.version = 2;
 renderStore.message(JSON.stringify(updatedResources));
@@ -73,7 +68,7 @@ const icon = 'data:image/png;base64,iVBORw0KGgo=';
 const withIcon = JSON.parse(stateLine); withIcon.quickSlots.slots[1].icon = icon;
 const parsedIcon = DDProtocol.parse(JSON.stringify(withIcon));
 assert.equal(parsedIcon.quickSlots.slots[1].icon, icon);
-DDView.render({status:'ready', resources:parsedIcon.resources, quickSlots:parsedIcon.quickSlots});
+DDView.render({status:'ready', quickSlots:parsedIcon.quickSlots});
 assert.equal(slots.children[1].children.find(child => child.className === 'slot-icon').src, icon);
 withIcon.quickSlots.slots[1].icon = 'https://example.com/tracker';
 assert.equal(DDProtocol.parse(JSON.stringify(withIcon)).quickSlots.slots[1].icon, null);
@@ -133,7 +128,7 @@ const screenPoint = (x, y) => { const t = containerTransform(); return { x: t[5]
 const mapStatus = {textContent: '', style: {}};
 const mapListeners = {};
 const mapCanvas = {width: 0, height: 0, parentElement: {clientWidth: 400, clientHeight: 300}, addEventListener(type, fn) { mapListeners[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: 0}), getContext: () => (mapCtx = mapCtx || makeCtx())};
-context.document.getElementById = id => id === 'map-canvas' ? mapCanvas : id === 'map-status' ? mapStatus : id === 'status' ? status : slots;
+context.document.getElementById = id => id === 'map-canvas' ? mapCanvas : id === 'map-status' ? mapStatus : id === 'item-cards' ? itemCards : slots;
 DDMapView.render(latest.map);
 const drawImage = drawCalls.find(c => c[0] === 'drawImage');
 assert.ok(drawImage, 'region sprite drawn');
@@ -334,4 +329,76 @@ assert.equal(markerDraw[3], 0.5 * 4500 - 25); // py - h/2
 assert.equal(markerDraw[4], 50);
 assert.equal(markerDraw[5], 50);
 assert.ok(!drawCalls.find(c => c[0] === 'arc'), 'no fallback circle when the sprite is available');
-console.log('Page protocol, store, bridge, sample, map, landmark, journal, DOM rendering, map background, player marker and design token tests passed');
+// --- inventory cards: protocol validation, order-independent store, six-card grid, three states ---
+const cardAssets = {v:1,type:'card_assets',sprites:[{id:'slot'},{id:'slot-active'},{id:'placeholder'}]};
+assert.equal(DDProtocol.parse(JSON.stringify(cardAssets)).kind, 'card_assets');
+const cardAsset = {v:1,type:'card_asset',id:'slot',icon:'data:image/png;base64,iVBORw0KGgo='};
+const activeAsset = {v:1,type:'card_asset',id:'slot-active',icon:'data:image/png;base64,QUJD'};
+const placeholderAsset = {v:1,type:'card_asset',id:'placeholder',icon:'data:image/png;base64,REVG'};
+assert.equal(DDProtocol.parse(JSON.stringify(cardAsset)).kind, 'card_asset');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'card_asset',id:'x',icon:'https://example.com/x.png'})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'card_asset',id:'',icon:'data:image/png;base64,iVBORw0KGgo='})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'card_assets',sprites:'nope'})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'card_assets',sprites:[{id:''}]})).kind, 'error');
+// A sprite may arrive before the layout: the store must keep it (order independence).
+const cardStore = DDStore.create(s => { latest = s; });
+cardStore.bridgeStatus('connected');
+cardStore.message(JSON.stringify(cardAsset));
+cardStore.message(JSON.stringify(activeAsset));
+cardStore.message(JSON.stringify(placeholderAsset));
+cardStore.message(JSON.stringify(cardAssets));
+assert.equal(latest.cards.sprites.slot, cardAsset.icon);
+assert.equal(latest.cards.sprites['slot-active'], activeAsset.icon);
+assert.equal(latest.cards.sprites.placeholder, placeholderAsset.icon);
+// ...and after the layout too.
+const cardStore2 = DDStore.create(s => { latest = s; });
+cardStore2.bridgeStatus('connected');
+cardStore2.message(JSON.stringify(cardAssets));
+cardStore2.message(JSON.stringify(cardAsset));
+cardStore2.message(JSON.stringify(activeAsset));
+cardStore2.message(JSON.stringify(placeholderAsset));
+assert.equal(latest.cards.sprites.slot, cardAsset.icon);
+assert.equal(latest.cards.sprites['slot-active'], activeAsset.icon);
+assert.equal(latest.cards.sprites.placeholder, placeholderAsset.icon);
+// Rendering: six cards in a row; empty / item (+ amount badge) / active states. The amount badge
+// is shown for stackable items (potions, knives) and for non-stackable items only when > 1.
+const cardIcon = 'data:image/png;base64,iVBORw0KGgo=';
+const cardState = {status:'ready', quickSlots:{available:true, version:1, activeIndex:2, slots:[
+  null,
+  {instanceId:'one', itemId:'potion', name:'Зелье', rarity:'Poor', amount:4, stackable:true, icon:cardIcon},
+  {instanceId:'two', itemId:'knife', name:'Нож', rarity:'Poor', amount:7, stackable:true, icon:cardIcon},
+  {instanceId:'three', itemId:'compass', name:'Компас', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
+  {instanceId:'four', itemId:'map', name:'Карта', rarity:'Poor', amount:3, stackable:false, icon:cardIcon},
+  null
+]}, cards:{sprites:{slot:cardAsset.icon, 'slot-active':activeAsset.icon, placeholder:placeholderAsset.icon}}};
+const cardUse = () => {};
+DDInventoryView.render(cardState, cardUse);
+assert.equal(itemCards.children.length, 6, 'exactly six cards');
+// Empty slot: no item, no badge, no item icon — the game's placeholder is shown instead.
+assert.match(itemCards.children[0].className, /empty/);
+assert.ok(!itemCards.children[0].children.some(c => c.className === 'item-card-amount'), 'empty slot has no badge');
+assert.ok(!itemCards.children[0].children.some(c => c.className === 'item-card-icon'), 'empty slot has no item icon');
+assert.ok(itemCards.children[0].children.some(c => c.className === 'item-card-placeholder' && c.src === placeholderAsset.icon), 'empty slot shows the placeholder');
+// Stackable item: the item sprite + the amount badge.
+assert.ok(itemCards.children[1].children.some(c => c.className === 'item-card-icon' && c.src === cardIcon), 'item slot shows the sprite');
+assert.equal(itemCards.children[1].children.find(c => c.className === 'item-card-amount').textContent, '4');
+// Active card: the slot at activeIndex is marked; the others are not.
+assert.match(itemCards.children[2].className, /active/);
+assert.ok(!/active/.test(itemCards.children[1].className), 'non-active card is not marked');
+// Non-stackable item with amount 1: no badge.
+assert.ok(!itemCards.children[3].children.some(c => c.className === 'item-card-amount'), 'single non-stackable item has no badge');
+// Non-stackable item with amount > 1: badge shown.
+assert.equal(itemCards.children[4].children.find(c => c.className === 'item-card-amount').textContent, '3');
+// Background: the active card uses the highlighted sprite, the rest the plain slot sprite.
+assert.equal(itemCards.children[0].style.backgroundImage, "url('" + cardAsset.icon + "')");
+assert.equal(itemCards.children[2].style.backgroundImage, "url('" + activeAsset.icon + "')");
+assert.equal(itemCards.children[1].style.backgroundImage, "url('" + cardAsset.icon + "')");
+// Incremental update: an unchanged state keeps the same nodes; a changed activeIndex re-renders.
+const cardNodes = itemCards.children.slice();
+DDInventoryView.render(cardState, cardUse);
+assert.equal(itemCards.children[0], cardNodes[0], 'unchanged state keeps the nodes');
+const movedState = JSON.parse(JSON.stringify(cardState)); movedState.quickSlots.activeIndex = 1;
+DDInventoryView.render(movedState, cardUse);
+assert.match(itemCards.children[1].className, /active/);
+assert.ok(!/active/.test(itemCards.children[2].className), 'old active card is no longer marked');
+console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, DOM rendering, map background, player marker and design token tests passed');

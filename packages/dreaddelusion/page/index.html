@@ -10,6 +10,7 @@
   <script defer src="protocol.js"></script>
   <script defer src="state-store.js"></script>
   <script defer src="resource-view.js"></script>
+  <script defer src="inventory-view.js"></script>
   <script defer src="map-view.js"></script>
   <script defer src="journal-view.js"></script>
   <script defer src="bridge-client.js"></script>
@@ -20,17 +21,11 @@
        tab icons sit in its top windows and the content (resources / map) fills the centre. The
        frame and tab sprites are delivered at runtime by the plugin (journal_assets / journal_asset). -->
   <main id="journal" class="journal">
-    <button type="button" class="journal-tab on" data-tab="resources" data-icon="inventory" aria-label="Ресурсы"><img class="journal-tab-icon" alt=""></button>
+    <button type="button" class="journal-tab on" data-tab="resources" data-icon="inventory" aria-label="Инвентарь"><img class="journal-tab-icon" alt=""></button>
     <button type="button" class="journal-tab" data-tab="map" data-icon="quest" aria-label="Карта"><img class="journal-tab-icon" alt=""></button>
     <div class="journal-content">
       <section id="resources" class="tab">
-        <p id="status" role="status" aria-live="polite">Ожидание игры</p>
-        <section id="quick-slots" aria-label="Игровые быстрые ячейки"></section>
-        <section class="resources" aria-label="Ресурсы игрока">
-          <article class="resource health" data-resource="health"><div class="resource-heading"><span><b>h</b> <span class="name">Health</span></span><strong class="value">—/—</strong></div><div class="track" aria-hidden="true"><div class="fill"></div></div></article>
-          <article class="resource magic" data-resource="magic"><div class="resource-heading"><span><b>m</b> <span class="name">Magic</span></span><strong class="value">—/—</strong></div><div class="track" aria-hidden="true"><div class="fill"></div></div></article>
-          <article class="resource stamina" data-resource="stamina"><div class="resource-heading"><span><b>s</b> <span class="name">Stamina</span></span><strong class="value">—/—</strong></div><div class="track" aria-hidden="true"><div class="fill"></div></div></article>
-        </section>
+        <section id="item-cards" aria-label="Инвентарь"></section>
       </section>
       <section id="map" class="tab" hidden>
         <div id="map-box"><canvas id="map-canvas"></canvas></div>

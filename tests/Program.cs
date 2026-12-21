@@ -58,7 +58,7 @@ Check(!dedup.TryAccept("r3", now), "dedup limit not enforced");
 Check(dedup.TryAccept("r1", now.AddSeconds(11)), "expired request not released");
 Console.WriteLine("PASS: command protocol and bounded TTL dedup");
 
-var item = new DreadDelusionCompanion.Domain.QuickSlotItem("instance", "item", "Potion", "Common", 2, "icon");
+var item = new DreadDelusionCompanion.Domain.QuickSlotItem("instance", "item", "Potion", "Common", 2, true, "icon");
 var slotsA = DreadDelusionCompanion.Domain.QuickSlotSnapshot.Create(new DreadDelusionCompanion.Domain.QuickSlotItem?[] { item, null, null, null, null, null }, 0, 1);
 var slotsB = DreadDelusionCompanion.Domain.QuickSlotSnapshot.Create(new DreadDelusionCompanion.Domain.QuickSlotItem?[] { item with { }, null, null, null, null, null }, 0, 99);
 var snapshotA = new DreadDelusionCompanion.Domain.ResourceSnapshot(true, new(10, 20), null, null, slotsA);

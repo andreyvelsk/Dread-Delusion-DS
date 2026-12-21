@@ -19,6 +19,7 @@
 | `CompanionRuntime` | [`src/application/CompanionRuntime.cs`](../src/application/CompanionRuntime.cs:1) | Очередь команд, дедупликация, публикация снимков |
 | `DreadDelusionV1Reader` | [`src/game-adapter/DreadDelusionV1Reader.cs`](../src/game-adapter/DreadDelusionV1Reader.cs:1) | Чтение состояния игры и выполнение команд |
 | `QuickSlotSpriteProvider` | [`src/game-adapter/QuickSlotSpriteProvider.cs`](../src/game-adapter/QuickSlotSpriteProvider.cs:1) | Извлечение иконок из Unity-спрайтов + кеш |
+| `CardSpriteProvider` | [`src/game-adapter/CardSpriteProvider.cs`](../src/game-adapter/CardSpriteProvider.cs:1) | Извлечение спрайта фона слота карточки (`DarkPaperHighlight`) + кеш |
 | `MapSpriteProvider` | [`src/game-adapter/MapSpriteProvider.cs`](../src/game-adapter/MapSpriteProvider.cs:17) | Извлечение спрайтов и раскладки регионов карты + кеш |
 | `MapLayout` / `SpritePixelReader` / `PixelResampler` | [`src/game-adapter/`](../src/game-adapter/) | Раскладка региона, чтение пикселей спрайта, даунскейл |
 | `PngEncoder` | [`src/game-adapter/PngEncoder.cs`](../src/game-adapter/PngEncoder.cs:1) | Кодирование RGBA в PNG data URL |
@@ -27,6 +28,7 @@
 | `UseCommand` / `CommandDeduplicator` | [`src/protocol/UseCommand.cs`](../src/protocol/UseCommand.cs:1) | Разбор команд и защита от повторов |
 | `ResourceSnapshot` / `QuickSlotSnapshot` | [`src/domain/`](../src/domain/) | Модели состояния |
 | `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Модель карты и раздельное сравнение ассетов/состояния |
+| `CardSnapshot` | [`src/domain/CardSnapshot.cs`](../src/domain/CardSnapshot.cs:1) | Модель спрайтов карточек предметов (фон слота) |
 | `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Структурное сравнение снимков |
 
 ### Страница (`packages/dreaddelusion/page/`)
@@ -35,7 +37,8 @@
 |---|---|---|
 | `DDProtocol` | [`page/protocol.js`](../packages/dreaddelusion/page/protocol.js:1) | Разбор и валидация входящих сообщений |
 | `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Состояние страницы, порядок `seq`, статусы, данные карты |
-| `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Отрисовка ресурсов и ячеек |
+| `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Легаси-список ячеек (используется только тестами страницы) |
+| `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Сетка карточек предметов (6 ячеек; пусто / предмет / активная) |
 | `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas-отрисовка карты, зум/пан |
 | `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Подключение к `window.droiddeck` |
 | `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, вкладки, отправка `quick_use` |
@@ -48,8 +51,8 @@
 DelusionStats.SlowUpdate (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnStats
        └─ DreadDelusionV1Reader.Read
-            ├─ characterStats → health / magic / stamina
-            └─ DelusionEquipment.eqpUseables → 6 ячеек
+            ├─ characterStats → health / magic / stamina (страница их игнорирует)
+            └─ DelusionEquipment.eqpUseables → 6 ячеек (+ Item.isStackable)
                  └─ QuickSlotSpriteProvider.TryGetDataUrl (кеш)
        └─ CompanionRuntime.Publish
             ├─ ResourceSnapshotComparer.StructuralEquals  (нет изменений → выход)
@@ -125,8 +128,7 @@ DelusionPlayerActions.Update (Unity main thread)
 2. **Подключение.** `TcpLineClient` подключается к `127.0.0.1:20001`, отправляет токен первой
    строкой, затем — последний снимок.
 3. **Работа.** `SlowUpdate` читает состояние на каждом тике; при изменении снимок публикуется сразу.
-   При каждом `Update` обрабатывается не более одной команды. Страница сглаживает полоски ресурсов,
-   чтобы они выглядели плавно при дискретных снимках.
+   При каждом `Update` обрабатывается не более одной команды.
 4. **Разрыв.** При потере соединения транспорт переподключается с экспоненциальной задержкой
    (250 мс → 5 с) и повторяет последний снимок.
 5. **Выгрузка.** `CompanionPlugin.Unload` останавливает транспорт и очищает кеш иконок.

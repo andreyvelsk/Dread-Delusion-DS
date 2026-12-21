@@ -6,6 +6,7 @@ public sealed record QuickSlotItem(
     string Name,
     string Rarity,
     int Amount,
+    bool Stackable,
     string? Icon);
 
 public sealed record QuickSlotSnapshot(

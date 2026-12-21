@@ -20,6 +20,7 @@ public sealed class CompanionPlugin : BasePlugin
     private bool _mapDiagLogged;
     private bool _mapAssetsLogged;
     private bool _journalErrorLogged;
+    private bool _cardErrorLogged;
     public override void Load()
     {
         string? token = Environment.GetEnvironmentVariable("DROIDDECK_COMPANION_TOKEN");
@@ -33,6 +34,7 @@ public sealed class CompanionPlugin : BasePlugin
         _instance = this;
         MapSpriteProvider.Log = message => Log.LogInfo(message);
         JournalSpriteProvider.Log = message => Log.LogInfo(message);
+        CardSpriteProvider.Log = message => Log.LogInfo(message);
         CompanionRuntime.Log = message => Log.LogInfo(message);
         try
         {
@@ -71,6 +73,10 @@ public sealed class CompanionPlugin : BasePlugin
         // extracted once and only re-sent after a reconnect (the runtime tracks the epoch).
         try { self._runtime.PublishJournal(self._reader.ReadJournal(__instance)); }
         catch (Exception e) { if (!self._journalErrorLogged) { self.Log.LogError("Journal assets unavailable: " + e.Message); self._journalErrorLogged = true; } }
+        // Inventory-card UI assets: the slot background sprite is static too, so it is extracted
+        // once and only re-sent after a reconnect (the runtime tracks the epoch).
+        try { self._runtime.PublishCards(self._reader.ReadCards(__instance)); }
+        catch (Exception e) { if (!self._cardErrorLogged) { self.Log.LogError("Card assets unavailable: " + e.Message); self._cardErrorLogged = true; } }
         if (!self._mapDiagLogged)
         {
             var diag = self._reader.MapDiagnostics(__instance);

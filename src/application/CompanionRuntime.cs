@@ -15,10 +15,13 @@ internal sealed class CompanionRuntime
     private MapSnapshot? _lastMapAssets;
     private MapSnapshot? _lastMapState;
     private JournalSnapshot? _lastJournal;
+    private CardSnapshot? _lastCards;
     private int _mapEpoch = -1;
     private int _mapStateEpoch = -1;
     private int _journalEpoch = -1;
+    private int _cardsEpoch = -1;
     private bool _publishJournalNullLogged;
+    private bool _publishCardsNullLogged;
     private bool _mapStateLogged;
     private bool _mapOpenLogged;
     private string? _lastPublishMapSignature;
@@ -165,6 +168,38 @@ internal sealed class CompanionRuntime
             _transport.Send(tabMessage);
         }
         Log?.Invoke($"[JOURNALSEND] journal_assets frame={snapshot.FrameWidth}x{snapshot.FrameHeight} tabs={snapshot.Tabs.Count} total={total} epoch={epoch}");
+    }
+
+    /// <summary>
+    /// Publishes the inventory-card UI assets (the slot background sprite). They are static, so they
+    /// are sent once and re-sent after a reconnect (so a reloaded page restores the slot
+    /// background). Sent through the outgoing queue like the map/journal assets, so they never
+    /// clobber the latest <c>dd_state</c> snapshot.
+    /// </summary>
+    public void PublishCards(CardSnapshot? snapshot)
+    {
+        if (snapshot == null || snapshot.Sprites.Count == 0)
+        {
+            if (_publishCardsNullLogged) return;
+            _publishCardsNullLogged = true;
+            Log?.Invoke("[CARDDIAG] publishCards snapshot=null");
+            return;
+        }
+        _publishCardsNullLogged = false;
+        int epoch = _transport.ConnectionEpoch;
+        if (_lastCards != null && epoch == _cardsEpoch) return;
+        _lastCards = snapshot;
+        _cardsEpoch = epoch;
+        var assetsMessage = StateSerializer.SerializeCardAssets(snapshot);
+        _transport.Send(assetsMessage);
+        long total = 0;
+        foreach (var asset in snapshot.Sprites)
+        {
+            var assetMessage = StateSerializer.SerializeCardAsset(asset.Id, asset.Icon);
+            total += assetMessage.Length;
+            _transport.Send(assetMessage);
+        }
+        Log?.Invoke($"[CARDSEND] card_assets sprites={snapshot.Sprites.Count} total={total} epoch={epoch}");
     }
 
     /// <summary>

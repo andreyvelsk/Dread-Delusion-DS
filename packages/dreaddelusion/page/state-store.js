@@ -13,12 +13,18 @@
     // Journal UI assets (frame + tab icons) are likewise merged from independent messages: the
     // layout (frame aspect ratio + tab ids) and one message per sprite, in any order.
     const journal = { frameWidth: 0, frameHeight: 0, tabs: [], sprites: {} };
-    let state = { status: "waiting", resources: null, quickSlots: null, reason: "", map: map, journal: journal };
-    function publish(status, resources, reason, quickSlots) {
-      state = { status: status, resources: resources, quickSlots: quickSlots || null, reason: reason || "", map: map, journal: journal };
+    // Card UI sprites (the slot background) are likewise merged from independent messages: the
+    // layout (card_assets) and one message per sprite (card_asset), in any order.
+    const cards = { sprites: {} };
+    let state = { status: "waiting", quickSlots: null, reason: "", map: map, journal: journal, cards: cards };
+    function publish(status, quickSlots, reason) {
+      state = { status: status, quickSlots: quickSlots || null, reason: reason || "", map: map, journal: journal, cards: cards };
       render(state);
     }
     function republish() { render(state); }
+    // The page no longer consumes health/magic/stamina, so readiness is derived from the quick-slot
+    // snapshot: a play state with available slots is "ready", otherwise "unavailable".
+    function readyStatus(quickSlots) { return !quickSlots ? "loading" : quickSlots.available ? "ready" : "unavailable"; }
     return {
       bridgeStatus: function (status) {
         if (status !== "connected") {
@@ -66,17 +72,19 @@
         // that arrives before its layout entry is stored by id and picked up on the next draw.
         if (msg.kind === "journal_assets") { journal.frameWidth = msg.frameWidth; journal.frameHeight = msg.frameHeight; journal.tabs = msg.tabs; republish(); return; }
         if (msg.kind === "journal_asset") { journal.sprites[msg.id] = msg.icon; republish(); return; }
+        // Card layout and sprites are keyed independently, so they merge in any order: a sprite that
+        // arrives before its layout entry is stored by id and picked up on the next draw.
+        if (msg.kind === "card_assets") { republish(); return; }
+        if (msg.kind === "card_asset") { cards.sprites[msg.id] = msg.icon; republish(); return; }
         if (msg.kind === "status") {
-          if (msg.status === "ready") {
-            if (state.resources) publish(Object.values(state.resources).some(function (v) { return v === null; }) ? "unavailable" : "ready", state.resources, "", state.quickSlots);
-            else publish("loading", null);
-          } else publish(msg.status, null, msg.reason);
+          if (msg.status === "ready") publish(readyStatus(state.quickSlots), state.quickSlots);
+          else publish(msg.status, null, msg.reason);
           return;
         }
         if (!connected || msg.seq <= seq) return;
         seq = msg.seq;
         if (!msg.play) { publish("loading", null); return; }
-        publish(Object.values(msg.resources).some(function (v) { return v === null; }) ? "unavailable" : "ready", msg.resources, "", msg.quickSlots);
+        publish(readyStatus(msg.quickSlots), msg.quickSlots);
       }
     };
   }

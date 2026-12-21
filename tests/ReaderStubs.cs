@@ -46,12 +46,16 @@ public sealed class DelusionBooks
     public MapUserInterface? mapUI;
 }
 
-// The journal panels carry the frame (mainPanel) and the top-row tab buttons (mainTabButtons).
+// The journal panels carry the frame (mainPanel) and the top-row tab buttons (mainTabButtons); the
+// equipment panel carries the itemSlot_* quick-use cells the card provider reads (slot, slot-active
+// and the empty placeholder).
 public sealed class DelusionCharPanels
 {
     public static DelusionCharPanels? instance;
     public UnityEngine.GameObject? mainPanel;
     public UnityEngine.UI.Button[]? mainTabButtons;
+    public UnityEngine.GameObject? inventoryPanel;
+    public UnityEngine.GameObject? equipmentPanel;
 }
 
 public sealed class GetPlayerMapPos : UnityEngine.MonoBehaviour

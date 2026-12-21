@@ -28,6 +28,8 @@
 2. При смене экземпляра `DelusionStats` (новый игровой контекст) сбрасывает кеш иконок.
 3. Читает ресурсы: `currentHealth`/`maxHealth`, `currentMana`/`maxMana`,
    `currentStamina`/`maxStamina`. Значение отбрасывается, если максимум ≤ 0 или текущее не конечно.
+   Ресурсы по-прежнему передаются в снимке, но страница их **игнорирует** (первая вкладка показывает
+   только карточки предметов).
 4. Читает быстрые ячейки из `DelusionEquipment.instance.eqpUseables` (массив из 6 элементов).
 
 ### Быстрые ячейки
@@ -39,6 +41,8 @@
 - `ReturnItemName()` — отображаемое имя;
 - `rarity` — редкость;
 - `amount` — количество;
+- `isStackable` — стакается ли предмет (`Item.isStackable`; зелья, метательные ножи — да, компас и
+  карта — нет);
 - иконку через [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:14).
 
 Активный индекс берётся из `CharacterStats.itemQuickSlot`. Если массив ячеек недоступен или имеет

@@ -3,6 +3,7 @@ using System;
 public sealed class ItemDefinition
 {
     public string? itemID;
+    public bool isStackable;
 }
 
 public sealed class ItemInstance

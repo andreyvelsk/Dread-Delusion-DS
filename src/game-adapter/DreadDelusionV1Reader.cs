@@ -8,18 +8,20 @@ internal sealed class DreadDelusionV1Reader
     private readonly MapSpriteProvider _mapSprites = new();
     private readonly MapLandmarkProvider _mapLandmarks = new();
     private readonly JournalSpriteProvider _journalSprites = new();
+    private readonly CardSpriteProvider _cardSprites = new();
     private GetPlayerMapPos? _playerMapPos;
     private long _version;
     private int _contextId;
     private int _mapContextId;
     private int _journalContextId;
+    private int _cardContextId;
     private bool _mapRefreshed;
     private int _mapRefreshAttempts;
     private string? _lastMapOpenSignature;
     private int _lastMapCompass = -1;
     private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _cardSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
 
     /// <summary>
     /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
@@ -82,7 +84,7 @@ internal sealed class DreadDelusionV1Reader
                 var item = slots[i];
                 if (item == null) continue;
                 items[i] = new QuickSlotItem(item.itemInstanceID ?? "", item.item?.itemID ?? "",
-                    item.ReturnItemName() ?? "", item.rarity.ToString(), item.amount, _sprites.TryGetDataUrl(item));
+                    item.ReturnItemName() ?? "", item.rarity.ToString(), item.amount, item.item?.isStackable ?? false, _sprites.TryGetDataUrl(item));
             }
             int active = (int)stats.itemQuickSlot;
             return QuickSlotSnapshot.Create(items, active is >= 0 and < 6 ? active : null, ++_version);
@@ -179,6 +181,26 @@ internal sealed class DreadDelusionV1Reader
             int contextId = component?.GetInstanceID() ?? 0;
             if (_journalContextId != contextId) _journalContextId = contextId;
             return _journalSprites.TryRead(panels, contextId);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Reads the inventory-card UI assets (the equipment-page slot background <c>testButton</c>, the
+    /// active highlight <c>testButton_Selected</c> and the empty placeholder <c>IconUsable</c>). The
+    /// art is static for a game context, so the provider extracts and caches it once; only a real
+    /// context change (a new <see cref="DelusionStats"/> instance) re-extracts. Returns <c>null</c>
+    /// while the equipment panel is unavailable.
+    /// </summary>
+    public CardSnapshot? ReadCards(DelusionStats component)
+    {
+        try
+        {
+            var panels = DelusionCharPanels.instance;
+            if (panels == null) return null;
+            int contextId = component?.GetInstanceID() ?? 0;
+            if (_cardContextId != contextId) _cardContextId = contextId;
+            return _cardSprites.TryRead(panels, contextId);
         }
         catch { return null; }
     }

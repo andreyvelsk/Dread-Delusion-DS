@@ -110,6 +110,24 @@
     return { kind: "journal_asset", id: message.id, icon: message.icon };
   }
 
+  // card_assets: static card layout (the slot sprite ids), no sprites.
+  function parseCardAssets(message) {
+    if (!Array.isArray(message.sprites)) return { kind: "error" };
+    const sprites = [];
+    for (const sprite of message.sprites) {
+      if (!isObject(sprite) || typeof sprite.id !== "string" || !sprite.id) return { kind: "error" };
+      sprites.push({ id: sprite.id });
+    }
+    return { kind: "card_assets", sprites: sprites };
+  }
+
+  // card_asset: one card sprite's PNG data URL, keyed by id ("slot").
+  function parseCardAsset(message) {
+    if (typeof message.id !== "string" || !message.id) return { kind: "error" };
+    if (!isIcon(message.icon)) return { kind: "error" };
+    return { kind: "card_asset", id: message.id, icon: message.icon };
+  }
+
   function parse(line) {
     let message;
     try { message = JSON.parse(line); } catch (_) { return { kind: "error" }; }
@@ -128,30 +146,25 @@
     if (message.type === "map_state") return parseMapState(message);
     if (message.type === "journal_assets") return parseJournalAssets(message);
     if (message.type === "journal_asset") return parseJournalAsset(message);
+    if (message.type === "card_assets") return parseCardAssets(message);
+    if (message.type === "card_asset") return parseCardAsset(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };
-    if (!message.play) return { kind: "state", seq: message.seq, play: false, resources: null, quickSlots: null };
-    const resources = message.resources;
-    if (!resources || typeof resources !== "object" || Array.isArray(resources)) return { kind: "error" };
-    const result = {};
-    for (const name of ["health", "magic", "stamina"]) {
-      const value = resources[name];
-      if (value === null) { result[name] = null; continue; }
-      if (!value || typeof value !== "object" || !Number.isFinite(value.current) || !Number.isFinite(value.max) || value.current < 0 || value.max <= 0) return { kind: "error" };
-      result[name] = { current: value.current, max: value.max };
-    }
+    if (!message.play) return { kind: "state", seq: message.seq, play: false, quickSlots: null };
+    // Health/magic/stamina are no longer consumed by the page (the first tab shows only the item
+    // cards), so the `resources` field is ignored entirely.
     const quickSlots = message.quickSlots;
-    if (quickSlots === undefined) return { kind: "state", seq: message.seq, play: true, resources: result, quickSlots: { available: false, reason: "old game plugin" } };
+    if (quickSlots === undefined) return { kind: "state", seq: message.seq, play: true, quickSlots: { available: false, reason: "old game plugin" } };
     if (!quickSlots || typeof quickSlots !== "object" || typeof quickSlots.available !== "boolean" || !Number.isSafeInteger(quickSlots.version)) return { kind: "error" };
-    if (!quickSlots.available) return { kind: "state", seq: message.seq, play: true, resources: result, quickSlots: { available: false, reason: quickSlots.reason || "" } };
+    if (!quickSlots.available) return { kind: "state", seq: message.seq, play: true, quickSlots: { available: false, reason: quickSlots.reason || "" } };
     if (!Array.isArray(quickSlots.slots) || quickSlots.slots.length !== 6) return { kind: "error" };
     const slots = quickSlots.slots.map(item => item === null ? null :
       item && typeof item === "object" && typeof item.instanceId === "string" && typeof item.name === "string" && Number.isSafeInteger(item.amount)
-        ? { instanceId: item.instanceId, itemId: String(item.itemId || ""), name: item.name, rarity: String(item.rarity || ""), amount: item.amount, icon: isIcon(item.icon) ? item.icon : null }
+        ? { instanceId: item.instanceId, itemId: String(item.itemId || ""), name: item.name, rarity: String(item.rarity || ""), amount: item.amount, stackable: item.stackable === true, icon: isIcon(item.icon) ? item.icon : null }
         : null);
     if (slots.some((item, i) => quickSlots.slots[i] !== null && item === null)) return { kind: "error" };
     if (quickSlots.activeIndex !== null && (!Number.isSafeInteger(quickSlots.activeIndex) || quickSlots.activeIndex < 0 || quickSlots.activeIndex >= 6)) return { kind: "error" };
-    return { kind: "state", seq: message.seq, play: true, resources: result, quickSlots: { available: true, slots, activeIndex: quickSlots.activeIndex, version: quickSlots.version } };
+    return { kind: "state", seq: message.seq, play: true, quickSlots: { available: true, slots, activeIndex: quickSlots.activeIndex, version: quickSlots.version } };
   }
   root.DDProtocol = { parse: parse };
 })(window);

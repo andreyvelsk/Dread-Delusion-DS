@@ -18,7 +18,7 @@ internal static class StateSerializer
             reason = snapshot.QuickSlots.Reason,
             slots = snapshot.QuickSlots.Available ? snapshot.QuickSlots.Slots.Select(item => item == null ? null : new
             {
-                instanceId = item.InstanceId, itemId = item.ItemId, name = item.Name, rarity = item.Rarity, amount = item.Amount, icon = item.Icon
+                instanceId = item.InstanceId, itemId = item.ItemId, name = item.Name, rarity = item.Rarity, amount = item.Amount, stackable = item.Stackable, icon = item.Icon
             }).ToArray() : null
         }
     });
@@ -152,5 +152,23 @@ internal static class StateSerializer
     public static string SerializeJournalAsset(string id, string icon) => JsonSerializer.Serialize(new
     {
         v = 1, type = "journal_asset", id, icon
+    });
+
+    /// <summary>
+    /// Static inventory-card layout: the ids of the card sprites (no sprites). Sent once when the
+    /// card assets become available. The sprites follow as separate <c>card_asset</c> messages.
+    /// </summary>
+    public static string SerializeCardAssets(CardSnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "card_assets",
+        sprites = snapshot.Sprites.Select(asset => new { id = asset.Id }).ToArray()
+    });
+
+    /// <summary>
+    /// One card sprite's PNG data URL, keyed by id (e.g. <c>slot</c>). Sent once per sprite.
+    /// </summary>
+    public static string SerializeCardAsset(string id, string icon) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "card_asset", id, icon
     });
 }

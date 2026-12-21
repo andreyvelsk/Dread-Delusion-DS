@@ -105,3 +105,47 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
     Check(types.Count(t => t == "journal_asset") == 3, "frame + two tab icons must be re-sent after reconnect");
 }
 Console.WriteLine("PASS: journal_assets and journal_asset are sent once and re-sent after a reconnect");
+
+// Inventory-card UI assets: the three equipment-page sprites (slot background, active highlight and
+// empty placeholder) are static, so they are sent once per connection and re-sent after a reconnect
+// (so a reloaded page restores the card art). The client reconnects on its own; accepting the next
+// connection blocks until it does.
+var cards = new CardSnapshot(new[]
+{
+    new CardAsset("slot", "data:image/png;base64,SLOT"),
+    new CardAsset("slot-active", "data:image/png;base64,SLOTACTIVE"),
+    new CardAsset("placeholder", "data:image/png;base64,PLACEHOLDER")
+});
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first for cards");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed for cards");
+    runtime.PublishCards(cards);
+    var types = new List<string>();
+    for (int i = 0; i < 4; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    Check(types[0] == "card_assets", "card_assets must be sent first");
+    Check(types.Count(t => t == "card_asset") == 3, "the three card sprites must be sent");
+    // Static assets: a second publish on the same connection must not re-send.
+    runtime.PublishCards(cards);
+    string? quiet = null;
+    try { quiet = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(300)); } catch (TimeoutException) { }
+    Check(quiet == null, "card assets must be sent once per connection");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+
+// After a reconnect the static card assets must be re-sent.
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first after card reconnect");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed after card reconnect");
+    runtime.PublishCards(cards);
+    var types = new List<string>();
+    for (int i = 0; i < 4; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    Check(types[0] == "card_assets", "card_assets must be re-sent after reconnect");
+    Check(types.Count(t => t == "card_asset") == 3, "the three card sprites must be re-sent after reconnect");
+}
+Console.WriteLine("PASS: card_assets and card_asset are sent once and re-sent after a reconnect");

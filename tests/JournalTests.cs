@@ -12,9 +12,11 @@ static class JournalTests
     public static void Main()
     {
         JournalSpriteProvider.Log = _ => { };
+        CardSpriteProvider.Log = _ => { };
         Provider();
+        Cards();
         Serializer();
-        Console.WriteLine("PASS: journal frame + tab sprite extraction and serializer");
+        Console.WriteLine("PASS: journal frame + tab sprite and card slot sprite extraction and serializer");
     }
 
     // The frame (Main-Journal-Panel) and the two tab icons (mainTabButtons[0]/[3]) are extracted once
@@ -53,6 +55,52 @@ static class JournalTests
         // A panel without a frame image is unavailable (never a partial snapshot).
         var provider2 = new JournalSpriteProvider();
         Check(provider2.TryRead(new DelusionCharPanels(), 1) == null, "missing frame must be unavailable");
+    }
+
+    // The card sprites (slot background testButton, slot-active testButton_Selected and the empty
+    // placeholder IconUsable) are read from the first itemSlot_* cell under the equipment panel and
+    // cached; Clear must invalidate the cache.
+    private static void Cards()
+    {
+        var cell = MakeImage("itemSlot_1", 70, 70, 1);              // slot background (testButton)
+        var button = new Button();
+        cell.Add(button);
+        button.spriteState = new Button.SpriteState
+        {
+            selectedSprite = new Sprite
+            {
+                name = "testButton_Selected",
+                Id = 20,
+                texture = new Texture { Id = 120, width = 70, height = 70 },
+                textureRect = new Rect(0, 0, 70, 70)
+            }
+        };
+        cell.AddChild(MakeImage("icon", 25, 25, 3));                // placeholder (IconUsable)
+
+        var panel = new GameObject { name = "Equipment-Panel", activeSelf = true };
+        panel.AddChild(cell);
+        var panels = new DelusionCharPanels { equipmentPanel = panel };
+
+        var provider = new CardSpriteProvider();
+        var snapshot = provider.TryRead(panels, 1);
+        Check(snapshot != null, "card provider must return a snapshot");
+        Check(snapshot!.Sprites.Count == 3, "three card sprites must be extracted");
+        Check(snapshot.Sprites[0].Id == "slot", "card sprite id must be slot");
+        Check(snapshot.Sprites[1].Id == "slot-active", "card sprite id must be slot-active");
+        Check(snapshot.Sprites[2].Id == "placeholder", "card sprite id must be placeholder");
+        Check(snapshot.Sprites[0].Icon.StartsWith("data:image/png;base64,"), "card sprite must be a PNG data URL");
+
+        int reads = Texture2D.Reads;
+        provider.TryRead(panels, 1);
+        Check(Texture2D.Reads == reads, "card assets must be cached");
+
+        provider.Clear();
+        provider.TryRead(panels, 1);
+        Check(Texture2D.Reads == reads + 3, "clear must invalidate the card cache (slot + slot-active + placeholder)");
+
+        // A panel without an itemSlot_* cell is unavailable (never a partial snapshot).
+        var provider2 = new CardSpriteProvider();
+        Check(provider2.TryRead(new DelusionCharPanels(), 1) == null, "missing slot must be unavailable");
     }
 
     private static GameObject MakeImage(string name, int width, int height, int id)
@@ -107,5 +155,15 @@ static class JournalTests
         Check(asset.RootElement.GetProperty("type").GetString() == "journal_asset", "asset type");
         Check(asset.RootElement.GetProperty("id").GetString() == "frame", "asset id");
         Check(asset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "asset icon");
+
+        using var cardAssets = JsonDocument.Parse(StateSerializer.SerializeCardAssets(new CardSnapshot(new[] { new CardAsset("slot", "data:image/png;base64,AAAA") })));
+        Check(cardAssets.RootElement.GetProperty("v").GetInt32() == 1, "card assets v");
+        Check(cardAssets.RootElement.GetProperty("type").GetString() == "card_assets", "card assets type");
+        Check(cardAssets.RootElement.GetProperty("sprites")[0].GetProperty("id").GetString() == "slot", "card assets sprite id");
+        Check(!cardAssets.RootElement.GetProperty("sprites")[0].TryGetProperty("icon", out _), "card layout must not carry the sprite");
+        using var cardAsset = JsonDocument.Parse(StateSerializer.SerializeCardAsset("slot", "data:image/png;base64,AAAA"));
+        Check(cardAsset.RootElement.GetProperty("type").GetString() == "card_asset", "card asset type");
+        Check(cardAsset.RootElement.GetProperty("id").GetString() == "slot", "card asset id");
+        Check(cardAsset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "card asset icon");
     }
 }
