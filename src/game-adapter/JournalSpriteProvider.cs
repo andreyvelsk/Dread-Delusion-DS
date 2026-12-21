@@ -10,16 +10,16 @@ namespace DreadDelusionCompanion.GameAdapter;
 /// <see cref="DelusionCharPanels"/>.
 /// <para>
 /// The frame is <c>Main-Journal-Panel</c> (413x336) on the <c>mainPanel</c> image; the tab icons are
-/// the game's top-row tab sprites <c>mainTabButtons[0]</c> (Inventory, bag) and
+/// the game's top-row tab sprites <c>mainTabButtons[1]</c> (Equipment, sword) and
 /// <c>mainTabButtons[3]</c> (Quests, goblet). The art is static for a given game context, so the
 /// sprites are extracted once and cached; unlike the map there is no dynamic state.
 /// </para>
 /// </summary>
 internal sealed class JournalSpriteProvider
 {
-    // The game's top-row tabs, keyed by the page's tab id: 0 = Inventory (bag -> resources),
+    // The game's top-row tabs, keyed by the page's tab id: 1 = Equipment (sword -> resources),
     // 3 = Quests (goblet -> map). The two companion tabs map onto these two sprites.
-    private static readonly (int Index, string Id)[] TabMap = { (0, "inventory"), (3, "quest") };
+    private static readonly (int Index, string Id)[] TabMap = { (1, "inventory"), (3, "quest") };
 
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for confirming extraction.</summary>
     internal static System.Action<string>? Log;

@@ -379,6 +379,11 @@ PNG). `south`/`west` валидны только после первого от�
 | `ok` | bool | Успешно ли выполнено действие |
 | `reason` | строка или `null` | Причина отказа (`"rejected"`) |
 
+При `ok:false` страница откатывает оптимистичную подсветку к фактической активной ячейке игры:
+для `quick_select` — [`rollbackSelection`](../packages/dreaddelusion/page/inventory-view.js:211),
+для `spell_select` — [`rollbackSpellSelection`](../packages/dreaddelusion/page/inventory-view.js:221).
+Так ряд карточек не остаётся рассинхронизированным с игрой, если команда отклонена.
+
 ### `dd_status` — статус (зарезервировано)
 
 Страница умеет принимать сообщение `dd_status` со статусом `loading` / `ready` / `unavailable`

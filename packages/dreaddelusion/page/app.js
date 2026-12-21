@@ -11,7 +11,11 @@
     return requestId;
   }
   function use(index, item, stateVersion) { command("quick_use", index, item, stateVersion); }
-  function select(index, item, stateVersion) { command("quick_select", index, item, stateVersion); }
+  // The first tap on a non-active card selects the slot optimistically. The requestId of the last
+  // quick_select is kept so a rejected command (command_result ok:false) can roll the highlight back
+  // to the game's actual active slot.
+  let pendingSelect = null;
+  function select(index, item, stateVersion) { pendingSelect = command("quick_select", index, item, stateVersion); }
   // The spell row is one-step: a tap selects the slot optimistically. The requestId of the last
   // spell_select is kept so a rejected command (command_result ok:false) can roll the highlight back
   // to the game's actual active slot.
@@ -26,8 +30,14 @@
     window.DDJournalView.render(state.journal);
   });
   // A rejected command (command_result ok:false) means the game did not apply it: roll the optimistic
-  // spell highlight back to the game's actual active slot so the row never stays out of sync.
+  // highlight back to the game's actual active slot so the row never stays out of sync. Both the
+  // equipment row (quick_select) and the spell row (spell_select) carry this fallback.
   store.onCommandResult(function (result) {
+    if (result.requestId === pendingSelect) {
+      pendingSelect = null;
+      if (!result.ok) window.DDInventoryView.rollbackSelection();
+      return;
+    }
     if (result.requestId !== pendingSpellSelect) return;
     pendingSpellSelect = null;
     if (!result.ok) window.DDInventoryView.rollbackSpellSelection();

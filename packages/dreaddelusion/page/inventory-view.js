@@ -11,7 +11,9 @@
   // Interaction is two-step: the first tap on a non-active card makes it the active slot
   // (quick_select, a game effect); a tap on the already-active card uses the item (quick_use). The
   // active card is highlighted immediately (optimistically) and re-synced from the game's active
-  // slot whenever that changes (an in-game switch or our quick_select landing).
+  // slot whenever that changes (an in-game switch or our quick_select landing). If the game rejects
+  // the quick_select (command_result ok:false) the highlight is rolled back to the game's actual
+  // active slot (rollbackSelection), so the row never stays out of sync.
   //
   // The spell row reuses the same card design: a slot above the character's Casting skill
   // (spellSlots.availableCount) is locked (dimmed via CSS .item-card.locked + the game's EmblemCross
@@ -202,6 +204,16 @@
     renderSpells(state, onSpellSelect);
   }
 
+  // Roll an optimistic item selection back to the game's actual active slot. Called when the game
+  // rejects a quick_select (command_result ok:false): the highlight must not stay on a slot the game
+  // never made active. lastGameActive is the last active slot the game reported, so resetting to it
+  // re-syncs the row with the game.
+  function rollbackSelection() {
+    if (selectedIndex === lastGameActive) return;
+    selectedIndex = lastGameActive;
+    render(lastState, lastOnUse, lastOnSelect, lastOnSpellSelect);
+  }
+
   // Roll an optimistic spell selection back to the game's actual active slot. Called when the game
   // rejects a spell_select (command_result ok:false): the highlight must not stay on a slot the game
   // never made active. lastSpellGameActive is the last active slot the game reported, so resetting to
@@ -212,5 +224,5 @@
     render(lastState, lastOnUse, lastOnSelect, lastOnSpellSelect);
   }
 
-  root.DDInventoryView = { render: render, rollbackSpellSelection: rollbackSpellSelection };
+  root.DDInventoryView = { render: render, rollbackSelection: rollbackSelection, rollbackSpellSelection: rollbackSpellSelection };
 })(window);

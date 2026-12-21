@@ -19,7 +19,7 @@ static class JournalTests
         Console.WriteLine("PASS: journal frame + tab sprite and card slot sprite extraction and serializer");
     }
 
-    // The frame (Main-Journal-Panel) and the two tab icons (mainTabButtons[0]/[3]) are extracted once
+    // The frame (Main-Journal-Panel) and the two tab icons (mainTabButtons[1]/[3]) are extracted once
     // and cached; Clear must invalidate the cache.
     private static void Provider()
     {

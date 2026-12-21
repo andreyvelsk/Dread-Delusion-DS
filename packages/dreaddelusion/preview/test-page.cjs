@@ -424,6 +424,13 @@ assert.ok(!/active/.test(itemCards.children[2].className), 'old active card is n
 itemCards.children[1].onclick();
 assert.equal(cardUsed.index, 1, 'second tap on the now-active card uses the item');
 assert.equal(cardUsed.item.instanceId, 'one');
+// Rollback: a rejected quick_select resets the optimistic highlight to the game's actual active slot.
+DDInventoryView.render(cardState, useSpy, selectSpy); // activeIndex is 2
+itemCards.children[1].onclick();
+assert.match(itemCards.children[1].className, /active/, 'optimistic highlight before rollback');
+DDInventoryView.rollbackSelection();
+assert.match(itemCards.children[2].className, /active/, 'rollback restores the game active slot');
+assert.ok(!/active/.test(itemCards.children[1].className), 'optimistic highlight cleared after rollback');
 // --- spell cards: protocol validation, six-card row, locked/empty/spell/active states ---
 const spellSlots = {available:true, version:1, activeIndex:1, availableCount:4, slots:[
   null,
