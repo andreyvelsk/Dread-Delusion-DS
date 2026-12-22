@@ -8,6 +8,7 @@ internal sealed class DreadDelusionV1Reader
     private readonly MapSpriteProvider _mapSprites = new();
     private readonly MapLandmarkProvider _mapLandmarks = new();
     private readonly JournalSpriteProvider _journalSprites = new();
+    private readonly JournalLabelProvider _journalLabels = new();
     private readonly CardSpriteProvider _cardSprites = new();
     private GetPlayerMapPos? _playerMapPos;
     private long _version;
@@ -21,7 +22,7 @@ internal sealed class DreadDelusionV1Reader
     private int _lastMapCompass = -1;
     private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _cardSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _journalLabels.Clear(); _cardSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
 
     /// <summary>
     /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
@@ -272,6 +273,27 @@ internal sealed class DreadDelusionV1Reader
             // The page already holds the assets: no extraction, so the provider cache stays untouched.
             if (!includeAssets) return null;
             return _journalSprites.TryRead(panels, contextId);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Reads the localized captions of the companion's first tab ("Spells" / "Usables") from the
+    /// game's own localization. The strings are static for a game context, so the provider extracts
+    /// and caches them once; only a real context change re-extracts. Returns <c>null</c> while the
+    /// equipment panel or the localization table is unavailable (the page keeps its English
+    /// fallback).
+    /// </summary>
+    public JournalLabels? ReadJournalLabels(DelusionStats component, bool includeAssets = true)
+    {
+        try
+        {
+            var panels = DelusionCharPanels.instance;
+            if (panels == null) return null;
+            int contextId = component?.GetInstanceID() ?? 0;
+            // The page already holds the labels: no extraction, so the provider cache stays untouched.
+            if (!includeAssets) return null;
+            return _journalLabels.TryRead(panels, contextId);
         }
         catch { return null; }
     }

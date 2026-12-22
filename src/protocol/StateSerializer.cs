@@ -154,16 +154,18 @@ internal static class StateSerializer
     });
 
     /// <summary>
-    /// Static journal layout: the frame's aspect ratio and the tab ids (no sprites). Sent once when
-    /// the journal assets become available. The frame and tab icons follow as separate
-    /// <c>journal_asset</c> messages.
+    /// Static journal layout: the frame's aspect ratio, the tab ids and the localized section
+    /// captions (no sprites). Sent once when the journal assets become available. The frame and tab
+    /// icons follow as separate <c>journal_asset</c> messages. Empty caption strings mean "no data,
+    /// use the page's English fallback".
     /// </summary>
-    public static string SerializeJournalAssets(JournalSnapshot snapshot, string cacheKey = "") => JsonSerializer.Serialize(new
+    public static string SerializeJournalAssets(JournalSnapshot snapshot, string cacheKey = "", JournalLabels? labels = null) => JsonSerializer.Serialize(new
     {
         v = 1, type = "journal_assets",
         cacheKey = cacheKey ?? "",
         frameWidth = snapshot.FrameWidth, frameHeight = snapshot.FrameHeight,
-        tabs = snapshot.Tabs.Select(tab => new { id = tab.Id }).ToArray()
+        tabs = snapshot.Tabs.Select(tab => new { id = tab.Id }).ToArray(),
+        labels = new { spells = labels?.Spells ?? "", usables = labels?.Usables ?? "" }
     });
 
     /// <summary>

@@ -26,8 +26,14 @@
     <button type="button" class="journal-tab" data-tab="map" data-icon="quest" aria-label="Карта"><img class="journal-tab-icon" alt=""></button>
     <div class="journal-content">
       <section id="resources" class="tab">
-        <section id="spell-cards" aria-label="Заклинания"></section>
-        <section id="item-cards" aria-label="Инвентарь"></section>
+        <div class="slot-section">
+          <p class="slot-caption" id="spell-caption">Spells</p>
+          <section id="spell-cards" aria-label="Spells"></section>
+        </div>
+        <div class="slot-section">
+          <p class="slot-caption" id="item-caption">Usables</p>
+          <section id="item-cards" aria-label="Usables"></section>
+        </div>
       </section>
       <section id="map" class="tab" hidden>
         <div id="map-box"><canvas id="map-canvas"></canvas></div>

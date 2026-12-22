@@ -11,6 +11,7 @@
     <Compile Include="../src/game-adapter/MapSpriteProvider.cs" Link="game-adapter/MapSpriteProvider.cs" />
     <Compile Include="../src/game-adapter/MapLandmarkProvider.cs" Link="game-adapter/MapLandmarkProvider.cs" />
     <Compile Include="../src/game-adapter/JournalSpriteProvider.cs" Link="game-adapter/JournalSpriteProvider.cs" />
+    <Compile Include="../src/game-adapter/JournalLabelProvider.cs" Link="game-adapter/JournalLabelProvider.cs" />
     <Compile Include="../src/game-adapter/CardSpriteProvider.cs" Link="game-adapter/CardSpriteProvider.cs" />
     <Compile Include="../src/game-adapter/QuickSlotSpriteProvider.cs" Link="game-adapter/QuickSlotSpriteProvider.cs" />
     <Compile Include="../src/game-adapter/SpritePixelReader.cs" Link="game-adapter/SpritePixelReader.cs" />

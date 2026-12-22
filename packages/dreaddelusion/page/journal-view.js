@@ -28,6 +28,11 @@
     }
   }
 
+  // English fallbacks for the two section captions. The plugin sends the game's localized strings
+  // in journal.labels; empty strings mean "no data", so the page keeps these constants.
+  const FALLBACK_SPELLS = "Spells";
+  const FALLBACK_USABLES = "Usables";
+
   function render(journal) {
     if (!journal) return;
     bind();
@@ -42,6 +47,12 @@
       if (icon && img && img.getAttribute("src") !== icon) img.src = icon;
       button.classList.toggle("on", button.dataset.tab === activeTab);
     }
+    // Section captions: the game's localized strings, or the English fallback when absent.
+    const labels = journal.labels || {};
+    const spellCaption = document.getElementById("spell-caption");
+    if (spellCaption) spellCaption.textContent = labels.spells || FALLBACK_SPELLS;
+    const itemCaption = document.getElementById("item-caption");
+    if (itemCaption) itemCaption.textContent = labels.usables || FALLBACK_USABLES;
   }
 
   root.DDJournalView = { render: render, showTab: showTab };

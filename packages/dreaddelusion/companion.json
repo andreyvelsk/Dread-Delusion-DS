@@ -2,7 +2,7 @@
   "format": 1,
   "id": "dreaddelusion",
   "name": "Dread Delusion Journal",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "andreyvelsk",
   "description": "The game's journal on the DroidDeck bottom screen: six item quick slots and six spell slots (tap to select or use) and the world map with regions, landmarks and the player marker.",
   "games": [{ "steam": 1574240 }],

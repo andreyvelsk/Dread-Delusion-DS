@@ -20,7 +20,7 @@ public sealed class CompanionPlugin : BasePlugin
     /// companion update invalidates the page's IndexedDB cache instead of piling new groups on top
     /// of the old ones.
     /// </summary>
-    public const string PluginVersion = "0.5.0";
+    public const string PluginVersion = "0.6.0";
 
     private static CompanionPlugin? _instance;
     private TcpLineClient? _transport;
@@ -46,6 +46,7 @@ public sealed class CompanionPlugin : BasePlugin
         _instance = this;
         MapSpriteProvider.Log = message => Log.LogInfo(message);
         JournalSpriteProvider.Log = message => Log.LogInfo(message);
+        JournalLabelProvider.Log = message => Log.LogInfo(message);
         CardSpriteProvider.Log = message => Log.LogInfo(message);
         CompanionRuntime.Log = message => Log.LogInfo(message);
         try
@@ -87,8 +88,14 @@ public sealed class CompanionPlugin : BasePlugin
         }
         catch (Exception e) { if (!self._mapErrorLogged) { self.Log.LogError("Map state unavailable: " + e.Message); self._mapErrorLogged = true; } }
         // Journal UI assets: the gothic frame and the two tab icons are static, so they are
-        // extracted once and only re-sent after a reconnect (the runtime tracks the epoch).
-        try { self._runtime.PublishJournal(self._reader.ReadJournal(__instance, includeAssets: sendJournalAssets)); }
+        // extracted once and only re-sent after a reconnect (the runtime tracks the epoch). The
+        // localized section captions ("Spells" / "Usables") travel with the same message.
+        try
+        {
+            var journal = self._reader.ReadJournal(__instance, includeAssets: sendJournalAssets);
+            var labels = self._reader.ReadJournalLabels(__instance, includeAssets: sendJournalAssets);
+            self._runtime.PublishJournal(journal, labels);
+        }
         catch (Exception e) { if (!self._journalErrorLogged) { self.Log.LogError("Journal assets unavailable: " + e.Message); self._journalErrorLogged = true; } }
         // Inventory-card UI assets: the slot background sprite is static too, so it is extracted
         // once and only re-sent after a reconnect (the runtime tracks the epoch).

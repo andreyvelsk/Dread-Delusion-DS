@@ -29,8 +29,9 @@
     // the last one lands, then joined into map.background.
     let backgroundParts = null, backgroundTotal = 0, backgroundReceived = 0;
     // Journal UI assets (frame + tab icons) are likewise merged from independent messages: the
-    // layout (frame aspect ratio + tab ids) and one message per sprite, in any order.
-    const journal = { frameWidth: 0, frameHeight: 0, tabs: [], sprites: {} };
+    // layout (frame aspect ratio + tab ids + localized section captions) and one message per
+    // sprite, in any order. Empty caption strings mean "no data, use the English fallback".
+    const journal = { frameWidth: 0, frameHeight: 0, tabs: [], sprites: {}, labels: { spells: "", usables: "" } };
     // Card UI sprites (the slot background) are likewise merged from independent messages: the
     // layout (card_assets) and one message per sprite (card_asset), in any order.
     const cards = { sprites: {} };
@@ -74,6 +75,12 @@
         if (typeof group.frameHeight === "number") journal.frameHeight = group.frameHeight;
         if (Array.isArray(group.tabs)) journal.tabs = group.tabs;
         if (group.sprites && typeof group.sprites === "object") journal.sprites = group.sprites;
+        if (group.labels && typeof group.labels === "object") {
+          journal.labels = {
+            spells: typeof group.labels.spells === "string" ? group.labels.spells : "",
+            usables: typeof group.labels.usables === "string" ? group.labels.usables : ""
+          };
+        }
         present.journal = true;
       }
       group = groups.cards;
@@ -93,7 +100,7 @@
         groups.map = { width: map.width, height: map.height, regions: map.regions, sprites: map.sprites, landmarks: map.landmarks, landmarkSprites: map.landmarkSprites, background: map.background, playerIcon: map.playerIcon };
       }
       if (groupsPresent.journal) {
-        groups.journal = { frameWidth: journal.frameWidth, frameHeight: journal.frameHeight, tabs: journal.tabs, sprites: journal.sprites };
+        groups.journal = { frameWidth: journal.frameWidth, frameHeight: journal.frameHeight, tabs: journal.tabs, sprites: journal.sprites, labels: journal.labels };
       }
       if (groupsPresent.cards) {
         groups.cards = { sprites: cards.sprites };
@@ -175,7 +182,17 @@
         }
         // Journal layout and sprites are keyed independently, so they merge in any order: a sprite
         // that arrives before its layout entry is stored by id and picked up on the next draw.
-        if (msg.kind === "journal_assets") { noteCacheKey(msg.cacheKey); journal.frameWidth = msg.frameWidth; journal.frameHeight = msg.frameHeight; journal.tabs = msg.tabs; groupsPresent.journal = true; republish(); notifyAssets(); return; }
+        if (msg.kind === "journal_assets") {
+          noteCacheKey(msg.cacheKey);
+          journal.frameWidth = msg.frameWidth; journal.frameHeight = msg.frameHeight; journal.tabs = msg.tabs;
+          if (msg.labels && typeof msg.labels === "object") {
+            journal.labels = {
+              spells: typeof msg.labels.spells === "string" ? msg.labels.spells : "",
+              usables: typeof msg.labels.usables === "string" ? msg.labels.usables : ""
+            };
+          }
+          groupsPresent.journal = true; republish(); notifyAssets(); return;
+        }
         if (msg.kind === "journal_asset") { journal.sprites[msg.id] = msg.icon; republish(); notifyAssets(); return; }
         // Card layout and sprites are keyed independently, so they merge in any order: a sprite that
         // arrives before its layout entry is stored by id and picked up on the next draw.

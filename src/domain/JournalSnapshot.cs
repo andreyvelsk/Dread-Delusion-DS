@@ -27,3 +27,14 @@ public sealed record JournalSnapshot(
     public static JournalSnapshot Unavailable =>
         new("", 0, 0, Array.Empty<JournalTabAsset>());
 }
+
+/// <summary>
+/// Localized captions for the two sections of the companion's first tab. The strings are read from
+/// the game's own localization (<c>LocalisedMenuText</c> keys <c>SPELLS</c> / <c>USEABLES</c> resolved
+/// through <c>DelusionTextFiles.GetText</c>), so the page shows the same language as the game.
+/// Empty strings mean "no data, use the page's English fallback".
+/// </summary>
+public sealed record JournalLabels(string Spells, string Usables)
+{
+    public static JournalLabels Unavailable => new("", "");
+}

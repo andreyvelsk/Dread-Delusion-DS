@@ -88,6 +88,11 @@ namespace UnityEngine.UI
         public Type type;
     }
 
+    public class Text : UnityEngine.Behaviour
+    {
+        public string text = "";
+    }
+
     public class Button : UnityEngine.Behaviour
     {
         public struct SpriteState
@@ -180,4 +185,12 @@ public sealed class DelusionTextFiles
     public static DelusionTextFiles? instance;
     public readonly System.Collections.Generic.Dictionary<string, string> texts = new();
     public string? GetText(string key) => texts.TryGetValue(key, out var value) ? value : null;
+}
+
+/// <summary>Minimal stub of the game's <c>LocalisedMenuText</c> component (the caption key source).</summary>
+public sealed class LocalisedMenuText : UnityEngine.MonoBehaviour
+{
+    public string? key;
+    public bool useBrackets;
+    public bool forceUpperCase;
 }

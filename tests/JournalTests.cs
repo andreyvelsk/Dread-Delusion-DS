@@ -12,11 +12,13 @@ static class JournalTests
     public static void Main()
     {
         JournalSpriteProvider.Log = _ => { };
+        JournalLabelProvider.Log = _ => { };
         CardSpriteProvider.Log = _ => { };
         Provider();
         Cards();
+        Labels();
         Serializer();
-        Console.WriteLine("PASS: journal frame + tab sprite and card slot sprite extraction and serializer");
+        Console.WriteLine("PASS: journal frame + tab sprite, card slot sprite, localized captions and serializer");
     }
 
     // The frame (Main-Journal-Panel) and the two tab icons (mainTabButtons[1]/[3]) are extracted once
@@ -114,6 +116,51 @@ static class JournalTests
         Check(provider2.TryRead(new DelusionCharPanels(), 1) == null, "missing slot must be unavailable");
     }
 
+    // The localized captions are read from the neighbouring sub-tab pages: "Spells" from the
+    // Items_Return label under Tab1_Equipment (key SPELLS) and "Usables" from the Items_Return (1)
+    // label under Tab2_Spells (key USEABLES), resolved through DelusionTextFiles.GetText.
+    private static void Labels()
+    {
+        var equipment = new GameObject { name = "Equipment", activeSelf = true };
+        equipment.AddChild(MakeLabelTab("Tab1_Equipment", "SPELLS"));
+        equipment.AddChild(MakeLabelTab("Tab2_Spells", "USEABLES"));
+        var panels = new DelusionCharPanels { equipmentPanel = equipment };
+
+        var textFiles = new DelusionTextFiles();
+        textFiles.texts["SPELLS"] = "Заклинания";
+        textFiles.texts["USEABLES"] = "Расходники";
+        DelusionTextFiles.instance = textFiles;
+
+        var provider = new JournalLabelProvider();
+        var labels = provider.TryRead(panels, 1);
+        Check(labels != null, "label provider must return labels");
+        Check(labels!.Spells == "Заклинания", "spells caption must be localized");
+        Check(labels.Usables == "Расходники", "usables caption must be localized");
+
+        // Cached per context; Clear invalidates it.
+        textFiles.texts["SPELLS"] = "Changed";
+        Check(provider.TryRead(panels, 1)!.Spells == "Заклинания", "labels must be cached");
+        provider.Clear();
+        Check(provider.TryRead(panels, 1)!.Spells == "Changed", "clear must invalidate the label cache");
+
+        // A panel without the sub-tab pages is unavailable (the page keeps its English fallback).
+        var provider2 = new JournalLabelProvider();
+        Check(provider2.TryRead(new DelusionCharPanels(), 1) == null, "missing equipment panel must be unavailable");
+        DelusionTextFiles.instance = null;
+    }
+
+    private static GameObject MakeLabelTab(string tabName, string key)
+    {
+        var tab = new GameObject { name = tabName, activeSelf = true };
+        var itemsReturn = new GameObject { name = "Items_Return", activeSelf = true };
+        var textGo = new GameObject { name = "Text", activeSelf = true };
+        textGo.Add(new LocalisedMenuText { key = key });
+        textGo.Add(new Text { text = "[" + key + "]" });
+        itemsReturn.AddChild(textGo);
+        tab.AddChild(itemsReturn);
+        return tab;
+    }
+
     private static GameObject MakeImage(string name, int width, int height, int id)
     {
         var go = new GameObject { name = name, activeSelf = true };
@@ -162,6 +209,12 @@ static class JournalTests
         Check(assets.RootElement.GetProperty("frameHeight").GetInt32() == 336, "assets frameHeight");
         Check(assets.RootElement.GetProperty("tabs")[0].GetProperty("id").GetString() == "inventory", "assets tab id");
         Check(!assets.RootElement.GetProperty("tabs")[0].TryGetProperty("icon", out _), "layout must not carry the sprite");
+        // Localized section captions travel with the layout; absent labels serialize as empty strings.
+        Check(assets.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "", "labels default spells empty");
+        Check(assets.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "", "labels default usables empty");
+        using var labeled = JsonDocument.Parse(StateSerializer.SerializeJournalAssets(snapshot, "", new JournalLabels("Заклинания", "Расходники")));
+        Check(labeled.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Заклинания", "labels spells");
+        Check(labeled.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Расходники", "labels usables");
         using var asset = JsonDocument.Parse(StateSerializer.SerializeJournalAsset("frame", "data:image/png;base64,AAAA"));
         Check(asset.RootElement.GetProperty("type").GetString() == "journal_asset", "asset type");
         Check(asset.RootElement.GetProperty("id").GetString() == "frame", "asset id");

@@ -18,7 +18,7 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error'];
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error'];
 lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); });
 assert.equal(DDProtocol.parse('{').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":3,"type":"dd_state"}').kind, 'error');
@@ -279,6 +279,25 @@ assert.ok(tabMap._cls.has('on'), 'map tab active after switch');
 assert.ok(!tabResources._cls.has('on'), 'resources tab inactive after switch');
 assert.equal(panelMap.hidden, false);
 assert.equal(panelResources.hidden, true);
+// Localized section captions: the plugin's labels are merged into the journal and rendered into
+// #spell-caption / #item-caption; empty strings fall back to the English constants.
+const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],labels:{spells:'Заклинания',usables:'Расходники'}};
+const labelsStore = DDStore.create(s => { latest = s; });
+labelsStore.bridgeStatus('connected');
+labelsStore.message(JSON.stringify(labelsAssets));
+assert.equal(latest.journal.labels.spells, 'Заклинания');
+assert.equal(latest.journal.labels.usables, 'Расходники');
+const spellCaption = {textContent: ''};
+const itemCaption = {textContent: ''};
+const prevGetById2 = context.document.getElementById;
+context.document.getElementById = id => id === 'spell-caption' ? spellCaption : id === 'item-caption' ? itemCaption : prevGetById2(id);
+DDJournalView.render(latest.journal);
+assert.equal(spellCaption.textContent, 'Заклинания');
+assert.equal(itemCaption.textContent, 'Расходники');
+DDJournalView.render({frameWidth:413,frameHeight:336,sprites:{},labels:{spells:'',usables:''}});
+assert.equal(spellCaption.textContent, 'Spells');
+assert.equal(itemCaption.textContent, 'Usables');
+context.document.getElementById = prevGetById2;
 // --- design tokens: the canvas reads CSS custom properties (style.css :root) and caches them ---
 // Earlier renders ran without getComputedStyle, so the token helper used its fallbacks (which are
 // not cached). Once the stylesheet is readable, the canvas picks up the live token values.

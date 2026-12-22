@@ -91,7 +91,9 @@
     return { kind: "map_state", open: message.open.slice(), openLandmarks: openLandmarks, player: { south: player.south, west: player.west }, hasCompass: message.hasCompass };
   }
 
-  // journal_assets: static layout (frame aspect ratio + tab ids), no sprites.
+  // journal_assets: static layout (frame aspect ratio + tab ids + localized section captions), no
+  // sprites. The labels are optional (older plugins omit them) and lenient: missing/non-string
+  // values become empty strings, which the page treats as "use the English fallback".
   function parseJournalAssets(message) {
     if (!Number.isFinite(message.frameWidth) || message.frameWidth <= 0 || !Number.isFinite(message.frameHeight) || message.frameHeight <= 0) return { kind: "error" };
     if (!Array.isArray(message.tabs)) return { kind: "error" };
@@ -100,7 +102,12 @@
       if (!isObject(tab) || typeof tab.id !== "string" || !tab.id) return { kind: "error" };
       tabs.push({ id: tab.id });
     }
-    return { kind: "journal_assets", frameWidth: message.frameWidth, frameHeight: message.frameHeight, tabs: tabs, cacheKey: typeof message.cacheKey === "string" ? message.cacheKey : "" };
+    const rawLabels = isObject(message.labels) ? message.labels : {};
+    const labels = {
+      spells: typeof rawLabels.spells === "string" ? rawLabels.spells : "",
+      usables: typeof rawLabels.usables === "string" ? rawLabels.usables : ""
+    };
+    return { kind: "journal_assets", frameWidth: message.frameWidth, frameHeight: message.frameHeight, tabs: tabs, labels: labels, cacheKey: typeof message.cacheKey === "string" ? message.cacheKey : "" };
   }
 
   // journal_asset: one journal sprite's PNG data URL, keyed by id ("frame" or a tab id).

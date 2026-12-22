@@ -8,6 +8,7 @@
     <Compile Include="../src/domain/*.cs" Link="domain/%(Filename)%(Extension)" />
     <Compile Include="../src/protocol/StateSerializer.cs" Link="protocol/StateSerializer.cs" />
     <Compile Include="../src/game-adapter/JournalSpriteProvider.cs" Link="game-adapter/JournalSpriteProvider.cs" />
+    <Compile Include="../src/game-adapter/JournalLabelProvider.cs" Link="game-adapter/JournalLabelProvider.cs" />
     <Compile Include="../src/game-adapter/CardSpriteProvider.cs" Link="game-adapter/CardSpriteProvider.cs" />
     <Compile Include="../src/game-adapter/SpritePixelReader.cs" Link="game-adapter/SpritePixelReader.cs" />
     <Compile Include="../src/game-adapter/PngEncoder.cs" Link="game-adapter/PngEncoder.cs" />

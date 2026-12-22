@@ -20,3 +20,4 @@
 {broken json
 {"v":2,"type":"dd_state","seq":6,"play":true,"resources":{}}
 {"v":1,"type":"map_background","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"journal_assets","frameWidth":413,"frameHeight":336,"tabs":[{"id":"inventory"},{"id":"quest"}],"labels":{"spells":"Заклинания","usables":"Расходники"}}

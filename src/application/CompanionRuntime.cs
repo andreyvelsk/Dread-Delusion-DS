@@ -16,6 +16,7 @@ internal sealed class CompanionRuntime
     private MapSnapshot? _lastMapAssets;
     private MapSnapshot? _lastMapState;
     private JournalSnapshot? _lastJournal;
+    private JournalLabels? _lastJournalLabels;
     private CardSnapshot? _lastCards;
     private int _mapEpoch = -1;
     private int _mapStateEpoch = -1;
@@ -229,12 +230,14 @@ internal sealed class CompanionRuntime
     }
 
     /// <summary>
-    /// Publishes the journal UI assets (the gothic frame + the two tab icons). They are static, so
-    /// they are sent once and re-sent after a reconnect (so a reloaded page restores the frame).
+    /// Publishes the journal UI assets (the gothic frame + the two tab icons) and the localized
+    /// section captions. They are static, so they are sent once and re-sent after a reconnect (so a
+    /// reloaded page restores the frame). The captions may become available a tick after the frame
+    /// (the localization table loads asynchronously), so a late non-empty caption set is re-sent.
     /// Sent through the outgoing queue like the map assets, so they never clobber the latest
     /// <c>dd_state</c> snapshot.
     /// </summary>
-    public void PublishJournal(JournalSnapshot? snapshot)
+    public void PublishJournal(JournalSnapshot? snapshot, JournalLabels? labels = null)
     {
         if (snapshot == null || snapshot.Frame.Length == 0 || snapshot.Tabs.Count == 0)
         {
@@ -245,11 +248,13 @@ internal sealed class CompanionRuntime
         }
         _publishJournalNullLogged = false;
         int epoch = _transport.ConnectionEpoch;
-        if (_lastJournal != null && epoch == _journalEpoch) return;
+        bool labelsChanged = labels != null && !LabelsEqual(labels, _lastJournalLabels);
+        if (_lastJournal != null && epoch == _journalEpoch && !labelsChanged) return;
         if (!ShouldSendAssets("journal")) return;
         _lastJournal = snapshot;
+        _lastJournalLabels = labels ?? _lastJournalLabels;
         _journalEpoch = epoch;
-        var assetsMessage = StateSerializer.SerializeJournalAssets(snapshot, _assetCacheKey);
+        var assetsMessage = StateSerializer.SerializeJournalAssets(snapshot, _assetCacheKey, _lastJournalLabels);
         _transport.Send(assetsMessage);
         long total = 0;
         var frameMessage = StateSerializer.SerializeJournalAsset("frame", snapshot.Frame);
@@ -296,6 +301,9 @@ internal sealed class CompanionRuntime
         }
         Log?.Invoke($"[CARDSEND] card_assets sprites={snapshot.Sprites.Count} total={total} epoch={epoch}");
     }
+
+    private static bool LabelsEqual(JournalLabels a, JournalLabels? b) =>
+        b != null && string.Equals(a.Spells, b.Spells, StringComparison.Ordinal) && string.Equals(a.Usables, b.Usables, StringComparison.Ordinal);
 
     /// <summary>
     /// One-shot diagnostic: logs the map publish state when it changes (or when assets/state are
