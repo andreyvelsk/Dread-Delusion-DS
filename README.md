@@ -87,6 +87,29 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
    companion/packages/dreaddelusion/game/BepInEx/plugins/DreadDelusionCompanion/
 ```
 
+### Building the package (`.ddcompanion`)
+
+A `.ddcompanion` is a zip of the package folder that DroidDeck imports: `companion.json`, `page/`
+and `game/`. `preview/` and dotfiles are left out. Pack it after the plugin DLL is copied into the
+package:
+
+```sh
+python3 companion/tools/pack.py
+# → companion/dist/dreaddelusion-0.6.0.ddcompanion
+```
+
+The file name is `<id>-<version>` from [`companion.json`](packages/dreaddelusion/companion.json:1),
+so bump `version` before packing a release. Another package folder or output directory:
+
+```sh
+python3 companion/tools/pack.py companion/packages/dreaddelusion --out companion/dist
+```
+
+The archive is what players import in DroidDeck (Packages → import) and what a catalog entry points
+at. To publish it, attach the file to a tagged release and add an entry to
+[DroidDeck-Companions](https://github.com/Droid-Deck/DroidDeck-Companions/blob/main/CONTRIBUTING.md)
+with its `url`, `sha256` and `size`.
+
 ### Installing on the device
 
 Via `droiddeckctl` (requires an active lease and the `Setup > Developer > droiddeckctl` toggle
@@ -214,6 +237,8 @@ companion/
     page/                      # page (JS)
     game/                      # files to install into the game (DLL)
     preview/                   # offline page tests
+  tools/pack.py                # builds dist/<id>-<version>.ddcompanion
+  dist/                        # packed .ddcompanion files (git-ignored)
   tests/                       # console tests
   docs/                        # documentation
 ```

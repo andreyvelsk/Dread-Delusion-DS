@@ -17,5 +17,8 @@ gameFiles/
 # Build artifacts copied into the package (produced by `dotnet build` + copy step)
 packages/dreaddelusion/game/BepInEx/plugins/DreadDelusionCompanion/*.dll
 
+# Packed companion packages (produced by `tools/pack.py`)
+dist/
+
 # Local DLL backups
 dll-backups/
