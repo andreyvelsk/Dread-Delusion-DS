@@ -407,7 +407,7 @@
     if (statusEl) {
       // Only the "map unavailable" error is shown; otherwise the status line is hidden entirely so
       // its dark bar does not leave an empty strip at the bottom of the frame.
-      const status = map.regions.length === 0 ? "Карта недоступна" : "";
+      const status = map.regions.length === 0 ? "Map unavailable" : "";
       statusEl.textContent = status;
       if (statusEl.style) statusEl.style.display = status ? "" : "none";
     }

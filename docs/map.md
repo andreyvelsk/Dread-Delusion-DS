@@ -1,391 +1,398 @@
-# Карта
+# Map
 
-Компаньон показывает игровую карту Dread Delusion на отдельной вкладке нижнего экрана: открытые
-области, их взаимное расположение и позицию игрока. Карта соответствует игровой — области
-открываются постепенно, и как только карта обновляется в игре, обновляется и компаньон.
+The companion shows the Dread Delusion in-game map on a separate bottom-screen tab: discovered
+areas, their relative layout and the player position. The map matches the in-game one — areas are
+revealed gradually, and as soon as the map updates in the game, the companion updates too.
 
-Подход — **рантайм-извлечение спрайтов** (как для иконок предметов): плагин читает `Image`-спрайты
-регионов карты и их `RectTransform`-раскладку, шлёт их на страницу, а страница собирает карту из
-них на canvas.
+The approach is **runtime sprite extraction** (as for item icons): the plugin reads the `Image`
+sprites of the map regions and their `RectTransform` layout, sends them to the page, and the page
+assembles the map from them on a canvas.
 
-## Структура карты в игре
+## Map structure in the game
 
-Карта — это композит UI-спрайтов, а не одна текстура. Источник данных — `MapUserInterface`,
-доступный через `DelusionBooks.instance.mapUI` (не `null` и при закрытом журнале).
+The map is a composite of UI sprites, not a single texture. The data source is `MapUserInterface`,
+available via `DelusionBooks.instance.mapUI` (not `null` even when the journal is closed).
 
-| Сущность | Смысл |
+| Entity | Meaning |
 |---|---|
-| `mapFullTransform` (`Map_Full`) | Контейнер карты, `sizeDelta = (4500, 4500)` |
-| `Image` на `Map_Full` | Спрайт фона карты `map_incomplete` (терракотовый пергамент с рваными краями) |
-| 17 регионов-`GameObject` | `hallowMid/West/East/South`, `endlessNorth/Mid/South`, `clockworkNorth/Mid/South`, `endgameNE/NW/SE/SW`, `pwyllNorth/East/West` |
-| `Image` региона | Спрайт региона (`sprite`/`texture`/`textureRect`) |
-| `activeSelf` региона | Открыт ли регион (виден на карте) |
-| `landmarkParent` (`LandmarksParent`) | Контейнер меток локаций (47 детей: 31 «map landmark» + 16 «region landmark») |
-| `Image` метки | Спрайт метки (`sprite`/`texture`/`textureRect`, текстура 150×150) |
-| `MapLandmark.mouseOverTooltip.titleKey` | Стабильный ID метки (например `LMRK_BELLTOWER`) |
-| `activeSelf` метки | Открыта ли метка (видна на карте) |
-| `hasCompass` | Есть ли компас (0/1) |
-| `GetPlayerMapPos.southPercentage` / `westPercentage` | Позиция игрока в долях 0–1 |
-| `playerIcon` (`GameObject`) / `playerIconRect` (`RectTransform`) | Спрайт маркера игрока (красный квадрат с крестом) и его размер (`sizeDelta = 50×50`, родитель `Map_Full`) |
+| `mapFullTransform` (`Map_Full`) | Map container, `sizeDelta = (4500, 4500)` |
+| `Image` on `Map_Full` | Map background sprite `map_incomplete` (terracotta parchment with torn edges) |
+| 17 region `GameObject`s | `hallowMid/West/East/South`, `endlessNorth/Mid/South`, `clockworkNorth/Mid/South`, `endgameNE/NW/SE/SW`, `pwyllNorth/East/West` |
+| Region `Image` | Region sprite (`sprite`/`texture`/`textureRect`) |
+| Region `activeSelf` | Whether the region is open (visible on the map) |
+| `landmarkParent` (`LandmarksParent`) | Location landmark container (47 children: 31 "map landmark" + 16 "region landmark") |
+| Landmark `Image` | Landmark sprite (`sprite`/`texture`/`textureRect`, 150×150 texture) |
+| `MapLandmark.mouseOverTooltip.titleKey` | Stable landmark ID (e.g. `LMRK_BELLTOWER`) |
+| Landmark `activeSelf` | Whether the landmark is open (visible on the map) |
+| `hasCompass` | Whether the compass is present (0/1) |
+| `GetPlayerMapPos.southPercentage` / `westPercentage` | Player position as fractions 0–1 |
+| `playerIcon` (`GameObject`) / `playerIconRect` (`RectTransform`) | Player marker sprite (a red square with a cross) and its size (`sizeDelta = 50×50`, parent `Map_Full`) |
 
-Особенности, установленные probe-сборкой (см. [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)):
+Facts established by the probe build (see [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)):
 
-- **Отдельные текстуры на регион** (не общий атлас): 650×650, 900×900 или 1500×1500. Спрайт —
-  под-прямоугольник `textureRect` внутри своей текстуры.
-- `packed = false`, `packingRotation = None` — **поворотов и упакованных атласов нет**.
-- `RectTransform` региона: `anchorMin = anchorMax = (0,1)`, `pivot = (0.5,0.5)`, `eulerZ = 0`,
-  `localScale = (1,1,1)`, `sizeDelta = размер текстуры × 1.5` (975 / 1350 / 2250).
-- **Источник состояния открытия — `activeSelf` регионов-`GameObject`.** `MapUserInterface.areaList`
-  и `DelusionRegions.GetCurrentlyActiveMasterRegions()` на проверенном сохранении пусты и состояние
-  не отражают.
-- `activeSelf` заполняется игрой в `MapUserInterface.OnEnable → RefreshData()` при **открытии**
-  карты; до первого открытия все регионы неактивны. Компаньон вызывает `RefreshData()` сам (один
-  раз на контекст после загрузки сохранения), поэтому карта видна до открытия игровой карты.
-- Регионы — дети промежуточных контейнеров (например `Hallow_MapItems`), а не `Map_Full`
-  напрямую, поэтому центр региона берётся в локальном пространстве контейнера
-  (`container.InverseTransformPoint`), а не из `anchoredPosition` региона.
-- `hasCompass` и `GetPlayerMapPos` валидны **только после первого открытия карты за сессию**; до
-  этого они равны `0`.
+- **Separate textures per region** (not a shared atlas): 650×650, 900×900 or 1500×1500. The sprite
+  is a sub-rectangle `textureRect` inside its own texture.
+- `packed = false`, `packingRotation = None` — **there are no rotations or packed atlases**.
+- Region `RectTransform`: `anchorMin = anchorMax = (0,1)`, `pivot = (0.5,0.5)`, `eulerZ = 0`,
+  `localScale = (1,1,1)`, `sizeDelta = texture size × 1.5` (975 / 1350 / 2250).
+- **The open-state source is the region `GameObject`'s `activeSelf`.** `MapUserInterface.areaList`
+  and `DelusionRegions.GetCurrentlyActiveMasterRegions()` are empty on the verified save and do not
+  reflect the state.
+- `activeSelf` is filled by the game in `MapUserInterface.OnEnable → RefreshData()` when the map is
+  **opened**; before the first opening all regions are inactive. The companion calls `RefreshData()`
+  itself (once per context after the save loads), so the map is visible before the in-game map is
+  opened.
+- Regions are children of intermediate containers (e.g. `Hallow_MapItems`), not of `Map_Full`
+  directly, so the region centre is taken in the container's local space
+  (`container.InverseTransformPoint`), not from the region's `anchoredPosition`.
+- `hasCompass` and `GetPlayerMapPos` are valid **only after the map has been opened for the first
+  time in the session**; before that they are `0`.
 
-## Метки локаций
+## Location landmarks
 
-Помимо регионов и маркера игрока, компаньон показывает **метки открытых локаций** (святыня,
-разбойничья башня, палатка картографа и т.п.): спрайт метки, название и координаты. Масштаб и
-расположение повторяют нативную игровую карту; метка может находиться в области, где тайл карты
-ещё не открыт (в «пустом» месте). Показываются **только открытые** метки (из `map.openLandmarks`);
-нераскрытые метки, чья раскладка и спрайт всё равно передаются, остаются скрытыми. По тапу на метку
-её спрайт слегка увеличивается (с анимацией) и рядом появляется подпись с названием.
+Besides regions and the player marker, the companion shows **landmarks of discovered locations**
+(sanctuary, bandit tower, cartographer's tent, etc.): the landmark sprite, name and coordinates.
+The scale and placement mirror the native in-game map; a landmark may be in an area where the map
+tile is not yet revealed (in an "empty" spot). **Only open** landmarks are shown (from
+`map.openLandmarks`); undiscovered landmarks, whose layout and sprite are still sent, remain
+hidden. Tapping a landmark slightly enlarges its sprite (with an animation) and shows a caption
+with its name next to it.
 
-Особенности, установленные probe-сборкой (см.
+Facts established by the probe build (see
 [`MAP-LANDMARKS-PROBE-REPORT.md`](../../docs/map/MAP-LANDMARKS-PROBE-REPORT.md:1)):
 
-- **Источник списка — дети `MapUserInterface.landmarkParent`** (`LandmarksParent`, 47 шт. = 31
-  «map landmark» + 16 «region landmark»). Массив `landmarks` (`Image[]`, 32) — подмножество с
-  дубликатом `Landmark_Emberian`; `landmarkList`/`areaList`/`ReturnHallowMapList()` пусты.
-- **ID метки** — `MapLandmark.mouseOverTooltip.titleKey` (стабильный ключ, например
-  `LMRK_BELLTOWER`, всегда доступен).
-- **Название** — `DelusionTextFiles.instance.GetText(titleKey)` (менеджер локализации). Работает
-  для **всех** меток (активных и неактивных) **до открытия карты**. Fallback — статическая таблица
-  `titleKey → название` на 47 записей (другая локализация/версия игры).
-- **Состояние открытия** — `activeSelf` метки-`GameObject` (как у регионов); читается и при
-  закрытой карте после первого открытия.
-- **Раскладка** — прямые дети `LandmarksParent` внутри `Map_Full`; `anchorMin = anchorMax = (0,1)`,
-  `pivot = (0.5,0.5)`, `localScale = (1,1,1)`, `eulerZ = 0`. Центр берётся в локальном пространстве
-  контейнера (`container.InverseTransformPoint`), как у регионов.
-- **Спрайт** — `Image.sprite` + `texture` 150×150 + `textureRect`; `packed = false`, поворота нет.
-- **`RegionMapLandmark`** на UI-метках отсутствует (`mapLandmarkTag`/`isLandmark` недоступны).
+- **The list source is the children of `MapUserInterface.landmarkParent`** (`LandmarksParent`, 47
+  items = 31 "map landmark" + 16 "region landmark"). The `landmarks` array (`Image[]`, 32) is a
+  subset with a duplicate `Landmark_Emberian`; `landmarkList`/`areaList`/`ReturnHallowMapList()`
+  are empty.
+- **Landmark ID** — `MapLandmark.mouseOverTooltip.titleKey` (a stable key, e.g. `LMRK_BELLTOWER`,
+  always available).
+- **Name** — `DelusionTextFiles.instance.GetText(titleKey)` (the localization manager). Works for
+  **all** landmarks (active and inactive) **before the map is opened**. The fallback is a static
+  `titleKey → name` table of 47 entries (another localization/game version).
+- **Open state** — the landmark `GameObject`'s `activeSelf` (as for regions); read even with the
+  map closed after the first opening.
+- **Layout** — direct children of `LandmarksParent` inside `Map_Full`; `anchorMin = anchorMax =
+  (0,1)`, `pivot = (0.5,0.5)`, `localScale = (1,1,1)`, `eulerZ = 0`. The centre is taken in the
+  container's local space (`container.InverseTransformPoint`), as for regions.
+- **Sprite** — `Image.sprite` + `texture` 150×150 + `textureRect`; `packed = false`, no rotation.
+- **`RegionMapLandmark`** is absent on the UI landmarks (`mapLandmarkTag`/`isLandmark` are
+  unavailable).
 
-## Backend (плагин)
+## Backend (plugin)
 
-### Извлечение спрайтов и раскладки
+### Sprite and layout extraction
 
-[`MapSpriteProvider`](../src/game-adapter/MapSpriteProvider.cs:17) — аналог
-[`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:6) для карты:
+[`MapSpriteProvider`](../src/game-adapter/MapSpriteProvider.cs:17) — the map counterpart of
+[`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:6):
 
-1. [`TryRead`](../src/game-adapter/MapSpriteProvider.cs:47) возвращает `MapSnapshot` с закешированными
-   ассетами и текущим состоянием открытия.
-2. [`TryGetAssets`](../src/game-adapter/MapSpriteProvider.cs:54) при первом доступе (или смене
-   игрового контекста) обходит 17 регионов, для каждого находит `Image`, извлекает пиксели и
-   считает раскладку. Там же извлекаются фон карты и спрайт маркера игрока (см. ниже). Результат
-   кешируется по `contextId`.
-   [`ReadBackground`](../src/game-adapter/MapSpriteProvider.cs:100) читает спрайт `map_incomplete` с
-   `Image` на `Map_Full` (`mapFullTransform`) и кодирует его в полном разрешении через `PngEncoder`
-   (без даунскейла; на отправке режется на чанки); если спрайт недоступен, фон пустой (страница
-   использует цветовой фолбэк).
-   [`ReadPlayerIcon`](../src/game-adapter/MapSpriteProvider.cs:137) читает спрайт с `Image` на
-   `MapUserInterface.playerIcon` и его размер из `playerIconRect.sizeDelta`; если спрайт недоступен,
-   маркер пустой (страница рисует фолбэк-кружок).
-3. [`TryReadRegion`](../src/game-adapter/MapSpriteProvider.cs:93) берёт `sprite`, читает пиксели
-   через [`SpritePixelReader`](../src/game-adapter/SpritePixelReader.cs:11), кодирует PNG и считает
-   прямоугольник через [`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18).
-4. [`ReadOpen`](../src/game-adapter/MapSpriteProvider.cs:78) на каждом тике читает `activeSelf`
-   каждого региона — это дешёвая операция.
+1. [`TryRead`](../src/game-adapter/MapSpriteProvider.cs:47) returns a `MapSnapshot` with the cached
+   assets and the current open state.
+2. [`TryGetAssets`](../src/game-adapter/MapSpriteProvider.cs:54) on first access (or a game context
+   change) walks the 17 regions, finds the `Image` for each, extracts the pixels and computes the
+   layout. The map background and the player marker sprite are extracted there too (see below). The
+   result is cached by `contextId`.
+   [`ReadBackground`](../src/game-adapter/MapSpriteProvider.cs:100) reads the `map_incomplete`
+   sprite from the `Image` on `Map_Full` (`mapFullTransform`) and encodes it at full resolution via
+   `PngEncoder` (no downscale; split into chunks on send); if the sprite is unavailable, the
+   background is empty (the page uses a colour fallback).
+   [`ReadPlayerIcon`](../src/game-adapter/MapSpriteProvider.cs:137) reads the sprite from the
+   `Image` on `MapUserInterface.playerIcon` and its size from `playerIconRect.sizeDelta`; if the
+   sprite is unavailable, the marker is empty (the page draws a fallback circle).
+3. [`TryReadRegion`](../src/game-adapter/MapSpriteProvider.cs:93) takes the `sprite`, reads the
+   pixels via [`SpritePixelReader`](../src/game-adapter/SpritePixelReader.cs:11), encodes a PNG and
+   computes the rectangle via [`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18).
+4. [`ReadOpen`](../src/game-adapter/MapSpriteProvider.cs:78) reads each region's `activeSelf` on
+   every tick — this is a cheap operation.
 
-Извлечение пикселей общее с иконками предметов: [`SpritePixelReader.TryRead`](../src/game-adapter/SpritePixelReader.cs:13)
-копирует текстуру в `RenderTexture`, читает `textureRect` и возвращает RGBA сверху вниз. В отличие
-от иконок, **лимита 128×128 нет**.
+Pixel extraction is shared with item icons: [`SpritePixelReader.TryRead`](../src/game-adapter/SpritePixelReader.cs:13)
+copies the texture into a `RenderTexture`, reads the `textureRect` and returns RGBA top-down. Unlike
+icons, **there is no 128×128 limit**.
 
-### Извлечение меток локаций
+### Location landmark extraction
 
-[`MapLandmarkProvider`](../src/game-adapter/MapLandmarkProvider.cs:26) — аналог `MapSpriteProvider`
-для меток:
+[`MapLandmarkProvider`](../src/game-adapter/MapLandmarkProvider.cs:26) — the `MapSpriteProvider`
+counterpart for landmarks:
 
-1. [`TryRead`](../src/game-adapter/MapLandmarkProvider.cs:97) при первом доступе (или смене
-   контекста) обходит детей `landmarkParent`, для каждой метки читает спрайт через
-   [`SpritePixelReader`](../src/game-adapter/SpritePixelReader.cs:13), считает прямоугольник через
-   [`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18), читает ID и название. Результат
-   кешируется по `contextId`; дубликаты по `Id` отбрасываются.
-2. ID — `MapLandmark.mouseOverTooltip.titleKey`; название —
-   `DelusionTextFiles.instance.GetText(titleKey)` с fallback-таблицей на 47 записей.
-3. [`ReadOpen`](../src/game-adapter/MapLandmarkProvider.cs:104) на каждом тике читает `activeSelf`
-   каждой метки — дешёвая операция.
-4. Спрайт кодируется через [`MapSpriteProvider.EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144)
-   (тот же лимит 900 000 символов Base64, даунскейл при превышении).
+1. [`TryRead`](../src/game-adapter/MapLandmarkProvider.cs:97) on first access (or a context change)
+   walks the children of `landmarkParent`, reads each landmark's sprite via
+   [`SpritePixelReader`](../src/game-adapter/SpritePixelReader.cs:13), computes the rectangle via
+   [`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18), and reads the ID and name. The result
+   is cached by `contextId`; duplicates by `Id` are dropped.
+2. The ID is `MapLandmark.mouseOverTooltip.titleKey`; the name is
+   `DelusionTextFiles.instance.GetText(titleKey)` with a fallback table of 47 entries.
+3. [`ReadOpen`](../src/game-adapter/MapLandmarkProvider.cs:104) reads each landmark's `activeSelf`
+   on every tick — a cheap operation.
+4. The sprite is encoded via [`MapSpriteProvider.EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144)
+   (the same 900 000 Base64 character limit, downscale when exceeded).
 
-### Раскладка
+### Layout
 
-[`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18) переводит центр региона (в локальном
-пространстве контейнера, Unity y-вверх) в прямоугольник с началом в **левом верхнем углу** (x
-вправо, y вниз):
+[`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18) converts the region centre (in the
+container's local space, Unity y-up) into a rectangle with the origin at the **top-left corner**
+(x right, y down):
 
 ```
 x = centerX + width/2  - w/2
 y = height/2 - centerY - h/2
 ```
 
-Такая система совпадает с системой canvas на странице.
+This system matches the page's canvas system.
 
-Экранный прямоугольник спрайта считается как `textureRect.size × sizeDelta / textureSize` со сдвигом
-на `textureRect` внутри текстуры (слот `sizeDelta` равен `textureSize × 1.5`): игра отображает всю
-текстуру региона на слот, поэтому спрайт стоит на своём месте внутри текстуры, а не по центру слота.
-Именно это даёт единый масштаб всех регионов и совпадение дорог/реки на стыках.
+The sprite's screen rectangle is computed as `textureRect.size × sizeDelta / textureSize` offset by
+`textureRect` inside the texture (the slot `sizeDelta` equals `textureSize × 1.5`): the game
+displays the whole region texture on the slot, so the sprite sits in its place inside the texture,
+not at the centre of the slot. This is exactly what gives all regions a uniform scale and makes the
+roads/river line up at the seams.
 
-### Доменная модель
+### Domain model
 
-[`MapSnapshot`](../src/domain/MapSnapshot.cs:56) объединяет статическую и динамическую части:
+[`MapSnapshot`](../src/domain/MapSnapshot.cs:56) combines the static and dynamic parts:
 
-- статика — `Width`/`Height` контейнера, список [`MapRegionAsset`](../src/domain/MapSnapshot.cs:20)
-  (id, PNG data URL, прямоугольник, поворот, масштаб), список
-  [`MapLandmarkAsset`](../src/domain/MapSnapshot.cs:38) (id, локализованное имя, PNG data URL,
-  прямоугольник, поворот, масштаб) и фон карты `Background` (PNG data URL `map_incomplete`);
-- динамика — `Open` (id открытых регионов), `OpenLandmarks` (id открытых меток), `South`/`West`
-  (позиция игрока), `HasCompass`.
+- static — the container `Width`/`Height`, the [`MapRegionAsset`](../src/domain/MapSnapshot.cs:20)
+  list (id, PNG data URL, rectangle, rotation, scale), the
+  [`MapLandmarkAsset`](../src/domain/MapSnapshot.cs:38) list (id, localized name, PNG data URL,
+  rectangle, rotation, scale) and the map background `Background` (PNG data URL `map_incomplete`);
+- dynamic — `Open` (id of open regions), `OpenLandmarks` (id of open landmarks), `South`/`West`
+  (player position), `HasCompass`.
 
-[`MapSnapshotComparer`](../src/domain/MapSnapshotComparer.cs:8) сравнивает части **раздельно**:
-[`AssetsEqual`](../src/domain/MapSnapshotComparer.cs:10) — статику (регионы и метки по
-record-равенству, включая base64), [`StateEquals`](../src/domain/MapSnapshotComparer.cs:21) —
-динамику. Это позволяет слать ассеты один раз, а состояние — только при изменении.
+[`MapSnapshotComparer`](../src/domain/MapSnapshotComparer.cs:8) compares the parts **separately**:
+[`AssetsEqual`](../src/domain/MapSnapshotComparer.cs:10) — the static part (regions and landmarks by
+record equality, including base64), [`StateEquals`](../src/domain/MapSnapshotComparer.cs:21) — the
+dynamic part. This allows sending the assets once and the state only on change.
 
-### Чтение состояния
+### State reading
 
-[`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) вызывается из
-того же `SlowUpdate`-хука, что и чтение ресурсов:
+[`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) is called from
+the same `SlowUpdate` hook as resource reading:
 
-1. Берёт `DelusionBooks.instance.mapUI`; если `null` — возвращает `null`.
-2. **Один раз на контекст** (после загрузки сохранения, `currentMasterRegion != 0`) вызывает
-   `MapUserInterface.RefreshData()` — тот же метод, который игра вызывает из `OnEnable` при
-   открытии карты. Он активирует `activeSelf` уже открытых регионов, поэтому компаньон показывает
-   карту **до** первого открытия игровой карты. Вызов защищён `try/catch` и ограничен тремя
-   попытками; если метод недоступен, сохраняется прежнее поведение (регионы появляются после
-   открытия карты).
-3. Читает закешированные ассеты и состояние открытия регионов через `MapSpriteProvider`.
-4. Читает закешированные метки и их состояние открытия через `MapLandmarkProvider` (кеш по
-   `contextId`, как у регионов).
-5. Находит `GetPlayerMapPos` (`FindObjectOfType`) и читает `southPercentage`/`westPercentage`.
-6. Читает `hasCompass`.
+1. Takes `DelusionBooks.instance.mapUI`; if `null` — returns `null`.
+2. **Once per context** (after the save loads, `currentMasterRegion != 0`) calls
+   `MapUserInterface.RefreshData()` — the same method the game calls from `OnEnable` when the map
+   is opened. It activates the `activeSelf` of already open regions, so the companion shows the map
+   **before** the in-game map is opened for the first time. The call is guarded by `try/catch` and
+   limited to three attempts; if the method is unavailable, the previous behaviour is kept (regions
+   appear after the map is opened).
+3. Reads the cached assets and the region open state via `MapSpriteProvider`.
+4. Reads the cached landmarks and their open state via `MapLandmarkProvider` (cached by
+   `contextId`, like the regions).
+5. Finds `GetPlayerMapPos` (`FindObjectOfType`) and reads `southPercentage`/`westPercentage`.
+6. Reads `hasCompass`.
 
-Каждое чтение игровых полей — в `try/catch`.
+Every game field read is wrapped in `try/catch`.
 
-**Важно:** кеш спрайтов карты **не** очищается, когда регион ещё не загружен. Раньше
-`Read` при `currentMasterRegion == 0` вызывал `ClearContext()`, который чистил и кеш карты, из-за
-чего спрайты переизвлекались на каждом тике до загрузки сохранения. Теперь этот путь вызывает
-[`ClearQuickSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:21) (чистит только кеш иконок
-ячеек), а кеш карты живёт до реальной смены контекста или явного сброса.
+**Important:** the map sprite cache is **not** cleared when the region is not yet loaded.
+Previously `Read` with `currentMasterRegion == 0` called `ClearContext()`, which also cleared the
+map cache, so the sprites were re-extracted on every tick until the save loaded. Now this path
+calls [`ClearQuickSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:21) (clears only the slot
+icon cache), and the map cache lives until a real context change or an explicit reset.
 
-### Публикация и переподключение
+### Publishing and reconnect
 
-[`CompanionRuntime.PublishMap`](../src/application/CompanionRuntime.cs:58) публикует карту:
+[`CompanionRuntime.PublishMap`](../src/application/CompanionRuntime.cs:58) publishes the map:
 
-- **`map_assets`** (раскладка регионов) — один раз, при появлении карты и **повторно после
-  переподключения** (сравнивается эпоха соединения `TcpLineClient.ConnectionEpoch`).
-- **`map_asset`** (спрайт региона) — по одному сообщению на регион, в том же блоке.
-- **`map_background`** (фон карты, `map_incomplete`) — один раз, в том же блоке, если спрайт
-  доступен; уходит в полном разрешении и режется на несколько чанк-сообщений (`index`/`total`).
-- **`map_player_icon`** (спрайт маркера игрока + размер) — один раз, в том же блоке, если спрайт
-  доступен.
-- **`map_landmarks`** (раскладка меток) — один раз, в том же блоке, что и `map_assets`.
-- **`map_landmark`** (спрайт метки) — по одному сообщению на метку.
-- **`map_state`** (открытие регионов/меток + позиция) — при изменении и **повторно после
-  переподключения**, чтобы перезагруженная страница восстановила открытые регионы/метки и позицию,
-  а не показывала «Откройте карту в игре».
+- **`map_assets`** (region layout) — once, when the map appears and **again after a reconnect**
+  (the connection epoch `TcpLineClient.ConnectionEpoch` is compared).
+- **`map_asset`** (region sprite) — one message per region, in the same block.
+- **`map_background`** (map background, `map_incomplete`) — once, in the same block, if the sprite
+  is available; sent at full resolution and split into several chunk messages (`index`/`total`).
+- **`map_player_icon`** (player marker sprite + size) — once, in the same block, if the sprite is
+  available.
+- **`map_landmarks`** (landmark layout) — once, in the same block as `map_assets`.
+- **`map_landmark`** (landmark sprite) — one message per landmark.
+- **`map_state`** (region/landmark open state + position) — on change and **again after a
+  reconnect**, so a reloaded page restores the open regions/landmarks and position instead of
+  showing "Open the map in the game".
 
-Сообщения карты идут через очередь транспорта (`Send`), поэтому не вытесняют последний `dd_state`.
+Map messages go through the transport queue (`Send`), so they do not evict the last `dd_state`.
 
-## Протокол
+## Protocol
 
-Версия протокола остаётся `1`; добавляются три новых `type` (полное описание — в
+The protocol version stays `1`; three new `type`s are added (full description in
 [`protocol.md`](protocol.md)):
 
-| Сообщение | Когда | Содержимое |
+| Message | When | Contents |
 |---|---|---|
-| `map_assets` | один раз (+ после переподключения) | `width`, `height`, `regions[]` (раскладка без спрайтов) |
-| `map_asset` | один раз на регион | `id`, `icon` (PNG data URL) |
-| `map_background` | один раз (+ после переподключения), чанками | `index`, `total`, `data` (чанк PNG data URL фона `map_incomplete`) |
-| `map_player_icon` | один раз (+ после переподключения) | `icon` (PNG data URL маркера игрока), `w`, `h` (размер в координатах контейнера) |
-| `map_landmarks` | один раз (+ после переподключения) | `landmarks[]`: `id`, `name`, `x`, `y`, `w`, `h`, `rotation`, `scaleX`, `scaleY` |
-| `map_landmark` | один раз на метку | `id`, `icon` (PNG data URL) |
-| `map_state` | при изменении (+ после переподключения) | `open[]`, `openLandmarks[]`, `player{south,west}`, `hasCompass` |
+| `map_assets` | once (+ after a reconnect) | `width`, `height`, `regions[]` (layout without sprites) |
+| `map_asset` | once per region | `id`, `icon` (PNG data URL) |
+| `map_background` | once (+ after a reconnect), in chunks | `index`, `total`, `data` (a chunk of the `map_incomplete` background PNG data URL) |
+| `map_player_icon` | once (+ after a reconnect) | `icon` (player marker PNG data URL), `w`, `h` (size in container coordinates) |
+| `map_landmarks` | once (+ after a reconnect) | `landmarks[]`: `id`, `name`, `x`, `y`, `w`, `h`, `rotation`, `scaleX`, `scaleY` |
+| `map_landmark` | once per landmark | `id`, `icon` (PNG data URL) |
+| `map_state` | on change (+ after a reconnect) | `open[]`, `openLandmarks[]`, `player{south,west}`, `hasCompass` |
 
-Раскладка и спрайты разнесены по разным сообщениям, потому что суммарный payload всех 17 спрайтов
-(~4 МБ Base64) превышает лимит строки DroidDeck (1 МиБ).
+The layout and sprites are split into different messages because the total payload of all 17
+sprites (~4 MB Base64) exceeds the DroidDeck line limit (1 MiB).
 
-## Страница
+## Page
 
-### Парсинг и хранение
+### Parsing and storage
 
-[`DDProtocol.parse`](../packages/dreaddelusion/page/protocol.js:68) разбирает и валидирует типы
-карты: [`parseMapAssets`](../packages/dreaddelusion/page/protocol.js:12),
+[`DDProtocol.parse`](../packages/dreaddelusion/page/protocol.js:68) parses and validates the map
+types: [`parseMapAssets`](../packages/dreaddelusion/page/protocol.js:12),
 [`parseMapAsset`](../packages/dreaddelusion/page/protocol.js:26),
 [`parseMapBackground`](../packages/dreaddelusion/page/protocol.js:54),
 [`parseMapLandmarks`](../packages/dreaddelusion/page/protocol.js:35),
 [`parseMapLandmark`](../packages/dreaddelusion/page/protocol.js:49),
 [`parseMapPlayerIcon`](../packages/dreaddelusion/page/protocol.js:55),
-[`parseMapState`](../packages/dreaddelusion/page/protocol.js:56). Проверки: `v == 1`; размеры
-контейнера > 0; прямоугольники регионов конечны и положительны; `icon` — только
-`data:image/png;base64,…` и ≤ 900 000 символов; `open` — массив строк; `player.south/west` — числа
-0–1; `hasCompass` — 0/1. Разбор меток **мягкий**: некорректная запись пропускается, а
-отсутствующий/пустой `landmarks` трактуется как «меток нет» (совместимость со старым плагином);
-`openLandmarks` необязателен, нестроковые элементы отбрасываются.
+[`parseMapState`](../packages/dreaddelusion/page/protocol.js:56). Checks: `v == 1`; container
+sizes > 0; region rectangles finite and positive; `icon` — only `data:image/png;base64,…` and
+≤ 900 000 characters; `open` — an array of strings; `player.south/west` — numbers 0–1;
+`hasCompass` — 0/1. Landmark parsing is **lenient**: an invalid record is skipped, and a
+missing/empty `landmarks` is treated as "no landmarks" (compatibility with an older plugin);
+`openLandmarks` is optional and non-string elements are dropped.
 
-[`DDStore`](../packages/dreaddelusion/page/state-store.js:3) хранит карту отдельно от снимка
-ресурсов: раскладка, спрайты по `id`, фон, открытие и позиция приходят независимыми сообщениями **в
-любом порядке** и сливаются в один объект `map`, на который ссылается каждое публикуемое состояние.
-Спрайт, пришедший до раскладки, сохраняется по `id` и не теряется. Метки хранятся в
-`map.landmarks` (раскладка), `map.landmarkSprites` (спрайты по `id`) и `map.openLandmarks`
-(открытие), фон карты — в `map.background`, а спрайт маркера игрока — в `map.playerIcon`
-(`{icon, w, h}`) — тоже независимо и в любом порядке.
+[`DDStore`](../packages/dreaddelusion/page/state-store.js:3) stores the map separately from the
+resource snapshot: the layout, sprites by `id`, background, open state and position arrive in
+independent messages **in any order** and are merged into a single `map` object referenced by every
+published state. A sprite that arrives before the layout is stored by `id` and not lost. Landmarks
+are stored in `map.landmarks` (layout), `map.landmarkSprites` (sprites by `id`) and
+`map.openLandmarks` (open state), the map background — in `map.background`, and the player marker
+sprite — in `map.playerIcon` (`{icon, w, h}`) — also independently and in any order.
 
-### Вкладка и отрисовка
+### Tab and rendering
 
-Страница разделена на вкладки «Ресурсы» и «Карта»
-([`index.html`](../packages/dreaddelusion/page/index.html:19)); переключение — в
-[`app.js`](../packages/dreaddelusion/page/app.js:14). При переходе на «Карту» вызывается
-[`DDMapView.render`](../packages/dreaddelusion/page/map-view.js:193), потому что у скрытого canvas
-нулевой размер.
+The page is split into the "Resources" and "Map" tabs
+([`index.html`](../packages/dreaddelusion/page/index.html:19)); switching is in
+[`app.js`](../packages/dreaddelusion/page/app.js:14). When switching to "Map",
+[`DDMapView.render`](../packages/dreaddelusion/page/map-view.js:193) is called, because a hidden
+canvas has zero size.
 
-[`DDMapView`](../packages/dreaddelusion/page/map-view.js:1) рисует карту на canvas:
+[`DDMapView`](../packages/dreaddelusion/page/map-view.js:1) draws the map on a canvas:
 
-- контейнер карты (`#map-box`) занимает **всю область** контента вкладки прямоугольником без
-  обрезки — рваные края убраны, поэтому карта целиком видна внутри рамки; строка статуса
-  показывается только при ошибке («Карта недоступна») и полностью скрывается, когда сообщения нет
-  (чтобы не оставлять тёмную полоску внизу);
-- фон карты (`map_background`, спрайт `map_incomplete`) рисуется в координатах контейнера
-  `(0, 0, width, height)` **под** регионами, поэтому панорамируется и масштабируется вместе с
-  картой; фон приходит в полном разрешении, разбитый на чанки (см. «Ограничения размера»); если
-  спрайт не пришёл, виден цветовой фолбэк `--map-bg`;
-- карта открывается крупным планом (см. «Зум и пан»), а пан и зум свободно ходят по всей подложке —
-  и по открытым, и по ещё не раскрытым областям;
-- для каждого региона из `map.regions`, чей `id` есть в `map.open` и для которого есть спрайт,
-  изображение растягивается на прямоугольник `(x,y,w,h)` — это экранный прямоугольник спрайта,
-  посчитанный плагином. Игра отображает всю текстуру региона на слот, поэтому спрайт стоит на своём
-  месте внутри текстуры, а не по центру слота. Раньше спрайт вписывался в слот по аспекту — у
-  регионов с разным аспектом `textureRect` масштаб получался разным, и дороги/река не сходились на
-  стыках (проблема 3);
-- **метки рисуются независимо** от того, открыт ли регион под ними (метка может быть в «пустом»
-  месте): для каждой метки из `map.landmarks`, чей `id` есть в `map.openLandmarks` и для которой
-  есть спрайт в `map.landmarkSprites`, изображение растягивается на её прямоугольник. Нераскрытые
-  метки (нет в `map.openLandmarks`) не рисуются, хотя их раскладка/спрайт и присутствуют;
-- поверх рисуется маркер игрока — игровой спрайт `map_player_icon` (красный квадрат с крестом),
-  по центру позиции игрока размером `w×h` в координатах контейнера (тот же масштаб, что у карты и
-  меток); пока спрайт не пришёл, рисуется фолбэк-кружок.
+- the map container (`#map-box`) occupies the **entire area** of the tab content with a rectangle
+  without cropping — the torn edges are removed, so the whole map is visible inside the frame; the
+  status line is shown only on an error ("Map unavailable") and is hidden entirely when there is no
+  message (so as not to leave a dark strip at the bottom);
+- the map background (`map_background`, sprite `map_incomplete`) is drawn in the container
+  coordinates `(0, 0, width, height)` **under** the regions, so it pans and scales together with
+  the map; the background arrives at full resolution, split into chunks (see "Size limits"); if the
+  sprite has not arrived, the colour fallback `--map-bg` is visible;
+- the map opens zoomed in (see "Zoom and pan"), and pan and zoom move freely over the whole
+  backing — both over open and not-yet-revealed areas;
+- for each region from `map.regions` whose `id` is in `map.open` and for which a sprite exists, the
+  image is stretched to the rectangle `(x,y,w,h)` — this is the sprite's screen rectangle computed
+  by the plugin. The game displays the whole region texture on the slot, so the sprite sits in its
+  place inside the texture, not at the centre of the slot. Previously the sprite was fitted into
+  the slot by aspect — for regions with a different `textureRect` aspect the scale came out
+  different, and the roads/river did not line up at the seams (problem 3);
+- **landmarks are drawn independently** of whether the region under them is open (a landmark may be
+  in an "empty" spot): for each landmark from `map.landmarks` whose `id` is in `map.openLandmarks`
+  and for which a sprite exists in `map.landmarkSprites`, the image is stretched to its rectangle.
+  Undiscovered landmarks (not in `map.openLandmarks`) are not drawn, even though their
+  layout/sprite are present;
+- on top, the player marker is drawn — the game sprite `map_player_icon` (a red square with a
+  cross), centred on the player position with size `w×h` in container coordinates (the same scale
+  as the map and landmarks); until the sprite arrives, a fallback circle is drawn.
 
-### Позиция игрока
+### Player position
 
-Позиция игрока в координатах контейнера (та же система, что у регионов):
+The player position in container coordinates (the same system as the regions):
 
 ```
 playerX = (1 - west) * width
 playerY = south * height
 ```
 
-Маркер не рисуется, пока `(south, west) == (0, 0)` — до первого открытия карты за сессию позиция
-невалидна.
+The marker is not drawn while `(south, west) == (0, 0)` — before the map is opened for the first
+time in the session the position is invalid.
 
-Маркер — **игровой спрайт** `MapUserInterface.playerIcon` (красный квадрат с крестом), а не
-нарисованный кружок. Плагин извлекает спрайт и его размер (`playerIconRect.sizeDelta`, родитель
-`Map_Full`, поэтому размер уже в координатах контейнера — `50×50`) и шлёт их сообщением
-`map_player_icon`. Страница рисует спрайт **по центру** позиции игрока размером `w×h` в координатах
-контейнера, поэтому маркер масштабируется вместе с картой и метками локаций (метка — `150×150`,
-маркер — `50×50`). Пока спрайт не пришёл (или в старой версии игры), рисуется прежний золотой кружок.
+The marker is the **game sprite** `MapUserInterface.playerIcon` (a red square with a cross), not a
+drawn circle. The plugin extracts the sprite and its size (`playerIconRect.sizeDelta`, parent
+`Map_Full`, so the size is already in container coordinates — `50×50`) and sends them in the
+`map_player_icon` message. The page draws the sprite **centred** on the player position with size
+`w×h` in container coordinates, so the marker scales together with the map and the location
+landmarks (a landmark is `150×150`, the marker is `50×50`). Until the sprite arrives (or in an
+older game version), the previous golden circle is drawn.
 
-### Зум и пан
+### Zoom and pan
 
-[`DDMapView`](../packages/dreaddelusion/page/map-view.js:1) поддерживает зум колесом
-([`zoomAt`](../packages/dreaddelusion/page/map-view.js:114)) и пинчем, пан — перетаскиванием. Пределы:
-`zoom ∈ [1, 6]`. Базовый масштаб (`zoom = 1`) делает подложку **покрывающей** область карты (cover,
-а не contain), поэтому **минимальный зум не даёт уменьшить карту меньше подложки** — вокруг
-пергамента никогда не появляется пустое место. Пан ограничен так, чтобы подложка не отходила от
-краёв canvas.
+[`DDMapView`](../packages/dreaddelusion/page/map-view.js:1) supports wheel zoom
+([`zoomAt`](../packages/dreaddelusion/page/map-view.js:114)) and pinch, and pan by dragging. Limits:
+`zoom ∈ [1, 6]`. The base scale (`zoom = 1`) makes the backing **cover** the map area (cover, not
+contain), so **the minimum zoom does not let the map shrink below the backing** — empty space never
+appears around the parchment. Pan is constrained so the backing does not move away from the canvas
+edges.
 
-Начальный масштаб — `INITIAL_ZOOM` (`5`, чуть меньше максимума), поэтому карта открывается уже
-крупной, с читаемым регионом, а не вписанной целиком. Вид сбрасывается к начальному только при
-**новом снимке карты** (первая загрузка или смена контекста); повторный рендер того же снимка
-(обновления состояния, переключение вкладок) сохраняет зум и пан пользователя.
+The initial scale is `INITIAL_ZOOM` (`5`, slightly below the maximum), so the map opens already
+zoomed in, with a readable region, rather than fitted entirely. The view is reset to the initial
+one only on a **new map snapshot** (first load or a context change); re-rendering the same snapshot
+(state updates, tab switching) preserves the user's zoom and pan.
 
-### Тап по метке
+### Landmark tap
 
-Тап (одиночное нажатие без смещения больше порога `TAP_SLOP`, см.
-[`handleTap`](../packages/dreaddelusion/page/map-view.js:285)) переводит экранную точку в координаты
-контейнера и выбирает ближайшую **открытую** метку, чей прямоугольник (с небольшим отступом в
-экранных пикселях) содержит точку. При попадании метка активируется **сразу**: её спрайт слегка
-вырастает до `LANDMARK_ACTIVE_SCALE` (×1.1) с короткой ease-out анимацией
-([`animateActive`](../packages/dreaddelusion/page/map-view.js:100), без обводки-кольца) и рядом
-появляется подпись с названием. **Viewport не меняется — тап не зумит карту.** Подпись рисуется в
-**экранных пикселях** (трансформация сброшена к `dpr`), поэтому читается при любом зуме, и всегда
-ставится **справа** от иконки, вплотную к её краю (без поиска положения и переворота влево); по
-вертикали она ограничена краями canvas. Промах снимает выделение **сразу** — подпись исчезает в тот
-же момент, а спрайт метки плавно возвращается к обычному масштабу. Порог `TAP_SLOP` отличает тап от
-пана.
+A tap (a single press without a movement greater than the `TAP_SLOP` threshold, see
+[`handleTap`](../packages/dreaddelusion/page/map-view.js:285)) converts the screen point into
+container coordinates and selects the nearest **open** landmark whose rectangle (with a small
+margin in screen pixels) contains the point. On a hit the landmark is activated **immediately**: its
+sprite grows slightly to `LANDMARK_ACTIVE_SCALE` (×1.1) with a short ease-out animation
+([`animateActive`](../packages/dreaddelusion/page/map-view.js:100), without an outline ring) and a
+caption with the name appears next to it. **The viewport does not change — the tap does not zoom
+the map.** The caption is drawn in **screen pixels** (the transform is reset to `dpr`), so it is
+readable at any zoom, and is always placed **to the right** of the icon, flush with its edge
+(without searching for a position or flipping left); vertically it is bounded by the canvas edges.
+A miss deselects **immediately** — the caption disappears at that moment, and the landmark sprite
+smoothly returns to its normal scale. The `TAP_SLOP` threshold distinguishes a tap from a pan.
 
-## Ограничения размера
+## Size limits
 
-Суммарный оригинал всех 17 спрайтов — ~15 МБ Base64, поэтому:
+The total original of all 17 sprites is ~15 MB Base64, so:
 
-- раскладка и спрайты идут **разными сообщениями** (то же для меток: `map_landmarks` отдельно от
-  `map_landmark`);
-- каждый спрайт даунскейлится ([`PixelResampler.Downscale`](../src/game-adapter/PixelResampler.cs:11),
-  box-фильтр) до ≤ 900 000 символов Base64
-  ([`EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144)). Лимит поднят с 350 000 (при нём
-  даунскейлились **все** регионы, ×2–×4) почти до предела строки DroidDeck (1 МиБ), поэтому мелкие и
-  средние регионы уходят в полном разрешении, а крупные (`endgameSE` ~1496×1143, `clockworkMid`
-  ~812×1331) уменьшаются меньше. Спрайты меток малы (текстура 150×150), но кодируются тем же
-  `EncodeBounded` с тем же лимитом.
-- **фон карты** (`map_incomplete`) уходит в **полном разрешении** без даунскейла
-  ([`ReadBackground`](../src/game-adapter/MapSpriteProvider.cs:100) кодирует спрайт напрямую через
-  `PngEncoder`), потому что он растянут на всю карту и даунскейл был бы заметен. Чтобы уложиться в
-  лимит строки, его data URL режется на **чанки**
+- the layout and sprites go in **different messages** (the same for landmarks: `map_landmarks`
+  separately from `map_landmark`);
+- each sprite is downscaled ([`PixelResampler.Downscale`](../src/game-adapter/PixelResampler.cs:11),
+  box filter) to ≤ 900 000 Base64 characters
+  ([`EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144)). The limit was raised from
+  350 000 (at which **all** regions were downscaled, ×2–×4) almost to the DroidDeck line limit
+  (1 MiB), so small and medium regions go at full resolution, and large ones (`endgameSE`
+  ~1496×1143, `clockworkMid` ~812×1331) are reduced less. Landmark sprites are small (150×150
+  texture) but are encoded by the same `EncodeBounded` with the same limit.
+- the **map background** (`map_incomplete`) goes at **full resolution** without downscaling
+  ([`ReadBackground`](../src/game-adapter/MapSpriteProvider.cs:100) encodes the sprite directly via
+  `PngEncoder`), because it is stretched over the whole map and downscaling would be noticeable. To
+  fit the line limit, its data URL is split into **chunks**
   ([`StateSerializer.SerializeMapBackgroundChunks`](../src/protocol/StateSerializer.cs:1), ≤ 800 000
-  символов каждый) — несколько сообщений `map_background` с `index`/`total`, которые страница
-  собирает обратно.
+  characters each) — several `map_background` messages with `index`/`total`, which the page
+  reassembles.
 
-## Производительность
+## Performance
 
-- Спрайты и раскладка извлекаются **один раз** за игровой контекст и кешируются; на каждом тике
-  читается только `activeSelf` регионов и позиция игрока.
-- `map_assets`/`map_asset` уходят один раз (и после переподключения); `map_state` — только при
-  изменении.
-- Измеренный темп кадров с открытой картой: **0.1–0.3 % кадров вне ритма** (окно 30 с) — карта не
-  роняет FPS. См. [`performance.md`](performance.md).
+- The sprites and layout are extracted **once** per game context and cached; on every tick only the
+  regions' `activeSelf` and the player position are read.
+- `map_assets`/`map_asset` are sent once (and after a reconnect); `map_state` — only on change.
+- Measured frame pacing with the map open: **0.1–0.3 % frames out of rhythm** (30 s window) — the
+  map does not drop the FPS. See [`performance.md`](performance.md).
 
-## Тесты
+## Tests
 
-| Тест | Что проверяет |
+| Test | What it checks |
 |---|---|
-| [`MapTests`](../tests/MapTests.cs:1) | Раскладка, ресемплер, ограничение размера, сравнение (в т.ч. фон), сериализация (в т.ч. чанковая `map_background` — чанк укладывается в лимит строки и собирается обратно, `map_landmarks`/`map_landmark`), провайдер (в т.ч. фон) |
-| [`ReaderTests`](../tests/ReaderTests.cs:1) | Кеш спрайтов/меток карты переживает незагруженный регион; смена контекста его сбрасывает |
-| [`RuntimeTests`](../tests/RuntimeTests.cs:1) | `map_assets`/`map_background`/`map_landmarks` и `map_state` переотправляются после переподключения |
-| [`test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs:1) | Разбор `map_*` (в т.ч. фона, меток и маркера игрока), устойчивость store к порядку, отрисовка (фон, спрайт растягивается на прямоугольник региона, метки, спрайт маркера игрока вместо фолбэк-кружка), тап → зум + подпись |
+| [`MapTests`](../tests/MapTests.cs:1) | Layout, resampler, size limit, comparison (including the background), serialization (including chunked `map_background` — a chunk fits the line limit and is reassembled, `map_landmarks`/`map_landmark`), provider (including the background) |
+| [`ReaderTests`](../tests/ReaderTests.cs:1) | The map sprite/landmark cache survives an unloaded region; a context change resets it |
+| [`RuntimeTests`](../tests/RuntimeTests.cs:1) | `map_assets`/`map_background`/`map_landmarks` and `map_state` are re-sent after a reconnect |
+| [`test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs:1) | Parsing of `map_*` (including the background, landmarks and player marker), store order-independence, rendering (background, sprite stretched to the region rectangle, landmarks, player marker sprite instead of the fallback circle), tap → zoom + caption |
 
-## Ограничения
+## Limitations
 
-- Данные получены на одном устройстве и версии игры; имена полей могут отличаться в других версиях
-  (каждое чтение защищено `try/catch` + `logOnce`).
-- Регионы активируются вызовом `MapUserInterface.RefreshData()` один раз на контекст; если в
-  другой версии игры метод переименован/недоступен, карта снова появится только после открытия
-  игровой карты (прежнее поведение).
-- `hasCompass` и `GetPlayerMapPos` валидны только после первого открытия карты за сессию.
-- `areaList`/`landmarkList`/active-регионы на проверенном сохранении пусты и не используются.
-- Зум/пан на устройстве не проверялись инъекцией мультитач-жестов (`adb shell input` не умеет
-  пинч); математика трансформаций покрыта офлайн-тестом.
-- Метки локаций передаются (см. раздел «Метки локаций»); источник — дети `landmarkParent`, ID —
-  `titleKey`, название — `DelusionTextFiles.GetText` с fallback-таблицей. На проверенном сохранении
-  открыто 14 из 47 меток.
+- The data was obtained on one device and game version; field names may differ in other versions
+  (every read is guarded by `try/catch` + `logOnce`).
+- Regions are activated by calling `MapUserInterface.RefreshData()` once per context; if in another
+  game version the method is renamed/unavailable, the map will again appear only after the in-game
+  map is opened (the previous behaviour).
+- `hasCompass` and `GetPlayerMapPos` are valid only after the map is opened for the first time in
+  the session.
+- `areaList`/`landmarkList`/active regions are empty on the verified save and are not used.
+- Zoom/pan were not verified on the device by injecting multi-touch gestures (`adb shell input`
+  cannot pinch); the transform math is covered by the offline test.
+- Location landmarks are sent (see the "Location landmarks" section); the source is the children of
+  `landmarkParent`, the ID is `titleKey`, the name is `DelusionTextFiles.GetText` with a fallback
+  table. On the verified save 14 of 47 landmarks are open.
 
-## Связанные документы
+## Related documents
 
-- Формат сообщений: [`protocol.md`](protocol.md)
-- Работа с игрой: [`game-adapter.md`](game-adapter.md)
-- Архитектура: [`architecture.md`](architecture.md)
-- Производительность: [`performance.md`](performance.md)
-- Отчёт probe-сборки: [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)
-- Отчёт probe меток: [`MAP-LANDMARKS-PROBE-REPORT.md`](../../docs/map/MAP-LANDMARKS-PROBE-REPORT.md:1)
+- Message format: [`protocol.md`](protocol.md)
+- Working with the game: [`game-adapter.md`](game-adapter.md)
+- Architecture: [`architecture.md`](architecture.md)
+- Performance: [`performance.md`](performance.md)
+- Probe build report: [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)
+- Landmark probe report: [`MAP-LANDMARKS-PROBE-REPORT.md`](../../docs/map/MAP-LANDMARKS-PROBE-REPORT.md:1)

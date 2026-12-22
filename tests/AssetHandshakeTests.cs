@@ -19,7 +19,7 @@ const string Key = "dd-assets-1:0.5.0";
 const string Token = "handshake-token";
 
 var mapRegion = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1, 2, 3, 4, 0, 1, 1);
-var mapLandmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
+var mapLandmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Belltower", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
 var mapSnapshot = new MapSnapshot(4500, 4500, new[] { mapRegion }, new[] { mapLandmark },
     new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5, 0.5, 1);
 var journalSnapshot = new JournalSnapshot("data:image/png;base64,FRAME", 413, 336,

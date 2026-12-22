@@ -1,151 +1,152 @@
-# Производительность
+# Performance
 
-Цель — компаньон не должен влиять на частоту кадров игры. Ниже описаны принятые меры, замеры и
-известная ловушка.
+The goal is that the companion must not affect the game's frame rate. Below are the measures
+taken, the measurements and a known pitfall.
 
-## Меры оптимизации
+## Optimization measures
 
-### 1. Кеш иконок
+### 1. Icon cache
 
-Самая дорогая операция — извлечение иконки: копирование текстуры, синхронное чтение пикселей с GPU,
-PNG-сжатие и Base64. Раньше это выполнялось при каждом чтении слотов для каждого занятого слота.
+The most expensive operation is icon extraction: copying the texture, synchronously reading pixels
+from the GPU, PNG compression and Base64. Previously this was done on every slot read for every
+occupied slot.
 
-Теперь результат кешируется в [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:6):
+Now the result is cached in [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:6):
 
-- ключ — идентичность `Sprite`/`Texture`, `Texture.updateCount` и прямоугольник;
-- LRU на 64 записи;
-- временные ошибки не кешируются;
-- очистка при смене контекста/региона/выгрузке.
+- the key is the identity of the `Sprite`/`Texture`, `Texture.updateCount` and the rectangle;
+- an LRU of 64 entries;
+- temporary errors are not cached;
+- cleared on a context/region change or unload.
 
-Повторное чтение того же предмета не выполняет работу с GPU и не кодирует PNG.
+Re-reading the same item performs no GPU work and does not encode a PNG.
 
-### 2. Структурное сравнение снимков
+### 2. Structural snapshot comparison
 
-Раньше версия ячеек увеличивалась при каждом чтении, а массив ячеек сравнивался по ссылке — из-за
-этого полный снимок сериализовался и отправлялся постоянно, даже без изменений.
+Previously the slot version increased on every read, and the slot array was compared by reference —
+so the full snapshot was serialized and sent constantly, even without changes.
 
-Теперь [`ResourceSnapshotComparer`](../src/domain/ResourceSnapshotComparer.cs:3) сравнивает снимки
-по содержимому (ресурсы, ячейки, активный слот, причина), а
-[`CompanionRuntime.Publish`](../src/application/CompanionRuntime.cs:31) не сериализует и не
-отправляет идентичные состояния. Версия ячеек увеличивается только при реальном изменении.
+Now [`ResourceSnapshotComparer`](../src/domain/ResourceSnapshotComparer.cs:3) compares snapshots by
+content (resources, slots, active slot, reason), and
+[`CompanionRuntime.Publish`](../src/application/CompanionRuntime.cs:31) does not serialize or send
+identical states. The slot version increases only on a real change.
 
-### 3. Инкрементальная отрисовка
+### 3. Incremental rendering
 
-[`resource-view.js`](../packages/dreaddelusion/page/resource-view.js:11) пересоздаёт быстрые ячейки
-только при изменении данных ячеек, версии или обработчика. При изменении только ресурсов DOM ячеек
-не трогается.
+[`resource-view.js`](../packages/dreaddelusion/page/resource-view.js:11) recreates the quick slots
+only when the slot data, version or handler changes. When only resources change, the slot DOM is
+not touched.
 
-### 4. Транспорт
+### 4. Transport
 
-- Публикация снимка — **latest-wins**: хранится только последний снимок, промежуточные не
-  накапливаются.
-- Отправка идёт в фоновом потоке, игровой поток не блокируется на записи в сокет.
-- Соединение **событийное**: отдельная задача читает входящие строки блокирующим `ReadAsync`,
-  отдельная задача отправляет по сигналу. Фиксированного опроса каждые 16 мс больше нет — в покое
-  поток спит.
-- Снимок отправляется **сразу при изменении** — без искусственного окна частоты. Так страница
-  получает максимально свежие значения для сглаживания.
+- Snapshot publishing is **latest-wins**: only the last snapshot is kept, intermediate ones are not
+  accumulated.
+- Sending happens on a background thread; the game thread is not blocked on socket writes.
+- The connection is **event-driven**: a separate task reads incoming lines with a blocking
+  `ReadAsync`, another task sends on a signal. There is no fixed polling every 16 ms anymore — at
+  rest the thread sleeps.
+- A snapshot is sent **immediately on change** — without an artificial rate window. This way the
+  page gets the freshest values for smoothing.
 
-### 5. Частота обновления: только при изменении
+### 5. Update rate: only on change
 
-Игровые данные меняются медленно, поэтому снимок отправляется **только при изменении** — без
-принудительного ограничения частоты:
+Game data changes slowly, so a snapshot is sent **only on change** — without a forced rate limit:
 
-- [`CompanionPlugin.OnStats`](../src/CompanionPlugin.cs:44) читает состояние на каждом игровом
-  тике (`SlowUpdate`). Чтение дешёвое: иконки закешированы, а идентичные снимки не сериализуются.
-- [`CompanionRuntime.Publish`](../src/application/CompanionRuntime.cs:36) не сериализует
-  идентичные снимки (структурное сравнение).
-- [`TcpLineClient`](../src/transport/TcpLineClient.cs:1) хранит только последний снимок
-  (latest-wins) и отправляет его сразу; при переполнении очереди промежуточные кадры не копятся.
-- Протокол не меняется: страница уже игнорирует `seq` не больше последнего, поэтому пропуски
-  номеров безопасны.
+- [`CompanionPlugin.OnStats`](../src/CompanionPlugin.cs:44) reads the state on every game tick
+  (`SlowUpdate`). Reading is cheap: icons are cached and identical snapshots are not serialized.
+- [`CompanionRuntime.Publish`](../src/application/CompanionRuntime.cs:36) does not serialize
+  identical snapshots (structural comparison).
+- [`TcpLineClient`](../src/transport/TcpLineClient.cs:1) keeps only the last snapshot
+  (latest-wins) and sends it immediately; when the queue overflows, intermediate frames are not
+  accumulated.
+- The protocol does not change: the page already ignores a `seq` not greater than the last one, so
+  number gaps are safe.
 
-### 6. Кеш карты
+### 6. Map cache
 
-Спрайты и раскладка регионов карты статичны для игрового контекста, поэтому извлекаются **один раз**
-и кешируются ([`MapSpriteProvider`](../src/game-adapter/MapSpriteProvider.cs:17)); на каждом тике
-читается только `activeSelf` регионов и позиция игрока. Ассеты (`map_assets` + `map_asset`) уходят
-один раз (и после переподключения), состояние (`map_state`) — только при изменении. Крупные спрайты
-даунскейлятся, чтобы уложиться в лимит строки транспорта. Подробнее: [`map.md`](map.md).
+The map region sprites and layout are static for a game context, so they are extracted **once** and
+cached ([`MapSpriteProvider`](../src/game-adapter/MapSpriteProvider.cs:17)); on every tick only the
+`activeSelf` of the regions and the player position are read. Assets (`map_assets` + `map_asset`)
+are sent once (and after a reconnect), the state (`map_state`) — only on change. Large sprites are
+downscaled to fit the transport line limit. More details: [`map.md`](map.md).
 
-### 7. Плавная отрисовка полоски (страница)
+### 7. Smooth bar rendering (page)
 
-Значения ресурсов приходят **дискретными шагами** — на игровом тике. В самой игре полоски
-выглядят плавными, потому что UI интерполирует их по кадрам; компаньон раньше присваивал ширину
-`.fill` мгновенно, из-за чего движение было рваным.
+Resource values arrive in **discrete steps** — on the game tick. In the game itself the bars look
+smooth because the UI interpolates them per frame; the companion previously assigned the `.fill`
+width instantly, which made the movement jerky.
 
-[`resource-view.js`](../packages/dreaddelusion/page/resource-view.js:11) сглаживает отображаемую
-ширину к последнему целевому значению через `requestAnimationFrame` (экспоненциальное
-приближение, ~12 ед/с). Первый кадр и отсутствие данных применяются мгновенно, поэтому при
-загрузке полоска не «наезжает» из нуля. Это воспроизводит поведение игрового UI и делает полоску
-плавной даже при редких или схлопнутых снимках.
+[`resource-view.js`](../packages/dreaddelusion/page/resource-view.js:11) smooths the displayed
+width towards the last target value via `requestAnimationFrame` (exponential approach, ~12 units/s).
+The first frame and the absence of data are applied instantly, so on load the bar does not "slide
+in" from zero. This reproduces the in-game UI behaviour and makes the bar smooth even with rare or
+collapsed snapshots.
 
-### 8. Кэш статических ассетов (страница)
+### 8. Static asset cache (page)
 
-Статические ассеты (карта, журнал, карточки) — самая тяжёлая часть обмена: карта это ~4 МБ Base64,
-которые игра извлекает из Unity (чтение `Texture2D` с GPU + `PngEncoder`) и пересылает по TCP на
-**каждую** перезагрузку страницы. Теперь страница хранит их в IndexedDB
-([`asset-cache.js`](../packages/dreaddelusion/page/asset-cache.js:1)) и при перезагрузке гидрирует
-store из кэша до подключения — карта, журнал и карточки рисуются мгновенно, без ожидания сети.
+Static assets (map, journal, cards) are the heaviest part of the exchange: the map is ~4 MB Base64,
+which the game extracts from Unity (reading `Texture2D` from the GPU + `PngEncoder`) and sends over
+TCP on **every** page reload. Now the page stores them in IndexedDB
+([`asset-cache.js`](../packages/dreaddelusion/page/asset-cache.js:1)) and on reload hydrates the
+store from the cache before connecting — the map, journal and cards are drawn instantly, without
+waiting for the network.
 
-Что экономится:
+What is saved:
 
-- **Повторное извлечение спрайтов из Unity** — при совпадении ключа игра вызывает
-  `ReadMap`/`ReadJournal`/`ReadCards` с `includeAssets: false`, и провайдеры (`TryRead`) не трогают
-  `Texture2D`/`PngEncoder`; читается только динамика (позиция игрока, компас, открытые регионы).
-- **TCP-пересылка ~4 МБ Base64** на каждую перезагрузку страницы — группа не отправляется, если
-  страница сообщила её в `assets_hello.have` для актуального ключа.
+- **Re-extracting sprites from Unity** — when the key matches, the game calls
+  `ReadMap`/`ReadJournal`/`ReadCards` with `includeAssets: false`, and the providers (`TryRead`) do
+  not touch `Texture2D`/`PngEncoder`; only the dynamics are read (player position, compass, open
+  regions).
+- **TCP transfer of ~4 MB Base64** on every page reload — the group is not sent if the page
+  reported it in `assets_hello.have` for the current key.
 
-Стоимость:
+Cost:
 
-- **Одна запись IndexedDB** (~4 МБ) с дебаунсом ~750 мс на серию сообщений и принудительным сбросом
-  на `pagehide`; запись всегда перезаписывается, поэтому хранилище не растёт.
-- **Sanity-лимит 20 МиБ**: при превышении суммарного размера группа `map` отбрасывается.
-- **`QuotaExceededError`**: одна попытка `clear()` + повторная запись, иначе тихий отказ — кэш
-  best-effort, страница работает как раньше.
+- **One IndexedDB write** (~4 MB) with a ~750 ms debounce per message series and a forced flush on
+  `pagehide`; the record is always overwritten, so the store does not grow.
+- **Sanity limit of 20 MiB**: if the total size is exceeded, the `map` group is dropped.
+- **`QuotaExceededError`**: one `clear()` attempt + a retry write, otherwise a silent failure — the
+  cache is best-effort, the page works as before.
 
-Иконки предметов/заклинаний (`dd_state.quickSlots.slots[].icon`) по-прежнему **не кэшируются**: они
-динамические (зависят от инвентаря) и приходят в каждом снимке.
+Item/spell icons (`dd_state.quickSlots.slots[].icon`) are still **not cached**: they are dynamic
+(depend on the inventory) and arrive in every snapshot.
 
-## Замеры
+## Measurements
 
-Темп кадров измерялся командой `pacing` (окно 30 с) на устройстве AYN Thor, Dread Delusion через
-Wine/Box64. «Кадры вне ритма» — кадры с интервалом больше 16 мс.
+Frame pacing was measured with the `pacing` command (30 s window) on an AYN Thor device, Dread
+Delusion via Wine/Box64. "Frames out of rhythm" are frames with an interval greater than 16 ms.
 
-| Конфигурация | FPS | Кадры вне ритма | Доля | Всплески |
+| Configuration | FPS | Frames out of rhythm | Share | Spikes |
 |---|---|---|---|---|
-| Компаньон + `dd-diag` | 57.1 | 61 | 3.6 % | 33/50/66 мс |
-| Компаньон + `dd-diag` (повтор) | 58.3 | 28 | 1.6 % | 33/50/66 мс |
-| **Только компаньон** | 59.5 | 9 | **0.5 %** | 33 мс |
-| **Только компаньон (повтор)** | 59.5 | 9 | **0.5 %** | 33 мс |
-| **Только компаньон (финал)** | 59.4 | 13 | **0.7 %** | 33 мс |
-| **Компаньон + карта (открыта)** | 59.7 | 1–5 | **0.1–0.3 %** | 33 мс |
+| Companion + `dd-diag` | 57.1 | 61 | 3.6 % | 33/50/66 ms |
+| Companion + `dd-diag` (repeat) | 58.3 | 28 | 1.6 % | 33/50/66 ms |
+| **Companion only** | 59.5 | 9 | **0.5 %** | 33 ms |
+| **Companion only (repeat)** | 59.5 | 9 | **0.5 %** | 33 ms |
+| **Companion only (final)** | 59.4 | 13 | **0.7 %** | 33 ms |
+| **Companion + map (open)** | 59.7 | 1–5 | **0.1–0.3 %** | 33 ms |
 
-Вывод: с включённым компаньоном доля кадров вне ритма — **0.5–0.7 %**, с открытой картой —
-**0.1–0.3 %**; длинных всплесков нет. Карта не роняет FPS.
+Conclusion: with the companion enabled the share of frames out of rhythm is **0.5–0.7 %**, with the
+map open — **0.1–0.3 %**; there are no long spikes. The map does not drop the FPS.
 
-## Ловушка: диагностический плагин `dd-diag`
+## Pitfall: the `dd-diag` diagnostic plugin
 
-Плагин [`tools/diag-plugin/`](../../tools/diag-plugin/DiagPlugin.cs:1) (`dd-diag`) патчит тот же
-`DelusionStats.SlowUpdate` и на главном потоке:
+The plugin [`tools/diag-plugin/`](../../tools/diag-plugin/DiagPlugin.cs:1) (`dd-diag`) patches the
+same `DelusionStats.SlowUpdate` and on the main thread:
 
-- каждую секунду собирает полный JSON со **всем инвентарём** (44 предмета) и отправляет по TCP;
-- каждые 5 секунд пишет в лог **44+ строк** инвентаря (файловый ввод-вывод).
+- every second collects a full JSON with the **entire inventory** (44 items) and sends it over TCP;
+- every 5 seconds writes **44+ lines** of inventory to the log (file I/O).
 
-Это даёт заметные статтеры: **1.6–3.6 %** кадров вне ритма со всплесками 50/66 мс. Возврат
-`dd-diag` воспроизводимо возвращает регрессию.
+This causes noticeable stutters: **1.6–3.6 %** frames out of rhythm with 50/66 ms spikes.
+Re-enabling `dd-diag` reproducibly brings the regression back.
 
-**Рекомендация:** держать `dd-diag` выключенным во время обычной игры. Если он нужен для
-диагностики — включать только на время замеров. Отключение: переместить `dd-diag.dll` из
-`BepInEx/plugins/` в другую папку (например, `BepInEx/plugins-disabled/`).
+**Recommendation:** keep `dd-diag` disabled during normal play. If it is needed for diagnostics —
+enable it only for the duration of the measurements. To disable: move `dd-diag.dll` from
+`BepInEx/plugins/` to another folder (e.g. `BepInEx/plugins-disabled/`).
 
-## Как измерить
+## How to measure
 
 ```sh
-tools/game-control/lease.sh acquire "pacing"
 tools/game-control/ddctl.sh pacing
-tools/game-control/lease.sh release
 ```
 
-Для сравнения конфигураций измеряйте одинаковые сцены и одинаковую длительность, а также проверяйте
-наличие посторонних плагинов в `BepInEx/plugins/`.
+To compare configurations, measure the same scenes and the same duration, and also check for
+foreign plugins in `BepInEx/plugins/`.

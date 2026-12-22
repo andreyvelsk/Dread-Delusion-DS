@@ -30,7 +30,7 @@
       const item = available && state.quickSlots.slots[i];
       cell.disabled = !item || !item.instanceId || !item.itemId || !onUse;
       if (!cell.disabled) cell.onclick = function () { onUse(i, item, state.quickSlots.version); };
-      text.textContent = !available ? "Недоступно" : item ? item.name + " × " + item.amount : "Пусто";
+      text.textContent = !available ? "Unavailable" : item ? item.name + " × " + item.amount : "Empty";
       cell.append(number, text);
       if (item && item.icon) {
         const icon = document.createElement("img");

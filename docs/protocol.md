@@ -1,53 +1,53 @@
-# Протокол
+# Protocol
 
-Обмен между игровым плагином и страницей идёт по локальному TCP-соединению. Каждое сообщение —
-**одна строка JSON** в кодировке UTF-8, разделитель строк — `\n` (LF).
+The exchange between the game plugin and the page goes over a local TCP connection. Each message
+is **one JSON line** in UTF-8, with `\n` (LF) as the line separator.
 
-## Транспорт
+## Transport
 
-| Параметр | Значение |
+| Parameter | Value |
 |---|---|
-| Адрес | `127.0.0.1:20001` (из [`companion.json`](../packages/dreaddelusion/companion.json:10)) |
-| Роль | DroidDeck слушает (`listen`), плагин подключается клиентом |
-| Фрейминг | построчный (`lines`), LF |
-| Кодировка | UTF-8 |
-| Аутентификация | первая строка соединения — токен |
-| Порт | `DROIDDECK_COMPANION_PORT` (по умолчанию `20001`) |
-| Токен | `DROIDDECK_COMPANION_TOKEN` |
+| Address | `127.0.0.1:20001` (from [`companion.json`](../packages/dreaddelusion/companion.json:10)) |
+| Role | DroidDeck listens (`listen`), the plugin connects as a client |
+| Framing | line-based (`lines`), LF |
+| Encoding | UTF-8 |
+| Authentication | the first line of the connection is the token |
+| Port | `DROIDDECK_COMPANION_PORT` (default `20001`) |
+| Token | `DROIDDECK_COMPANION_TOKEN` |
 
-### Токен
+### Token
 
-Первая строка, отправляемая плагином после подключения, — секрет из переменной окружения
-`DROIDDECK_COMPANION_TOKEN`. DroidDeck проверяет его в течение 3 секунд и закрывает соединение при
-несовпадении. Токен не должен содержать переводов строк.
+The first line sent by the plugin after connecting is the secret from the
+`DROIDDECK_COMPANION_TOKEN` environment variable. DroidDeck verifies it within 3 seconds and closes
+the connection on a mismatch. The token must not contain line breaks.
 
-### Ограничения размера
+### Size limits
 
-- Плагин отбрасывает входящие строки длиннее 8192 байт.
-- DroidDeck отбрасывает строки длиннее 1 МиБ.
-- Иконка в снимке ограничена 900 000 символов Base64 (проверка на странице).
-- Фон карты (`map_background`) идёт в полном разрешении и режется на чанки ≤ 800 000 символов, чтобы
-  каждая строка укладывалась в лимит DroidDeck.
+- The plugin drops incoming lines longer than 8192 bytes.
+- DroidDeck drops lines longer than 1 MiB.
+- An icon in a snapshot is limited to 900 000 Base64 characters (checked on the page).
+- The map background (`map_background`) is sent at full resolution and split into chunks of
+  ≤ 800 000 characters so that each line fits the DroidDeck limit.
 
-### Переподключение
+### Reconnect
 
-При разрыве плагин переподключается с экспоненциальной задержкой от 250 мс до 5 с. После
-подключения повторно отправляется **последний** снимок, чтобы страница восстановила состояние.
+On a disconnect the plugin reconnects with exponential backoff from 250 ms to 5 s. After
+connecting, the **last** snapshot is re-sent so the page restores its state.
 
-## Общие поля
+## Common fields
 
-Все сообщения содержат:
+All messages contain:
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `v` | число | Версия протокола. Текущая — `1`. Несовпадение → сообщение отклоняется |
-| `type` | строка | Тип сообщения |
+| `v` | number | Protocol version. Current — `1`. A mismatch → the message is rejected |
+| `type` | string | Message type |
 
-## Сообщения
+## Messages
 
-### `dd_state` — снимок состояния (игра → страница)
+### `dd_state` — state snapshot (game → page)
 
-Отправляется при изменении состояния. Формируется в
+Sent on a state change. Built in
 [`StateSerializer`](../src/protocol/StateSerializer.cs:9).
 
 ```json
@@ -57,9 +57,9 @@
   "seq": 42,
   "play": true,
   "resources": {
-    "health":  { "current": 112, "max": 101 },
-    "magic":   { "current": 123, "max": 112 },
-    "stamina": { "current": 24,  "max": 120 }
+    "health": { "current": 76, "max": 110 },
+    "magic": { "current": 100, "max": 100 },
+    "stamina": { "current": 24, "max": 120 }
   },
   "quickSlots": {
     "available": true,
@@ -67,331 +67,352 @@
     "version": 7,
     "reason": null,
     "slots": [
-      { "instanceId": "…", "itemId": "throwableKnife", "name": "Метательный нож",
+      { "instanceId": "…", "itemId": "throwableKnife", "name": "Throwable Knife",
         "rarity": "Poor", "amount": 67, "stackable": true, "icon": "data:image/png;base64,…" },
       null, null, null, null, null
     ]
   },
   "spellSlots": {
     "available": true,
-    "activeIndex": 2,
+    "activeIndex": 1,
     "availableCount": 4,
     "version": 3,
     "reason": null,
     "slots": [
-      { "instanceId": "spellHome", "itemId": "spellHome", "name": "Возвращение Домой",
+      null,
+      { "instanceId": "spellHome", "itemId": "spellHome", "name": "Return Home",
         "rarity": "Poor", "amount": 1, "stackable": false, "icon": "data:image/png;base64,…" },
       null,
-      { "instanceId": "spellCharm", "itemId": "spellCharm", "name": "Обольщение",
+      { "instanceId": "spellCharm", "itemId": "spellCharm", "name": "Charm",
         "rarity": "Poor", "amount": 1, "stackable": false, "icon": "data:image/png;base64,…" },
-      null, null, null
+      null, null
     ]
   }
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `seq` | целое ≥ 0 | Монотонный номер снимка. Страница игнорирует `seq` не больше последнего |
-| `play` | bool | `false` — игра не в активном регионе; страница показывает «загрузка» |
-| `resources` | объект | `health`/`magic`/`stamina`; каждое значение — `{current, max}` или `null`. Плагин продолжает их слать, но страница их **игнорирует** (первая вкладка показывает только карточки) |
-| `quickSlots.available` | bool | Доступны ли быстрые ячейки |
-| `quickSlots.activeIndex` | целое 0–5 или `null` | Индекс активной ячейки |
-| `quickSlots.version` | целое | Версия содержимого ячеек; увеличивается только при изменении |
-| `quickSlots.reason` | строка или `null` | Причина недоступности |
-| `quickSlots.slots` | массив из 6 или `null` | Ячейки; `null` — пустая ячейка |
-| `slots[].instanceId` | строка | Идентификатор экземпляра предмета |
-| `slots[].itemId` | строка | Игровой идентификатор предмета |
-| `slots[].name` | строка | Отображаемое имя |
-| `slots[].rarity` | строка | Редкость |
-| `slots[].amount` | целое | Количество |
-| `slots[].stackable` | bool | `Item.isStackable`: предмет стакается (зелья, метательные ножи). Необязательное: старый плагин его не шлёт, страница трактует отсутствие как `false` |
-| `slots[].icon` | строка или `null` | PNG data URL |
-| `spellSlots.available` | bool | Доступны ли карточки заклинаний |
-| `spellSlots.activeIndex` | целое 0–5 | Индекс активной ячейки заклинаний (`CharacterStats.spellQuickSlot`) |
-| `spellSlots.availableCount` | целое 1–6 | Сколько из 6 ячеек открыто навыком «Колдовство» (`CharacterStats.casting`); остальные страница рисует заблокированными |
-| `spellSlots.version` | целое | Версия содержимого ячеек заклинаний; увеличивается только при изменении |
-| `spellSlots.reason` | строка или `null` | Причина недоступности |
-| `spellSlots.slots` | массив из 6 или `null` | Ячейки заклинаний; `null` — пустая ячейка. Поля элемента те же, что у `quickSlots.slots[]` (`instanceId`, `itemId`, `name`, `rarity`, `amount`, `stackable`, `icon`) |
+| `seq` | integer ≥ 0 | Monotonic snapshot number. The page ignores a `seq` not greater than the last one |
+| `play` | bool | `false` — the game is not in an active region; the page shows "loading" |
+| `resources` | object | `health`/`magic`/`stamina`; each value is `{current, max}` or `null`. The plugin keeps sending them, but the page **ignores** them (the first tab shows only cards) |
+| `quickSlots.available` | bool | Whether the quick slots are available |
+| `quickSlots.activeIndex` | integer 0–5 or `null` | Index of the active slot |
+| `quickSlots.version` | integer | Version of the slot contents; increases only on change |
+| `quickSlots.reason` | string or `null` | Reason for unavailability |
+| `quickSlots.slots` | array of 6 or `null` | Slots; `null` — an empty slot |
+| `slots[].instanceId` | string | Item instance identifier |
+| `slots[].itemId` | string | Game item identifier |
+| `slots[].name` | string | Display name |
+| `slots[].rarity` | string | Rarity |
+| `slots[].amount` | integer | Amount |
+| `slots[].stackable` | bool | `Item.isStackable`: the item stacks (potions, throwing knives). Optional: an older plugin does not send it, and the page treats its absence as `false` |
+| `slots[].icon` | string or `null` | PNG data URL |
+| `spellSlots.available` | bool | Whether the spell cards are available |
+| `spellSlots.activeIndex` | integer 0–5 | Index of the active spell slot (`CharacterStats.spellQuickSlot`) |
+| `spellSlots.availableCount` | integer 1–6 | How many of the 6 slots are unlocked by the "Casting" skill (`CharacterStats.casting`); the page draws the rest as locked |
+| `spellSlots.version` | integer | Version of the spell slot contents; increases only on change |
+| `spellSlots.reason` | string or `null` | Reason for unavailability |
+| `spellSlots.slots` | array of 6 or `null` | Spell slots; `null` — an empty slot. The element fields are the same as for `quickSlots.slots[]` (`instanceId`, `itemId`, `name`, `rarity`, `amount`, `stackable`, `icon`) |
 
-Когда `play` = `false`, поля `resources`, `quickSlots` и `spellSlots` могут отсутствовать.
+When `play` = `false`, the `resources`, `quickSlots` and `spellSlots` fields may be absent.
 
-Снимок отправляется только при изменении — сразу, без окна частоты. Если изменения приходят
-быстрее, чем транспорт успевает их записать, хранится и уходит только **последний** снимок
-(latest-wins), поэтому номера `seq` могут идти с пропусками — это нормально: страница всё равно
-принимает только `seq` больше последнего.
+A snapshot is sent only on change — immediately, without a rate window. If changes arrive faster
+than the transport can write them, only the **last** snapshot is kept and sent (latest-wins), so
+`seq` numbers may have gaps — this is normal: the page still accepts only a `seq` greater than the
+last one.
 
-### `map_assets` — раскладка карты (игра → страница, один раз)
+### `map_assets` — map layout (game → page, once)
 
-Формируется в [`StateSerializer.SerializeMapAssets`](../src/protocol/StateSerializer.cs:31).
-Отправляется один раз при появлении карты (и повторно после переподключения). Содержит только
-раскладку — спрайты идут отдельными сообщениями `map_asset`, потому что суммарный payload
-(~4 МБ Base64) превышает лимит строки DroidDeck (1 МиБ).
+Built in [`StateSerializer.SerializeMapAssets`](../src/protocol/StateSerializer.cs:31).
+Sent once when the map appears (and again after a reconnect). Contains only the layout — sprites
+are sent in separate `map_asset` messages, because the total payload (~4 MB Base64) exceeds the
+DroidDeck line limit (1 MiB).
 
 ```json
 {
-  "v": 1, "type": "map_assets",
+  "v": 1,
+  "type": "map_assets",
   "cacheKey": "dd-assets-1:0.5.0",
-  "width": 4500, "height": 4500,
+  "width": 4500,
+  "height": 4500,
   "regions": [
-    { "id": "hallowMid", "x": 2001, "y": 1894.7, "w": 436.4, "h": 758.8,
+    { "id": "hallowMid", "x": 1732.5, "y": 1795.5, "w": 975, "h": 975,
       "rotation": 0, "scaleX": 1, "scaleY": 1 }
   ]
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `cacheKey` | строка | Ключ кэша статических ассетов (см. «Рукопожатие ассетов»); `""` — старый плагин |
-| `width` / `height` | целое | Размер контейнера `Map_Full` (4500×4500) |
-| `regions[].id` | строка | Идентификатор региона (совпадает с `map_asset.id`) |
-| `regions[].x` / `y` | число | Левый верхний угол экранного прямоугольника спрайта региона в системе координат с началом в левом верхнем углу (x вправо, y вниз), в тех же единицах, что `width`/`height` |
-| `regions[].w` / `h` | число | Размер экранного прямоугольника спрайта (`textureRect × sizeDelta/textureSize`; слот `sizeDelta` равен `textureSize × 1.5`). Страница растягивает спрайт на этот прямоугольник |
-| `regions[].rotation` | число | `eulerZ` (у всех регионов `0`) |
-| `regions[].scaleX` / `scaleY` | число | `localScale` (у всех регионов `1`) |
+| `cacheKey` | string | Static asset cache key (see "Asset handshake"); `""` — older plugin |
+| `width` / `height` | integer | Size of the `Map_Full` container (4500×4500) |
+| `regions[].id` | string | Region identifier (matches `map_asset.id`) |
+| `regions[].x` / `y` | number | Top-left corner of the region sprite's screen rectangle in a coordinate system with the origin at the top-left corner (x right, y down), in the same units as `width`/`height` |
+| `regions[].w` / `h` | number | Size of the sprite's screen rectangle (`textureRect × sizeDelta/textureSize`; the slot `sizeDelta` equals `textureSize × 1.5`). The page stretches the sprite to this rectangle |
+| `regions[].rotation` | number | `eulerZ` (all regions are `0`) |
+| `regions[].scaleX` / `scaleY` | number | `localScale` (all regions are `1`) |
 
-### `map_asset` — спрайт региона (игра → страница, один раз на регион)
+### `map_asset` — region sprite (game → page, once per region)
 
-Формируется в [`StateSerializer.SerializeMapAsset`](../src/protocol/StateSerializer.cs:47).
+Built in [`StateSerializer.SerializeMapAsset`](../src/protocol/StateSerializer.cs:47).
 
 ```json
 { "v": 1, "type": "map_asset", "id": "hallowMid", "icon": "data:image/png;base64,…" }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `id` | строка | Идентификатор региона (связывает с `map_assets.regions[].id`) |
-| `icon` | строка | PNG data URL спрайта региона, ≤ 900 000 символов Base64 |
+| `id` | string | Region identifier (links to `map_assets.regions[].id`) |
+| `icon` | string | PNG data URL of the region sprite, ≤ 900 000 Base64 characters |
 
-### `map_background` — фон карты (игра → страница, один раз, чанками)
+### `map_background` — map background (game → page, once, in chunks)
 
-Формируется в
-[`StateSerializer.SerializeMapBackgroundChunks`](../src/protocol/StateSerializer.cs:52). Отправляется
-один раз при появлении карты (и повторно после переподключения), в том же блоке, что и `map_assets`.
-Содержит спрайт пергаментного фона карты (`map_incomplete` на `Map_Full`) в **полном разрешении**.
-Фон растянут на всю карту, поэтому даунскейл был бы заметен; чтобы уложиться в лимит строки, его PNG
-data URL не уменьшается, а режется на **чанки** (≤ 800 000 символов) — несколько сообщений
-`map_background` с `index`/`total`, которые страница собирает обратно по порядку.
+Built in
+[`StateSerializer.SerializeMapBackgroundChunks`](../src/protocol/StateSerializer.cs:52). Sent
+once when the map appears (and again after a reconnect), in the same block as `map_assets`.
+Contains the parchment map background sprite (`map_incomplete` on `Map_Full`) at **full
+resolution**. The background is stretched over the whole map, so downscaling would be noticeable;
+to fit the line limit, its PNG data URL is not reduced but split into **chunks** (≤ 800 000
+characters) — several `map_background` messages with `index`/`total`, which the page reassembles
+in order.
 
 ```json
-{ "v": 1, "type": "map_background", "index": 0, "total": 3, "data": "data:image/png;base64,…" }
+{ "v": 1, "type": "map_background", "index": 0, "total": 3, "data": "iVBORw0KGgo…" }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `index` | целое | Номер чанка, `0 ≤ index < total` |
-| `total` | целое ≥ 1 | Общее число чанков |
-| `data` | строка | Часть PNG data URL фона (печатные ASCII-символы); склеенные по порядку чанки дают полный `data:image/png;base64,…` |
+| `index` | integer | Chunk number, `0 ≤ index < total` |
+| `total` | integer ≥ 1 | Total number of chunks |
+| `data` | string | Part of the background PNG data URL (printable ASCII characters); chunks joined in order give the full `data:image/png;base64,…` |
 
-Страница собирает чанки в `map.background` и рисует фон на canvas в координатах контейнера
-`(0, 0, width, height)` **под** спрайтами регионов, поэтому он панорамируется и масштабируется вместе
-с картой. Если спрайт недоступен (старая версия игры), сообщение не отправляется, и показывается
-цветовой фолбэк из токена `--map-bg`. Для совместимости принимается и легаси-форма с одним полем
-`icon`. Фон — часть статических ассетов, поэтому участвует в сравнении `AssetsEqual`.
+The page assembles the chunks into `map.background` and draws the background on the canvas in the
+container coordinates `(0, 0, width, height)` **under** the region sprites, so it pans and scales
+together with the map. If the sprite is unavailable (older game version), the message is not sent
+and a colour fallback from the `--map-bg` token is shown. For compatibility, the legacy form with a
+single `icon` field is also accepted. The background is part of the static assets, so it
+participates in the `AssetsEqual` comparison.
 
-### `map_landmarks` — раскладка меток локаций (игра → страница, один раз)
+### `map_landmarks` — location landmark layout (game → page, once)
 
-Формируется в [`StateSerializer.SerializeMapLandmarks`](../src/protocol/StateSerializer.cs:57).
-Отправляется один раз при появлении карты (и повторно после переподключения), в том же блоке, что и
-`map_assets`. Содержит только раскладку — спрайты идут отдельными сообщениями `map_landmark`.
+Built in [`StateSerializer.SerializeMapLandmarks`](../src/protocol/StateSerializer.cs:57).
+Sent once when the map appears (and again after a reconnect), in the same block as `map_assets`.
+Contains only the layout — sprites are sent in separate `map_landmark` messages.
 
 ```json
 {
-  "v": 1, "type": "map_landmarks",
+  "v": 1,
+  "type": "map_landmarks",
   "landmarks": [
-    { "id": "LMRK_BELLTOWER", "name": "Колокольня", "x": 1200.5, "y": 800.2, "w": 24, "h": 24,
+    { "id": "LMRK_BELLTOWER", "name": "Belltower", "x": 1200.5, "y": 800.2, "w": 24, "h": 24,
       "rotation": 0, "scaleX": 1, "scaleY": 1 }
   ]
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `landmarks[].id` | строка | Стабильный ID метки (`MapLandmark.mouseOverTooltip.titleKey`, например `LMRK_BELLTOWER`); совпадает с `map_landmark.id` и с `map_state.openLandmarks[]` |
-| `landmarks[].name` | строка | Локализованное название (`DelusionTextFiles.GetText` или fallback-таблица) |
-| `landmarks[].x` / `y` | число | Левый верхний угол экранного прямоугольника спрайта метки в системе координат с началом в левом верхнем углу (x вправо, y вниз), в тех же единицах, что `map_assets.width`/`height` |
-| `landmarks[].w` / `h` | число | Размер экранного прямоугольника спрайта метки |
-| `landmarks[].rotation` | число | `eulerZ` (у меток `0`) |
-| `landmarks[].scaleX` / `scaleY` | число | `localScale` (у меток `1`) |
+| `landmarks[].id` | string | Stable landmark ID (`MapLandmark.mouseOverTooltip.titleKey`, e.g. `LMRK_BELLTOWER`); matches `map_landmark.id` and `map_state.openLandmarks[]` |
+| `landmarks[].name` | string | Localized name (`DelusionTextFiles.GetText` or the fallback table) |
+| `landmarks[].x` / `y` | number | Top-left corner of the landmark sprite's screen rectangle in a coordinate system with the origin at the top-left corner (x right, y down), in the same units as `map_assets.width`/`height` |
+| `landmarks[].w` / `h` | number | Size of the landmark sprite's screen rectangle |
+| `landmarks[].rotation` | number | `eulerZ` (landmarks are `0`) |
+| `landmarks[].scaleX` / `scaleY` | number | `localScale` (landmarks are `1`) |
 
-### `map_landmark` — спрайт метки (игра → страница, один раз на метку)
+### `map_landmark` — landmark sprite (game → page, once per landmark)
 
-Формируется в [`StateSerializer.SerializeMapLandmark`](../src/protocol/StateSerializer.cs:73).
+Built in [`StateSerializer.SerializeMapLandmark`](../src/protocol/StateSerializer.cs:73).
 
 ```json
 { "v": 1, "type": "map_landmark", "id": "LMRK_BELLTOWER", "icon": "data:image/png;base64,…" }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `id` | строка | Идентификатор метки (связывает с `map_landmarks.landmarks[].id`) |
-| `icon` | строка | PNG data URL спрайта метки, ≤ 900 000 символов Base64 |
+| `id` | string | Landmark identifier (links to `map_landmarks.landmarks[].id`) |
+| `icon` | string | PNG data URL of the landmark sprite, ≤ 900 000 Base64 characters |
 
-### `map_player_icon` — спрайт маркера игрока (игра → страница, один раз)
+### `map_player_icon` — player marker sprite (game → page, once)
 
-Формируется в
-[`StateSerializer.SerializeMapPlayerIcon`](../src/protocol/StateSerializer.cs:113). Отправляется один
-раз при появлении карты (и повторно после переподключения), в том же блоке, что и `map_assets`.
-Содержит спрайт маркера игрока (`MapUserInterface.playerIcon`, красный квадрат с крестом) и его
-размер в координатах контейнера. Страница рисует спрайт **по центру** позиции игрока
-(`player.south`/`west`) размером `w×h`, поэтому маркер масштабируется вместе с картой и метками
-локаций. Если спрайт недоступен (старая версия игры), сообщение не отправляется, и рисуется
-фолбэк-кружок.
+Built in
+[`StateSerializer.SerializeMapPlayerIcon`](../src/protocol/StateSerializer.cs:113). Sent once when
+the map appears (and again after a reconnect), in the same block as `map_assets`. Contains the
+player marker sprite (`MapUserInterface.playerIcon`, a red square with a cross) and its size in
+container coordinates. The page draws the sprite **centred** on the player position
+(`player.south`/`west`) with size `w×h`, so the marker scales together with the map and the
+location landmarks. If the sprite is unavailable (older game version), the message is not sent and
+a fallback circle is drawn.
 
 ```json
 { "v": 1, "type": "map_player_icon", "icon": "data:image/png;base64,…", "w": 50, "h": 50 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `icon` | строка | PNG data URL спрайта маркера игрока, ≤ 900 000 символов Base64 |
-| `w` / `h` | число > 0 | Размер маркера в координатах контейнера (`playerIconRect.sizeDelta`, родитель `Map_Full`) |
+| `icon` | string | PNG data URL of the player marker sprite, ≤ 900 000 Base64 characters |
+| `w` / `h` | number > 0 | Marker size in container coordinates (`playerIconRect.sizeDelta`, parent `Map_Full`) |
 
-### `map_state` — состояние карты (игра → страница, при изменении и после переподключения)
+### `map_state` — map state (game → page, on change and after a reconnect)
 
-Формируется в [`StateSerializer.SerializeMapState`](../src/protocol/StateSerializer.cs:81).
+Built in [`StateSerializer.SerializeMapState`](../src/protocol/StateSerializer.cs:81).
 
 ```json
 {
-  "v": 1, "type": "map_state",
-  "open": ["hallowMid", "hallowEast", "hallowSouth", "pwyllNorth", "pwyllWest"],
-  "openLandmarks": ["LMRK_BELLTOWER", "LMRK_TOWER"],
-  "player": { "south": 0.5618456, "west": 0.50116897 },
+  "v": 1,
+  "type": "map_state",
+  "open": ["hallowMid", "hallowEast"],
+  "openLandmarks": ["LMRK_BELLTOWER"],
+  "player": { "south": 0.5618, "west": 0.5012 },
   "hasCompass": 1
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `open` | массив строк | `id` регионов с `activeSelf = true` (видимые на карте) |
-| `openLandmarks` | массив строк | `id` меток с `activeSelf = true` (видимые на карте). Необязательное: старый плагин его не шлёт, страница трактует отсутствие как пустой список |
-| `player.south` | число 0–1 | `GetPlayerMapPos.southPercentage` (доля по оси юг) |
-| `player.west` | число 0–1 | `GetPlayerMapPos.westPercentage` (доля по оси запад) |
-| `hasCompass` | целое | `MapUserInterface.hasCompass` (0/1) |
+| `open` | array of strings | `id` of regions with `activeSelf = true` (visible on the map) |
+| `openLandmarks` | array of strings | `id` of landmarks with `activeSelf = true` (visible on the map). Optional: an older plugin does not send it, and the page treats its absence as an empty list |
+| `player.south` | number 0–1 | `GetPlayerMapPos.southPercentage` (fraction along the south axis) |
+| `player.west` | number 0–1 | `GetPlayerMapPos.westPercentage` (fraction along the west axis) |
+| `hasCompass` | integer | `MapUserInterface.hasCompass` (0/1) |
 
-**Позиция игрока в координатах контейнера** (та же система, что у `regions[].x/y`):
+**Player position in container coordinates** (the same system as `regions[].x/y`):
 
 ```
-playerX = (1 - west) * width
-playerY = south * height
+x = (1 - west) × width
+y = south × height
 ```
 
-**Отрисовка регионов:** у всех регионов `Image.preserveAspect = true` и `type = Simple`, поэтому
-спрайт вписывается в слот `(x, y, w, h)` с сохранением пропорций (натуральный размер берётся из
-PNG). `south`/`west` валидны только после первого открытия карты за сессию (до этого — `0`).
+**Region rendering:** all regions have `Image.preserveAspect = true` and `type = Simple`, so the
+sprite is fitted into the slot `(x, y, w, h)` preserving proportions (the natural size is taken
+from the PNG). `south`/`west` are valid only after the map has been opened for the first time in
+the session (before that they are `0`).
 
-### `card_assets` — раскладка карточек предметов (игра → страница, один раз)
+### `card_assets` — item card layout (game → page, once)
 
-Формируется в [`StateSerializer.SerializeCardAssets`](../src/protocol/StateSerializer.cs:161).
-Отправляется один раз при появлении ассетов карточек (и повторно после переподключения). Содержит
-только список id спрайтов — сами спрайты идут отдельными сообщениями `card_asset`.
+Built in [`StateSerializer.SerializeCardAssets`](../src/protocol/StateSerializer.cs:161).
+Sent once when the card assets appear (and again after a reconnect). Contains only the list of
+sprite ids — the sprites themselves are sent in separate `card_asset` messages.
 
 ```json
-{ "v": 1, "type": "card_assets", "cacheKey": "dd-assets-1:0.5.0", "sprites": [ { "id": "slot" } ] }
+{
+  "v": 1,
+  "type": "card_assets",
+  "cacheKey": "dd-assets-1:0.5.0",
+  "sprites": [{ "id": "slot" }, { "id": "slot-active" }, { "id": "placeholder" }]
+}
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `cacheKey` | строка | Ключ кэша статических ассетов (см. «Рукопожатие ассетов»); `""` — старый плагин |
-| `sprites[].id` | строка | Идентификатор спрайта карточки (совпадает с `card_asset.id`): `slot`, `slot-active`, `placeholder`, `spell-placeholder`, `spell-locked` |
+| `cacheKey` | string | Static asset cache key (see "Asset handshake"); `""` — older plugin |
+| `sprites[].id` | string | Card sprite identifier (matches `card_asset.id`): `slot`, `slot-active`, `placeholder`, `spell-placeholder`, `spell-locked` |
 
-### `card_asset` — спрайт карточки (игра → страница, один раз на спрайт)
+### `card_asset` — card sprite (game → page, once per sprite)
 
-Формируется в [`StateSerializer.SerializeCardAsset`](../src/protocol/StateSerializer.cs:170).
+Built in [`StateSerializer.SerializeCardAsset`](../src/protocol/StateSerializer.cs:170).
 
 ```json
 { "v": 1, "type": "card_asset", "id": "slot", "icon": "data:image/png;base64,…" }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `id` | строка | Идентификатор спрайта (связывает с `card_assets.sprites[].id`) |
-| `icon` | строка | PNG data URL спрайта, ≤ 900 000 символов Base64 |
+| `id` | string | Sprite identifier (links to `card_assets.sprites[].id`) |
+| `icon` | string | PNG data URL of the sprite, ≤ 900 000 Base64 characters |
 
-Идентификаторы карточек (все — игровые UI-спрайты, извлекаются в рантайме через
-[`CardSpriteProvider`](../src/game-adapter/CardSpriteProvider.cs:1) и кешируются на игровой контекст):
+Card identifiers (all are in-game UI sprites, extracted at runtime via
+[`CardSpriteProvider`](../src/game-adapter/CardSpriteProvider.cs:1) and cached per game context):
 
-| `id` | Спрайт игры | Назначение |
+| `id` | Game sprite | Purpose |
 |---|---|---|
-| `slot` | `testButton` (70×70, Sliced) | фон ячейки карточки |
-| `slot-active` | `testButton_Selected` (70×70, Sliced) | подсветка активной ячейки |
-| `placeholder` | `IconUsable` | плейсхолдер пустой ячейки предмета |
-| `spell-placeholder` | `IconSpells` (`ICONS_25pix`, 25×25) | плейсхолдер пустой доступной ячейки заклинания |
-| `spell-locked` | `EmblemCross` (`ICONS_40pix`, 40×40) | крестик заблокированной ячейки заклинания |
+| `slot` | `testButton` (70×70, Sliced) | card slot background |
+| `slot-active` | `testButton_Selected` (70×70, Sliced) | active slot highlight |
+| `placeholder` | `IconUsable` | empty item slot placeholder |
+| `spell-placeholder` | `IconSpells` (`ICONS_25pix`, 25×25) | empty available spell slot placeholder |
+| `spell-locked` | `EmblemCross` (`ICONS_40pix`, 40×40) | locked spell slot cross |
 
-Спрайты `spell-placeholder` и `spell-locked` читаются из сетки заклинаний (`Tab2_Spells`) на той же
-странице экипировки. Если спрайт не найден (старая версия игры), страница откатывается на
-`placeholder` (для пустой ячейки) и на нарисованный в JS крестик (для заблокированной).
+The `spell-placeholder` and `spell-locked` sprites are read from the spell grid (`Tab2_Spells`) on
+the same equipment page. If a sprite is not found (older game version), the page falls back to
+`placeholder` (for an empty slot) and to a JS-drawn cross (for a locked one).
 
-### `journal_assets` — раскладка журнала (игра → страница, один раз)
+### `journal_assets` — journal layout (game → page, once)
 
-Формируется в [`StateSerializer.SerializeJournalAssets`](../src/protocol/StateSerializer.cs:161).
-Отправляется один раз при появлении ассетов журнала (и повторно после переподключения). Содержит
-только раскладку — спрайты идут отдельными сообщениями `journal_asset`.
+Built in [`StateSerializer.SerializeJournalAssets`](../src/protocol/StateSerializer.cs:161).
+Sent once when the journal assets appear (and again after a reconnect). Contains only the layout —
+sprites are sent in separate `journal_asset` messages.
 
 ```json
-{ "v": 1, "type": "journal_assets", "cacheKey": "dd-assets-1:0.5.0",
-  "frameWidth": 413, "frameHeight": 336, "tabs": [ { "id": "inventory" } ] }
+{
+  "v": 1,
+  "type": "journal_assets",
+  "cacheKey": "dd-assets-1:0.5.0",
+  "frameWidth": 413,
+  "frameHeight": 336,
+  "tabs": [{ "id": "inventory" }, { "id": "quest" }],
+  "labels": { "spells": "Spells", "usables": "Usables" }
+}
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `cacheKey` | строка | Ключ кэша статических ассетов (см. «Рукопожатие ассетов»); `""` — старый плагин |
-| `frameWidth` / `frameHeight` | число > 0 | Размер рамки журнала (соотношение сторон) |
-| `tabs[].id` | строка | Идентификатор вкладки (совпадает с `journal_asset.id`) |
+| `cacheKey` | string | Static asset cache key (see "Asset handshake"); `""` — older plugin |
+| `frameWidth` / `frameHeight` | number > 0 | Journal frame size (aspect ratio) |
+| `tabs[].id` | string | Tab identifier (matches `journal_asset.id`) |
+| `labels.spells` / `labels.usables` | string | Localized section captions; absent → empty strings (the page keeps its English fallback) |
 
-### `journal_asset` — спрайт журнала (игра → страница, один раз на спрайт)
+### `journal_asset` — journal sprite (game → page, once per sprite)
 
-Формируется в [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializer.cs:173).
+Built in [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializer.cs:173).
 
 ```json
 { "v": 1, "type": "journal_asset", "id": "frame", "icon": "data:image/png;base64,…" }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `id` | строка | Идентификатор спрайта: `frame` или id вкладки |
-| `icon` | строка | PNG data URL спрайта, ≤ 900 000 символов Base64 |
+| `id` | string | Sprite identifier: `frame` or a tab id |
+| `icon` | string | PNG data URL of the sprite, ≤ 900 000 Base64 characters |
 
-### `assets_hello` — рукопожатие ассетов (страница → игра)
+### `assets_hello` — asset handshake (page → game)
 
-Отправляется страницей **один раз на соединение**, сразу после статуса `connected` (при каждом новом
-соединении — заново). Сообщает игре, какие статические ассеты у страницы уже есть в кэше, чтобы игра
-не извлекала и не пересылала их. Разбирается в
+Sent by the page **once per connection**, right after the `connected` status (again on every new
+connection). Tells the game which static assets the page already has in its cache, so the game does
+not extract and resend them. Parsed in
 [`AssetsHello.TryParse`](../src/protocol/AssetCache.cs:83).
 
 ```json
-{ "v": 1, "type": "assets_hello", "cacheKey": "dd-assets-1:0.5.0", "have": ["map", "journal", "cards"] }
+{ "v": 1, "type": "assets_hello", "cacheKey": "dd-assets-1:0.5.0", "have": ["map", "cards"] }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `cacheKey` | строка | Ключ, под которым у страницы лежат ассеты (`""` — кэша нет) |
-| `have` | массив строк | Группы ассетов, реально имеющиеся в кэше для этого ключа: `map`, `journal`, `cards` |
+| `cacheKey` | string | Key under which the page stores the assets (`""` — no cache) |
+| `have` | array of strings | Asset groups actually present in the cache for this key: `map`, `journal`, `cards` |
 
-`have: []` (или отсутствие поля) означает, что страница не может пропустить ни одну группу — игра
-шлёт всё как обычно. Пустой `cacheKey` (`""`) не совпадёт с ключом игры, поэтому пересылка тоже
-гарантирована. Разбор терпим к порядку полей, пробелам и неизвестным полям; лимиты — строка ≤ 4096
-символов, ≤ 16 элементов `have`, имя группы ≤ 32 символов.
+`have: []` (or a missing field) means the page cannot skip any group — the game sends everything
+as usual. An empty `cacheKey` (`""`) will not match the game key, so the transfer is guaranteed
+too. Parsing is tolerant of field order, whitespace and unknown fields; limits — line ≤ 4096
+characters, ≤ 16 `have` elements, group name ≤ 32 characters.
 
-### `command` — команда ячейки (страница → игра)
+### `command` — slot command (page → game)
 
-Формируется в [`app.js`](../packages/dreaddelusion/page/app.js:3), разбирается в
-[`UseCommand`](../src/protocol/UseCommand.cs:7). Взаимодействие с карточкой предмета
-**двухшаговое**, с карточкой заклинания — **одношаговое**:
+Built in [`app.js`](../packages/dreaddelusion/page/app.js:3), parsed in
+[`UseCommand`](../src/protocol/UseCommand.cs:7). Interaction with an item card is **two-step**,
+with a spell card — **one-step**:
 
-- **`quick_select`** — первый тап по неактивной карточке предмета: делает ячейку текущей быстрой
-  ячейкой игры (игровой эффект, без использования предмета);
-- **`quick_use`** — тап по уже активной карточке предмета: использует предмет в текущей ячейке;
-- **`spell_select`** — тап по карточке заклинания: делает ячейку текущей быстрой ячейкой
-  заклинаний игры (`CharacterStats.spellQuickSlot`), без каста (MVP — только выбор слота).
+- **`quick_select`** — the first tap on an inactive item card: makes the slot the game's current
+  quick slot (a game effect, without using the item);
+- **`quick_use`** — a tap on an already active item card: uses the item in the current slot;
+- **`spell_select`** — a tap on a spell card: makes the slot the game's current spell quick slot
+  (`CharacterStats.spellQuickSlot`), without casting (MVP — slot selection only).
 
 ```json
 {
   "v": 1,
   "type": "command",
   "command": "quick_use",
-  "requestId": "3f2a…",
+  "requestId": "…",
   "index": 2,
   "itemId": "throwableKnife",
   "instanceId": "…",
@@ -400,129 +421,131 @@ PNG). `south`/`west` валидны только после первого от�
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `command` | строка | `quick_select` (сделать ячейку предмета активной), `quick_use` (использовать предмет) или `spell_select` (сделать ячейку заклинания активной) |
-| `requestId` | строка | Уникальный идентификатор запроса (для дедупликации и ответа) |
-| `index` | целое 0–5 | Индекс ячейки |
-| `itemId` | строка | Ожидаемый игровой идентификатор |
-| `instanceId` | строка | Ожидаемый идентификатор экземпляра |
-| `stateVersion` | целое ≥ 0 | Версия ячеек, на которой основана команда (`quickSlots.version` для предметов, `spellSlots.version` для заклинаний) |
-| `expiresAtMs` | целое | Unix-время в мс; после истечения команда отклоняется |
+| `command` | string | `quick_select` (make an item slot active), `quick_use` (use the item) or `spell_select` (make a spell slot active) |
+| `requestId` | string | Unique request identifier (for deduplication and the reply) |
+| `index` | integer 0–5 | Slot index |
+| `itemId` | string | Expected game identifier |
+| `instanceId` | string | Expected instance identifier |
+| `stateVersion` | integer ≥ 0 | Version of the slots the command is based on (`quickSlots.version` for items, `spellSlots.version` for spells) |
+| `expiresAtMs` | integer | Unix time in ms; after expiry the command is rejected |
 
-**Валидация на стороне плагина** ([`UseCommand.TryParse`](../src/protocol/UseCommand.cs:7)):
-`v == 1`, `type == "command"`, `command` — `quick_select`, `quick_use` или `spell_select`,
-непустые `requestId`/`itemId`/`instanceId`, `index` в диапазоне 0–5, `stateVersion ≥ 0`. При
-отсутствии `expiresAtMs` подставляется «сейчас + 5 с».
+**Plugin-side validation** ([`UseCommand.TryParse`](../src/protocol/UseCommand.cs:7)):
+`v == 1`, `type == "command"`, `command` is `quick_select`, `quick_use` or `spell_select`,
+non-empty `requestId`/`itemId`/`instanceId`, `index` in the range 0–5, `stateVersion ≥ 0`. If
+`expiresAtMs` is absent, "now + 5 s" is substituted.
 
-**Защита от повторов** ([`CommandDeduplicator`](../src/protocol/UseCommand.cs:29)): не более 32
-уникальных `requestId` за 10 секунд; повторный `requestId` отклоняется. Очередь команд ограничена
-32 элементами.
+**Replay protection** ([`CommandDeduplicator`](../src/protocol/UseCommand.cs:29)): at most 32
+unique `requestId`s per 10 seconds; a repeated `requestId` is rejected. The command queue is
+limited to 32 elements.
 
-### `command_result` — результат команды (игра → страница)
+### `command_result` — command result (game → page)
 
-Формируется в [`CompanionRuntime.Process`](../src/application/CompanionRuntime.cs:24).
+Built in [`CompanionRuntime.Process`](../src/application/CompanionRuntime.cs:24).
 
 ```json
-{ "v": 1, "type": "command_result", "requestId": "3f2a…", "ok": true, "reason": null }
+{ "v": 1, "type": "command_result", "requestId": "…", "ok": true, "reason": null }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `requestId` | строка | Идентификатор исходной команды |
-| `ok` | bool | Успешно ли выполнено действие |
-| `reason` | строка или `null` | Причина отказа (`"rejected"`) |
+| `requestId` | string | Identifier of the original command |
+| `ok` | bool | Whether the action was performed successfully |
+| `reason` | string or `null` | Rejection reason (`"rejected"`) |
 
-При `ok:false` страница откатывает оптимистичную подсветку к фактической активной ячейке игры:
-для `quick_select` — [`rollbackSelection`](../packages/dreaddelusion/page/inventory-view.js:211),
-для `spell_select` — [`rollbackSpellSelection`](../packages/dreaddelusion/page/inventory-view.js:221).
-Так ряд карточек не остаётся рассинхронизированным с игрой, если команда отклонена.
+On `ok:false` the page rolls the optimistic highlight back to the game's actual active slot: for
+`quick_select` — [`rollbackSelection`](../packages/dreaddelusion/page/inventory-view.js:211), for
+`spell_select` — [`rollbackSpellSelection`](../packages/dreaddelusion/page/inventory-view.js:221).
+This way the card row does not stay out of sync with the game if the command is rejected.
 
-### `dd_status` — статус (зарезервировано)
+### `dd_status` — status (reserved)
 
-Страница умеет принимать сообщение `dd_status` со статусом `loading` / `ready` / `unavailable`
-(см. [`protocol.js`](../packages/dreaddelusion/page/protocol.js:8)), но текущий плагин его **не
-отправляет**. Тип оставлен для совместимости.
+The page can accept a `dd_status` message with the status `loading` / `ready` / `unavailable` (see
+[`protocol.js`](../packages/dreaddelusion/page/protocol.js:8)), but the current plugin **does not
+send** it. The type is kept for compatibility.
 
-## Рукопожатие ассетов
+## Asset handshake
 
-Ключ кэша игры — `AssetCache.Generation + ":" + PluginVersion` (например `dd-assets-1:0.5.0`).
-`Generation` (`dd-assets-1`) инкрементируется при изменении логики извлечения или набора ассетов;
-`PluginVersion` — текущая версия плагина, поэтому **обновление компаньона автоматически инвалидирует
-кэш страницы**. Ключ передаётся в каждом сообщении `map_assets`/`journal_assets`/`card_assets` и
-эхо-возвращается страницей в `assets_hello`.
+The game cache key is `AssetCache.Generation + ":" + PluginVersion` (e.g. `dd-assets-1:0.5.0`).
+`Generation` (`dd-assets-1`) is incremented when the extraction logic or the asset set changes;
+`PluginVersion` is the current plugin version, so **updating the companion automatically
+invalidates the page cache**. The key is sent in every `map_assets`/`journal_assets`/`card_assets`
+message and echoed back by the page in `assets_hello`.
 
-Игра пропускает извлечение и отправку группы, если `assets_hello.cacheKey` совпал с её ключом и
-группа есть в `have`. Динамическое состояние (`map_state`, `dd_state`) при этом отправляется всегда.
+The game skips extracting and sending a group if `assets_hello.cacheKey` matches its key and the
+group is in `have`. Dynamic state (`map_state`, `dd_state`) is still always sent.
 
-**Grace-период.** После подключения игра ждёт `assets_hello` 1500 мс. Если он не пришёл за это
-время, страница считается «старой» и ассеты отправляются как раньше. При получении `assets_hello`
-решение принимается немедленно. Состояние рукопожатия сбрасывается при смене эпохи соединения
-(`ConnectionEpoch`), то есть при каждом переподключении.
+**Grace period.** After connecting, the game waits 1500 ms for `assets_hello`. If it does not
+arrive within that time, the page is considered "old" and the assets are sent as before. When
+`assets_hello` is received, the decision is made immediately. The handshake state is reset when
+the connection epoch changes (`ConnectionEpoch`), i.e. on every reconnect.
 
-| Сторона | Поведение |
+| Side | Behaviour |
 |---|---|
-| Старая страница (не шлёт `assets_hello`) | Grace-период истекает → полная пересылка ассетов |
-| Старый плагин (не шлёт `cacheKey`) | Страница не может пропустить пересылку; кэш сохраняется под `""`, который не совпадёт с ключом игры → полная пересылка |
+| Old page (does not send `assets_hello`) | The grace period expires → full asset transfer |
+| Old plugin (does not send `cacheKey`) | The page cannot skip the transfer; the cache is stored under `""`, which will not match the game key → full transfer |
 
-## Валидация на странице
+## Page-side validation
 
-[`DDProtocol.parse`](../packages/dreaddelusion/page/protocol.js:68) возвращает один из видов:
+[`DDProtocol.parse`](../packages/dreaddelusion/page/protocol.js:68) returns one of the kinds:
 
-| Вид | Когда |
+| Kind | When |
 |---|---|
-| `error` | Невалидный JSON, неверная версия, нарушение типов/диапазонов |
-| `ignore` | Неизвестный `type` или неизвестный статус |
-| `status` | Корректный `dd_status` |
-| `state` | Корректный `dd_state` |
-| `map_assets` | Корректный `map_assets` |
-| `map_asset` | Корректный `map_asset` |
-| `map_background` | Корректный `map_background` |
-| `map_landmarks` | Корректный `map_landmarks` |
-| `map_landmark` | Корректный `map_landmark` |
-| `map_player_icon` | Корректный `map_player_icon` |
-| `map_state` | Корректный `map_state` |
-| `card_assets` | Корректный `card_assets` |
-| `card_asset` | Корректный `card_asset` |
+| `error` | Invalid JSON, wrong version, type/range violation |
+| `ignore` | Unknown `type` or unknown status |
+| `status` | Valid `dd_status` |
+| `state` | Valid `dd_state` |
+| `map_assets` | Valid `map_assets` |
+| `map_asset` | Valid `map_asset` |
+| `map_background` | Valid `map_background` |
+| `map_landmarks` | Valid `map_landmarks` |
+| `map_landmark` | Valid `map_landmark` |
+| `map_player_icon` | Valid `map_player_icon` |
+| `map_state` | Valid `map_state` |
+| `card_assets` | Valid `card_assets` |
+| `card_asset` | Valid `card_asset` |
 
-Проверки `dd_state`: `seq` — безопасное целое ≥ 0; `play` — bool; `quickSlots.version` — безопасное
-целое; `slots` — массив из 6 элементов; `activeIndex` — `null` или 0–5; `icon` — только
-`data:image/png;base64,…` (внешние URL отклоняются). Поле `resources` не разбирается и не
-валидируется.
+`dd_state` checks: `seq` — a safe integer ≥ 0; `play` — bool; `quickSlots.version` — a safe
+integer; `slots` — an array of 6 elements; `activeIndex` — `null` or 0–5; `icon` — only
+`data:image/png;base64,…` (external URLs are rejected). The `resources` field is not parsed or
+validated.
 
-`spellSlots` разбирается так же, как `quickSlots` ([`parseSpellSlots`](../packages/dreaddelusion/page/protocol.js:134)):
-`available` — bool, `version` — безопасное целое, `slots` — массив из 6 элементов, `activeIndex` —
-0–5, `availableCount` — целое 0–6. Отсутствие поля трактуется как «старый плагин» (карточки
-заклинаний недоступны), а не как ошибка.
+`spellSlots` is parsed the same way as `quickSlots`
+([`parseSpellSlots`](../packages/dreaddelusion/page/protocol.js:134)): `available` — bool,
+`version` — a safe integer, `slots` — an array of 6 elements, `activeIndex` — 0–5,
+`availableCount` — an integer 0–6. A missing field is treated as "old plugin" (spell cards
+unavailable), not as an error.
 
-Проверки карты: `map_assets` — `width`/`height` конечны и > 0, `regions[]` с непустым `id` и
-конечными `x/y/w/h` (`w/h > 0`), `rotation`/`scaleX`/`scaleY`; `map_asset` — непустой `id` и `icon`
-(тот же формат, что у иконок ячеек); `map_background` — `index`/`total` (целые, `0 ≤ index < total`) и
-непустой `data` из печатных ASCII-символов (либо легаси `icon` того же формата, что у иконок);
-`map_player_icon` — `icon` (тот же формат, что у иконок ячеек) и конечные `w`/`h` (`> 0`);
-`map_state` — `open` массив строк, `player.south`/`west` числа 0–1, `hasCompass` 0/1.
+Map checks: `map_assets` — `width`/`height` finite and > 0, `regions[]` with a non-empty `id` and
+finite `x/y/w/h` (`w/h > 0`), `rotation`/`scaleX`/`scaleY`; `map_asset` — a non-empty `id` and
+`icon` (the same format as slot icons); `map_background` — `index`/`total` (integers,
+`0 ≤ index < total`) and a non-empty `data` of printable ASCII characters (or the legacy `icon` of
+the same format as icons); `map_player_icon` — `icon` (the same format as slot icons) and finite
+`w`/`h` (`> 0`); `map_state` — `open` an array of strings, `player.south`/`west` numbers 0–1,
+`hasCompass` 0/1.
 
-Проверки карточек: `card_assets` — `sprites` массив записей с непустым `id`; `card_asset` —
-непустой `id` и `icon` (тот же формат, что у иконок ячеек).
+Card checks: `card_assets` — `sprites` an array of records with a non-empty `id`; `card_asset` — a
+non-empty `id` and `icon` (the same format as slot icons).
 
-Поле `cacheKey` в `map_assets`/`journal_assets`/`card_assets` необязательно: отсутствие или нестроковое
-значение трактуется как `""` (старый плагин), а не как ошибка.
+The `cacheKey` field in `map_assets`/`journal_assets`/`card_assets` is optional: its absence or a
+non-string value is treated as `""` (older plugin), not as an error.
 
-Проверки меток **мягкие** (не роняют кадр): `map_landmarks` — `landmarks` необязателен; запись с
-непустым `id`, конечными `x/y/w/h` (`w/h > 0`) и конечными `rotation`/`scaleX`/`scaleY` принимается,
-иначе пропускается; `name` необязателен (по умолчанию пустая строка). `map_landmark` — непустой `id`
-и `icon` (тот же формат, что у иконок ячеек). В `map_state` `openLandmarks` необязателен, нестроковые
-элементы отбрасываются.
+Landmark checks are **lenient** (they do not drop the frame): `map_landmarks` — `landmarks` is
+optional; a record with a non-empty `id`, finite `x/y/w/h` (`w/h > 0`) and finite
+`rotation`/`scaleX`/`scaleY` is accepted, otherwise it is skipped; `name` is optional (defaults to
+an empty string). `map_landmark` — a non-empty `id` and `icon` (the same format as slot icons). In
+`map_state`, `openLandmarks` is optional and non-string elements are dropped.
 
-## Версионирование
+## Versioning
 
-Поле `v` фиксирует версию протокола. При несовпадении сообщение отклоняется, а страница показывает
-«Ошибка протокола или несовместимая версия». Для обратной совместимости отсутствие `quickSlots`
-или `spellSlots` трактуется как «старый плагин» (соответствующие ячейки недоступны), а не как
-ошибка.
+The `v` field fixes the protocol version. On a mismatch the message is rejected and the page shows
+"Protocol error or incompatible version". For backward compatibility, the absence of `quickSlots`
+or `spellSlots` is treated as "old plugin" (the corresponding slots are unavailable), not as an
+error.
 
-## Примеры
+## Examples
 
-Полный набор примеров сообщений — в
-[`preview/sample.txt`](../packages/dreaddelusion/preview/sample.txt:1). Он используется офлайн-тестом
-страницы.
+A full set of message examples is in
+[`preview/sample.txt`](../packages/dreaddelusion/preview/sample.txt:1). It is used by the offline
+page test.

@@ -318,7 +318,7 @@ static class ReaderTests
     }
 
     // ST-16: the spell row reads the six eqpSpells cards, the active spell quick-slot
-    // (CharacterStats.spellQuickSlot) and the number of slots unlocked by the "Колдовство" (casting)
+    // (CharacterStats.spellQuickSlot) and the number of slots unlocked by the "Casting" (casting)
     // skill: 1 + clamp(floor(casting / 10) - 1, 0, 5). A missing or wrong-length array degrades to
     // an unavailable snapshot instead of throwing.
     private static void SpellSlotsRead()
@@ -333,9 +333,9 @@ static class ReaderTests
         {
             eqpSpells = new ItemInstance?[]
             {
-                Spell("spell-home", "SPELL_HOME", "Возвращение домой", "Rare", 1),
+                Spell("spell-home", "SPELL_HOME", "Return Home", "Rare", 1),
                 null,
-                Spell("spell-charm", "SPELL_CHARM", "Обольщение", "Common", 1),
+                Spell("spell-charm", "SPELL_CHARM", "Charm", "Common", 1),
                 null, null, null
             }
         };
@@ -346,9 +346,9 @@ static class ReaderTests
         var read = spells!;
         Check(read.Slots.Count == 6, "six spell slots must be read");
         Check(read.Slots[0]!.InstanceId == "spell-home" && read.Slots[0]!.ItemId == "SPELL_HOME"
-            && read.Slots[0]!.Name == "Возвращение домой" && read.Slots[0]!.Rarity == "Rare", "first spell must be read");
+            && read.Slots[0]!.Name == "Return Home" && read.Slots[0]!.Rarity == "Rare", "first spell must be read");
         Check(read.Slots[1] == null, "an empty spell slot must stay null");
-        Check(read.Slots[2]!.Name == "Обольщение", "third spell must be read");
+        Check(read.Slots[2]!.Name == "Charm", "third spell must be read");
         Check(read.ActiveIndex == 2, "the active spell quick-slot must be read");
         Check(read.AvailableCount == 4, "casting 40 must unlock 4 slots");
 

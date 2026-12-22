@@ -133,7 +133,7 @@
       bridgeStatus: function (status) {
         if (status !== "connected") {
           connected = false; seq = -1;
-          publish("waiting", null, null, status === "port_busy" ? "Порт занят" : "");
+          publish("waiting", null, null, status === "port_busy" ? "Port busy" : "");
         } else if (!connected) {
           connected = true; seq = -1; publish("loading", null);
         }

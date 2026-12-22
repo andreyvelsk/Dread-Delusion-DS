@@ -74,7 +74,7 @@ static class MapTests
     private static void Comparer()
     {
         var region = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1, 2, 3, 4, 0, 1, 1);
-        var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
+        var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Belltower", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
         var a = new MapSnapshot(4500, 4500, new[] { region }, new[] { landmark },
             new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5, 0.5, 1);
         Check(!MapSnapshotComparer.AssetsEqual(a, a with { Background = "data:image/png;base64,BBBB" }), "background change must be detected");
@@ -92,7 +92,7 @@ static class MapTests
         Check(!MapSnapshotComparer.AssetsEqual(a, a with { Width = 100 }), "container change must be detected");
         // Landmarks are part of the static assets; open landmarks are part of the dynamic state.
         Check(!MapSnapshotComparer.AssetsEqual(a, a with { Landmarks = Array.Empty<MapLandmarkAsset>() }), "landmark removal must be detected");
-        Check(!MapSnapshotComparer.AssetsEqual(a, a with { Landmarks = new[] { landmark with { Name = "Другое" } } }), "landmark name change must be detected");
+        Check(!MapSnapshotComparer.AssetsEqual(a, a with { Landmarks = new[] { landmark with { Name = "Other" } } }), "landmark name change must be detected");
         Check(!MapSnapshotComparer.AssetsEqual(a, a with { Landmarks = new[] { landmark with { X = 9 } } }), "landmark layout change must be detected");
         Check(MapSnapshotComparer.AssetsEqual(a, a with { OpenLandmarks = new[] { "LMRK_FARM" } }), "open landmarks must not affect assets");
         Check(MapSnapshotComparer.StateEquals(a, a with { Landmarks = Array.Empty<MapLandmarkAsset>() }), "landmarks must not affect state");
@@ -102,7 +102,7 @@ static class MapTests
     private static void Serializer()
     {
         var region = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1057.5, 745.5, 975, 975, 0, 1, 1);
-        var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 2145, 2208, 150, 150, 0, 1, 1);
+        var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Belltower", "data:image/png;base64,AAAA", 2145, 2208, 150, 150, 0, 1, 1);
         var snapshot = new MapSnapshot(4500, 4500, new[] { region }, new[] { landmark },
             new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5618, 0.5012, 1);
         using var assets = JsonDocument.Parse(StateSerializer.SerializeMapAssets(snapshot));
@@ -123,7 +123,7 @@ static class MapTests
         Check(landmarks.RootElement.GetProperty("type").GetString() == "map_landmarks", "landmarks type");
         var l = landmarks.RootElement.GetProperty("landmarks")[0];
         Check(l.GetProperty("id").GetString() == "LMRK_BELLTOWER", "landmark id");
-        Check(l.GetProperty("name").GetString() == "Колокольня", "landmark name");
+        Check(l.GetProperty("name").GetString() == "Belltower", "landmark name");
         Check(l.GetProperty("x").GetDouble() == 2145, "landmark x");
         Check(l.GetProperty("y").GetDouble() == 2208, "landmark y");
         Check(l.GetProperty("w").GetDouble() == 150 && l.GetProperty("h").GetDouble() == 150, "landmark size");
@@ -248,7 +248,7 @@ static class MapTests
         Check(landmarks!.Count == 1, "one landmark");
         var asset = landmarks[0];
         Check(asset.Id == "LMRK_BELLTOWER", "landmark id from titleKey");
-        Check(asset.Name == "Колокольня", "landmark name from fallback table");
+        Check(asset.Name == "Belltower", "landmark name from fallback table");
         Check(Math.Abs(asset.X - 2145) < 0.001 && Math.Abs(asset.Y - 2208) < 0.001, "landmark layout");
         Check(asset.W == 150 && asset.H == 150, "landmark sprite size");
         Check(asset.Icon.StartsWith("data:image/png;base64,"), "landmark icon");
@@ -265,10 +265,10 @@ static class MapTests
 
         // Localization: DelusionTextFiles overrides the fallback name.
         DelusionTextFiles.instance = new DelusionTextFiles();
-        DelusionTextFiles.instance.texts["LMRK_BELLTOWER"] = "Локализованная Колокольня";
+        DelusionTextFiles.instance.texts["LMRK_BELLTOWER"] = "Localized Belltower";
         provider.Clear();
         var localized = provider.TryRead(mapUI, 1);
-        Check(localized != null && localized[0].Name == "Локализованная Колокольня", "localized name must win");
+        Check(localized != null && localized[0].Name == "Localized Belltower", "localized name must win");
         DelusionTextFiles.instance = null;
 
         provider.Clear();

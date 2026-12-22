@@ -1,224 +1,225 @@
-# Архитектура
+# Architecture
 
-Компаньон разделён на две независимые части, которые общаются по локальному TCP-соединению
-строками JSON:
+The companion is split into two independent parts that communicate over a local TCP connection
+using JSON lines:
 
-- **игровой плагин** — работает внутри Dread Delusion (Unity IL2CPP, BepInEx 6);
-- **страница** — работает в WebView DroidDeck на нижнем экране.
+- **game plugin** — runs inside Dread Delusion (Unity IL2CPP, BepInEx 6);
+- **page** — runs in the DroidDeck WebView on the bottom screen.
 
-Между ними стоит **мост DroidDeck** (`CompanionBridge`), который слушает TCP-порт и передаёт
-сообщения в обе стороны.
+Between them sits the **DroidDeck bridge** (`CompanionBridge`), which listens on the TCP port and
+relays messages in both directions.
 
-## Компоненты
+## Components
 
-### Игровой плагин (`src/`)
+### Game plugin (`src/`)
 
-| Компонент | Файл | Ответственность |
+| Component | File | Responsibility |
 |---|---|---|
-| `CompanionPlugin` | [`src/CompanionPlugin.cs`](../src/CompanionPlugin.cs:1) | Точка входа BepInEx, установка Harmony-патчей, чтение окружения |
-| `CompanionRuntime` | [`src/application/CompanionRuntime.cs`](../src/application/CompanionRuntime.cs:1) | Очередь команд, дедупликация, публикация снимков |
-| `DreadDelusionV1Reader` | [`src/game-adapter/DreadDelusionV1Reader.cs`](../src/game-adapter/DreadDelusionV1Reader.cs:1) | Чтение состояния игры и выполнение команд |
-| `QuickSlotSpriteProvider` | [`src/game-adapter/QuickSlotSpriteProvider.cs`](../src/game-adapter/QuickSlotSpriteProvider.cs:1) | Извлечение иконок из Unity-спрайтов + кеш |
-| `CardSpriteProvider` | [`src/game-adapter/CardSpriteProvider.cs`](../src/game-adapter/CardSpriteProvider.cs:1) | Извлечение спрайтов карточек (фон слота `testButton`, подсветка `testButton_Selected`, плейсхолдеры `IconUsable`/`IconSpells`, крестик `EmblemCross`) + кеш |
-| `MapSpriteProvider` | [`src/game-adapter/MapSpriteProvider.cs`](../src/game-adapter/MapSpriteProvider.cs:17) | Извлечение спрайтов и раскладки регионов карты + кеш |
-| `MapLayout` / `SpritePixelReader` / `PixelResampler` | [`src/game-adapter/`](../src/game-adapter/) | Раскладка региона, чтение пикселей спрайта, даунскейл |
-| `PngEncoder` | [`src/game-adapter/PngEncoder.cs`](../src/game-adapter/PngEncoder.cs:1) | Кодирование RGBA в PNG data URL |
-| `TcpLineClient` | [`src/transport/TcpLineClient.cs`](../src/transport/TcpLineClient.cs:1) | TCP-клиент, построчный фрейминг, переподключение |
-| `StateSerializer` | [`src/protocol/StateSerializer.cs`](../src/protocol/StateSerializer.cs:1) | Сериализация снимка в JSON |
-| `UseCommand` / `CommandDeduplicator` | [`src/protocol/UseCommand.cs`](../src/protocol/UseCommand.cs:1) | Разбор команд и защита от повторов |
-| `AssetCache` / `AssetsHello` | [`src/protocol/AssetCache.cs`](../src/protocol/AssetCache.cs:1) | Ключ кэша статических ассетов и разбор рукопожатия `assets_hello` |
-| `ResourceSnapshot` / `QuickSlotSnapshot` / `SpellSlotSnapshot` | [`src/domain/`](../src/domain/) | Модели состояния (ресурсы, ячейки предметов, ячейки заклинаний) |
-| `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Модель карты и раздельное сравнение ассетов/состояния |
-| `CardSnapshot` | [`src/domain/CardSnapshot.cs`](../src/domain/CardSnapshot.cs:1) | Модель спрайтов карточек (предметы и заклинания: фон слота, подсветка, плейсхолдеры, крестик) |
-| `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Структурное сравнение снимков |
+| `CompanionPlugin` | [`src/CompanionPlugin.cs`](../src/CompanionPlugin.cs:1) | BepInEx entry point, Harmony patch installation, environment reading |
+| `CompanionRuntime` | [`src/application/CompanionRuntime.cs`](../src/application/CompanionRuntime.cs:1) | Command queue, deduplication, snapshot publishing |
+| `DreadDelusionV1Reader` | [`src/game-adapter/DreadDelusionV1Reader.cs`](../src/game-adapter/DreadDelusionV1Reader.cs:1) | Reading the game state and executing commands |
+| `QuickSlotSpriteProvider` | [`src/game-adapter/QuickSlotSpriteProvider.cs`](../src/game-adapter/QuickSlotSpriteProvider.cs:1) | Extracting icons from Unity sprites + cache |
+| `CardSpriteProvider` | [`src/game-adapter/CardSpriteProvider.cs`](../src/game-adapter/CardSpriteProvider.cs:1) | Extracting card sprites (slot background `testButton`, highlight `testButton_Selected`, placeholders `IconUsable`/`IconSpells`, cross `EmblemCross`) + cache |
+| `MapSpriteProvider` | [`src/game-adapter/MapSpriteProvider.cs`](../src/game-adapter/MapSpriteProvider.cs:17) | Extracting map region sprites and layout + cache |
+| `MapLayout` / `SpritePixelReader` / `PixelResampler` | [`src/game-adapter/`](../src/game-adapter/) | Region layout, sprite pixel reading, downscale |
+| `PngEncoder` | [`src/game-adapter/PngEncoder.cs`](../src/game-adapter/PngEncoder.cs:1) | Encoding RGBA into a PNG data URL |
+| `TcpLineClient` | [`src/transport/TcpLineClient.cs`](../src/transport/TcpLineClient.cs:1) | TCP client, line framing, reconnect |
+| `StateSerializer` | [`src/protocol/StateSerializer.cs`](../src/protocol/StateSerializer.cs:1) | Serializing the snapshot to JSON |
+| `UseCommand` / `CommandDeduplicator` | [`src/protocol/UseCommand.cs`](../src/protocol/UseCommand.cs:1) | Command parsing and replay protection |
+| `AssetCache` / `AssetsHello` | [`src/protocol/AssetCache.cs`](../src/protocol/AssetCache.cs:1) | Static asset cache key and `assets_hello` handshake parsing |
+| `ResourceSnapshot` / `QuickSlotSnapshot` / `SpellSlotSnapshot` | [`src/domain/`](../src/domain/) | State models (resources, item slots, spell slots) |
+| `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Map model and separate asset/state comparison |
+| `CardSnapshot` | [`src/domain/CardSnapshot.cs`](../src/domain/CardSnapshot.cs:1) | Card sprite model (items and spells: slot background, highlight, placeholders, cross) |
+| `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Structural snapshot comparison |
 
-### Страница (`packages/dreaddelusion/page/`)
+### Page (`packages/dreaddelusion/page/`)
 
-| Компонент | Файл | Ответственность |
+| Component | File | Responsibility |
 |---|---|---|
-| `DDProtocol` | [`page/protocol.js`](../packages/dreaddelusion/page/protocol.js:1) | Разбор и валидация входящих сообщений |
-| `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Состояние страницы, порядок `seq`, статусы, данные карты; `hydrate`/`onAssets`/`assetsSnapshot` для кэша ассетов |
-| `DDAssetCache` | [`page/asset-cache.js`](../packages/dreaddelusion/page/asset-cache.js:1) | IndexedDB-кэш статических ассетов (одна запись `current`) |
-| `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Легаси-список ячеек (используется только тестами страницы) |
-| `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Две строки карточек: заклинания (6 ячеек; заблокировано / пусто / заклинание / активно) и предметы (6 ячеек; пусто / предмет / активная) |
-| `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas-отрисовка карты, зум/пан |
-| `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Подключение к `window.droiddeck` |
-| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Связывание: создание store, вкладки, отправка `quick_select`/`quick_use`/`spell_select` |
+| `DDProtocol` | [`page/protocol.js`](../packages/dreaddelusion/page/protocol.js:1) | Parsing and validation of incoming messages |
+| `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Page state, `seq` ordering, statuses, map data; `hydrate`/`onAssets`/`assetsSnapshot` for the asset cache |
+| `DDAssetCache` | [`page/asset-cache.js`](../packages/dreaddelusion/page/asset-cache.js:1) | IndexedDB cache of static assets (a single `current` record) |
+| `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Legacy slot list (used only by the page tests) |
+| `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Two card rows: spells (6 slots; locked / empty / spell / active) and items (6 slots; empty / item / active) |
+| `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas map rendering, zoom/pan |
+| `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Connection to `window.droiddeck` |
+| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Wiring: store creation, tabs, sending `quick_select`/`quick_use`/`spell_select` |
 
-## Поток данных
+## Data flow
 
-### Публикация состояния (игра → страница)
+### State publishing (game → page)
 
 ```
 DelusionStats.SlowUpdate (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnStats
        └─ DreadDelusionV1Reader.Read
-            ├─ characterStats → health / magic / stamina (страница их игнорирует)
-            ├─ DelusionEquipment.eqpUseables → 6 ячеек предметов (+ Item.isStackable)
-            │    └─ QuickSlotSpriteProvider.TryGetDataUrl (кеш)
-            └─ DelusionEquipment.eqpSpells → 6 ячеек заклинаний
+            ├─ characterStats → health / magic / stamina (the page ignores them)
+            ├─ DelusionEquipment.eqpUseables → 6 item slots (+ Item.isStackable)
+            │    └─ QuickSlotSpriteProvider.TryGetDataUrl (cache)
+            └─ DelusionEquipment.eqpSpells → 6 spell slots
                  ├─ CharacterStats.spellQuickSlot → activeIndex
                  ├─ CharacterStats.casting → availableCount
-                 └─ QuickSlotSpriteProvider.TryGetDataUrl (кеш)
+                 └─ QuickSlotSpriteProvider.TryGetDataUrl (cache)
        └─ CompanionRuntime.Publish
-            ├─ ResourceSnapshotComparer.StructuralEquals  (нет изменений → выход)
-            ├─ стабилизация версий ячеек предметов и заклинаний
+            ├─ ResourceSnapshotComparer.StructuralEquals  (no changes → exit)
+            ├─ stabilization of item and spell slot versions
             └─ StateSerializer.Serialize → TcpLineClient.Publish (latest-wins)
 ```
 
-`TcpLineClient` держит только **последний** снимок и отправляет его в фоновом потоке. Промежуточные
-снимки не накапливаются. Снимок отправляется **сразу при изменении** (без окна частоты), поэтому
-страница получает максимально свежие значения. Чтение выполняется на каждом игровом тике — оно
-дешёвое, так как иконки закешированы, а идентичные снимки не сериализуются.
+`TcpLineClient` keeps only the **last** snapshot and sends it on a background thread. Intermediate
+snapshots are not accumulated. A snapshot is sent **immediately on change** (no rate window), so
+the page receives the freshest values. Reading runs on every game tick — it is cheap because icons
+are cached and identical snapshots are not serialized.
 
-### Поток данных заклинаний (игра → страница)
+### Spell data flow (game → page)
 
 ```
 DreadDelusionV1Reader.ReadSpells (Unity main thread)
-  ├─ DelusionEquipment.eqpSpells → 6 ячеек (QuickSlotItem)
-  │    └─ QuickSlotSpriteProvider.TryGetDataUrl (кеш, ReturnItemSprite)
+  ├─ DelusionEquipment.eqpSpells → 6 slots (QuickSlotItem)
+  │    └─ QuickSlotSpriteProvider.TryGetDataUrl (cache, ReturnItemSprite)
   ├─ CharacterStats.spellQuickSlot → activeIndex
   └─ CharacterStats.casting → availableCount = 1 + clamp(floor(casting/10) − 1, 0, 5)
-       └─ SpellSlotSnapshot.Create (валидация инвариантов)
+       └─ SpellSlotSnapshot.Create (invariant validation)
 CompanionRuntime.Publish
-  ├─ ResourceSnapshotComparer.SpellSlotsEqual  (нет изменений → версия не растёт)
-  ├─ отдельный счётчик версии заклинаний (_spellVersion)
+  ├─ ResourceSnapshotComparer.SpellSlotsEqual  (no changes → version does not grow)
+  ├─ separate spell version counter (_spellVersion)
   └─ StateSerializer.Serialize → dd_state.spellSlots → TcpLineClient.Publish
-Страница
-  └─ DDProtocol.parseSpellSlots → DDStore.state.spellSlots → DDInventoryView (строка заклинаний)
+Page
+  └─ DDProtocol.parseSpellSlots → DDStore.state.spellSlots → DDInventoryView (spell row)
 ```
 
-Заклинания идут в том же снимке `dd_state`, что и предметы, но с **отдельным счётчиком версии**
-(`spellSlots.version`): изменение заклинаний не сдвигает `quickSlots.version` и наоборот. Подробнее
-о чтении: [`game-adapter.md`](game-adapter.md); о формате: [`protocol.md`](protocol.md).
+Spells travel in the same `dd_state` snapshot as items, but with a **separate version counter**
+(`spellSlots.version`): a spell change does not bump `quickSlots.version` and vice versa. More on
+reading: [`game-adapter.md`](game-adapter.md); on the format: [`protocol.md`](protocol.md).
 
-### Публикация карты (игра → страница)
+### Map publishing (game → page)
 
 ```
 DelusionStats.SlowUpdate (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnStats
        └─ DreadDelusionV1Reader.ReadMap
             ├─ DelusionBooks.mapUI → MapSpriteProvider.TryRead
-            │    ├─ ассеты (спрайты + раскладка) — извлекаются один раз, кеш по contextId
-            │    └─ activeSelf регионов → open
+            │    ├─ assets (sprites + layout) — extracted once, cached by contextId
+            │    └─ activeSelf of regions → open
             └─ GetPlayerMapPos → south / west; mapUI.hasCompass
        └─ CompanionRuntime.PublishMap
-            ├─ MapSnapshotComparer.AssetsEqual  (нет изменений → ассеты не шлются)
+            ├─ MapSnapshotComparer.AssetsEqual  (no changes → assets are not sent)
             │    └─ StateSerializer.SerializeMapAssets + SerializeMapAsset → TcpLineClient.Send
-            └─ MapSnapshotComparer.StateEquals  (нет изменений → состояние не шлётся)
+            └─ MapSnapshotComparer.StateEquals  (no changes → state is not sent)
                  └─ StateSerializer.SerializeMapState → TcpLineClient.Send
 ```
 
-Ассеты карты (`map_assets` + `map_asset`) уходят один раз при появлении карты и повторно после
-переподключения; состояние (`map_state`) — при изменении и тоже повторно после переподключения.
-Подробнее: [`map.md`](map.md).
+Map assets (`map_assets` + `map_asset`) are sent once when the map appears and again after a
+reconnect; the state (`map_state`) is sent on change and also again after a reconnect. More
+details: [`map.md`](map.md).
 
-### Выполнение команды (страница → игра)
+### Command execution (page → game)
 
 ```
-Клик по ячейке (page)
+Click on a slot (page)
   └─ DDBridge.send → window.droiddeck.send
-       └─ CompanionBridge → TCP → TcpLineClient (фоновый поток)
+       └─ CompanionBridge → TCP → TcpLineClient (background thread)
             └─ CompanionRuntime.Receive
                  ├─ UseCommand.TryParse
-                 ├─ проверка TTL (expiresAtMs)
-                 └─ CommandDeduplicator.TryAccept → очередь
+                 ├─ TTL check (expiresAtMs)
+                 └─ CommandDeduplicator.TryAccept → queue
 DelusionPlayerActions.Update (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnUpdate
-       └─ CompanionRuntime.Process (одна команда за кадр)
+       └─ CompanionRuntime.Process (one command per frame)
             └─ DreadDelusionV1Reader.Use
-                 ├─ проверки региона / активности / timeScale / TTL
-                 ├─ проверка ячейки, предмета и версии состояния
-                 ├─ при необходимости SwitchItem
+                 ├─ region / activity / timeScale / TTL checks
+                 ├─ slot, item and state version checks
+                 ├─ SwitchItem if needed
                  └─ QuickUseItem
             └─ TcpLineClient.Send → command_result
 ```
 
-Команды обрабатываются **по одной за кадр** в главном потоке Unity — это исключает гонки с
-игровой логикой.
+Commands are processed **one per frame** on the Unity main thread — this eliminates races with the
+game logic.
 
-### Кэш статических ассетов (страница ↔ игра)
+### Static asset cache (page ↔ game)
 
-Статические ассеты (карта, журнал, карточки) кэшируются на странице в IndexedDB, чтобы перезагрузка
-рисовала их мгновенно и игра не извлекала спрайты заново. Ключ кэша принадлежит игре
-([`AssetCache`](../src/protocol/AssetCache.cs:12)) и передаётся в каждом сообщении `*_assets`.
+Static assets (map, journal, cards) are cached on the page in IndexedDB so that a reload renders
+them instantly and the game does not re-extract sprites. The cache key belongs to the game
+([`AssetCache`](../src/protocol/AssetCache.cs:12)) and is sent in every `*_assets` message.
 
-Загрузка страницы — мгновенный рендер без сети:
+Page load — instant render without the network:
 
 ```
 app.js
   ├─ DDAssetCache.load()            (IndexedDB dd-companion-assets / assets / "current")
   │    └─ { cacheKey, groups } | null
-  ├─ DDStore.hydrate(cached)        (заполнить map/journal/cards и republish)
-  │    └─ DDMapView / DDJournalView / DDInventoryView  → первый кадр из кэша
+  ├─ DDStore.hydrate(cached)        (fill map/journal/cards and republish)
+  │    └─ DDMapView / DDJournalView / DDInventoryView  → first frame from the cache
   └─ DDBridge.connect(store, getHello)
-       └─ при статусе "connected" → assets_hello { cacheKey, have }  (один раз на соединение)
+       └─ on "connected" status → assets_hello { cacheKey, have }  (once per connection)
 ```
 
-Рукопожатие и пропуск пересылки (игра):
+Handshake and transfer skipping (game):
 
 ```
 CompanionRuntime.Receive(assets_hello)
-  └─ EnsureAssetConnectionStateLocked  (сброс при смене ConnectionEpoch)
+  └─ EnsureAssetConnectionStateLocked  (reset on ConnectionEpoch change)
        └─ _pageCacheKey / _pageHave / _assetsHelloReceived
-CompanionPlugin.OnStats (каждый тик)
+CompanionPlugin.OnStats (every tick)
   ├─ ShouldSendAssets("map"|"journal"|"cards")
-  │    ├─ hello получен: ключ совпал и группа в have → false (не извлекать и не слать)
-  │    └─ hello нет: grace 1500 мс → false до истечения, затем true
+  │    ├─ hello received: key matches and group in have → false (do not extract or send)
+  │    └─ no hello: grace 1500 ms → false until it expires, then true
   ├─ DreadDelusionV1Reader.ReadMap/ReadJournal/ReadCards(includeAssets)
-  │    └─ includeAssets=false → TryRead не вызывается (динамика читается)
+  │    └─ includeAssets=false → TryRead is not called (dynamics are still read)
   └─ CompanionRuntime.PublishMap/PublishJournal/PublishCards
-       └─ повторная проверка ShouldSendAssets (идемпотентно) → StateSerializer(*_assets, cacheKey)
+       └─ re-check ShouldSendAssets (idempotent) → StateSerializer(*_assets, cacheKey)
 ```
 
-Сохранение (страница):
+Persistence (page):
 
 ```
-DDStore.onAssets → app.js (дебаунс ~750 мс, принудительный flush на pagehide)
+DDStore.onAssets → app.js (debounce ~750 ms, forced flush on pagehide)
   └─ DDAssetCache.save(cacheKey, groups)
-       └─ put в "current": ключ совпал → мерж групп; другой ключ → старые группы отброшены
+       └─ put into "current": key matches → merge groups; different key → old groups dropped
 ```
 
-**Инвариант кэша:** в сторе `assets` всегда **ровно одна** запись с ключом `"current"` формата
-`{ key, groups, savedAt }`. Запись только перезаписывается (`put`), никогда не добавляется; при смене
-ключа старые группы выбрасываются, а посторонние записи удаляются на `load()`. Поэтому хранилище не
-растёт ни при перезагрузках, ни при обновлении компаньона. Подробнее о контракте: [`protocol.md`](protocol.md);
-о бюджете: [`performance.md`](performance.md).
+**Cache invariant:** the `assets` store always holds **exactly one** record with the key
+`"current"` of the form `{ key, groups, savedAt }`. The record is only overwritten (`put`), never
+added; on a key change the old groups are discarded, and stray records are removed on `load()`.
+Therefore the store does not grow on reloads or on a companion update. More on the contract:
+[`protocol.md`](protocol.md); on the budget: [`performance.md`](performance.md).
 
-## Модель потоков
+## Thread model
 
-| Поток | Что делает |
+| Thread | What it does |
 |---|---|
-| Unity main thread | Harmony-хуки: чтение состояния, выполнение команд |
-| Фоновые задачи `TcpLineClient` | Соединение; отдельная задача читает входящие строки, отдельная — отправляет снимки и результаты по сигналу |
-| WebView main thread | Разбор сообщений, отрисовка DOM |
+| Unity main thread | Harmony hooks: state reading, command execution |
+| `TcpLineClient` background tasks | Connection; a separate task reads incoming lines, another sends snapshots and results on a signal |
+| WebView main thread | Message parsing, DOM rendering |
 
-Обмен между потоками — через потокобезопасные структуры: `ConcurrentQueue` для команд и
-`lock` для последнего снимка. Unity-объекты читаются **только** в главном потоке.
+Cross-thread exchange uses thread-safe structures: `ConcurrentQueue` for commands and `lock` for
+the last snapshot. Unity objects are read **only** on the main thread.
 
-## Жизненный цикл
+## Lifecycle
 
-1. **Загрузка.** BepInEx вызывает `CompanionPlugin.Load`. Плагин читает `DROIDDECK_COMPANION_TOKEN`
-   и `DROIDDECK_COMPANION_PORT`, создаёт транспорт и runtime, ставит Harmony-патчи.
-2. **Подключение.** `TcpLineClient` подключается к `127.0.0.1:20001`, отправляет токен первой
-   строкой, затем — последний снимок.
-3. **Работа.** `SlowUpdate` читает состояние на каждом тике; при изменении снимок публикуется сразу.
-   При каждом `Update` обрабатывается не более одной команды.
-4. **Разрыв.** При потере соединения транспорт переподключается с экспоненциальной задержкой
-   (250 мс → 5 с) и повторяет последний снимок.
-5. **Выгрузка.** `CompanionPlugin.Unload` останавливает транспорт и очищает кеш иконок.
+1. **Load.** BepInEx calls `CompanionPlugin.Load`. The plugin reads `DROIDDECK_COMPANION_TOKEN`
+   and `DROIDDECK_COMPANION_PORT`, creates the transport and runtime, and installs the Harmony
+   patches.
+2. **Connect.** `TcpLineClient` connects to `127.0.0.1:20001`, sends the token as the first line,
+   then the last snapshot.
+3. **Run.** `SlowUpdate` reads the state on every tick; on change the snapshot is published
+   immediately. On every `Update` at most one command is processed.
+4. **Disconnect.** On connection loss the transport reconnects with exponential backoff
+   (250 ms → 5 s) and replays the last snapshot.
+5. **Unload.** `CompanionPlugin.Unload` stops the transport and clears the icon cache.
 
-## Обработка ошибок
+## Error handling
 
-- Ошибка чтения состояния → публикуется `ResourceSnapshot.Unavailable`, кеш иконок очищается,
-  ошибка логируется один раз.
-- Ошибка выполнения команды → возвращается `command_result` с `ok: false`.
-- Неверное входящее сообщение → игнорируется (не роняет игру).
-- Ошибка сети → переподключение с backoff.
+- State read error → `ResourceSnapshot.Unavailable` is published, the icon cache is cleared, and
+  the error is logged once.
+- Command execution error → `command_result` with `ok: false` is returned.
+- Malformed incoming message → ignored (does not crash the game).
+- Network error → reconnect with backoff.
 
-## Связанные документы
+## Related documents
 
-- Формат сообщений: [`protocol.md`](protocol.md)
-- Работа с игрой: [`game-adapter.md`](game-adapter.md)
-- Карта: [`map.md`](map.md)
-- Производительность: [`performance.md`](performance.md)
+- Message format: [`protocol.md`](protocol.md)
+- Working with the game: [`game-adapter.md`](game-adapter.md)
+- Map: [`map.md`](map.md)
+- Performance: [`performance.md`](performance.md)

@@ -1,53 +1,54 @@
 # Dread Delusion Companion
 
-Компаньон для [DroidDeck](https://github.com/Droid-Deck/DroidDeck): выводит журнал **Dread
-Delusion** на нижний экран устройства — карточки предметов и заклинаний и карту мира — и
-позволяет выбирать и использовать предметы касанием.
+A companion for [DroidDeck](https://github.com/Droid-Deck/DroidDeck): it renders the **Dread
+Delusion** journal on the device's bottom screen — item and spell cards and the world map — and
+lets you select and use items by touch.
 
-Пакет состоит из двух частей:
+The package consists of two parts:
 
-- **игровой плагин** (C#/.NET 6, BepInEx 6 IL2CPP + Harmony) — читает состояние игры и выполняет
-  команды в главном потоке Unity;
-- **страница** (vanilla JS в WebView DroidDeck) — рисует карточки предметов и заклинаний и карту,
-  отправляет команды.
+- **game plugin** (C#/.NET 6, BepInEx 6 IL2CPP + Harmony) — reads the game state and executes
+  commands on the Unity main thread;
+- **page** (vanilla JS in the DroidDeck WebView) — draws the item and spell cards and the map,
+  and sends commands.
 
-Обе части общаются по локальному TCP-соединению строками JSON.
+Both parts communicate over a local TCP connection using JSON lines.
 
-![Страница компаньона на нижнем экране](../shots/companion-final.png)
+![Companion page on the bottom screen](../shots/companion-final.png)
 
-## Возможности
+## Features
 
-- **Шесть быстрых ячеек предметов**: название, редкость, количество и **иконка** (извлекается из
-  Unity-спрайта и передаётся как PNG data URL); активная ячейка подсвечивается.
-- **Шесть ячеек заклинаний**: ячейки выше навыка «Колдовство» заблокированы (крестик), пустые
-  показывают плейсхолдер, занятые — иконку заклинания; активная ячейка подсвечивается.
-- **Карта**: отдельная вкладка с игровой картой — открытые области, их взаимное расположение,
-  метки локаций и позиция игрока; области открываются постепенно, как в игре.
-- **Использование предмета касанием (два шага)**: первый тап по карточке отправляет `quick_select`
-  (ячейка становится текущей), второй тап по активной карточке — `quick_use`; плагин проверяет
-  состояние и вызывает игровое действие в главном потоке.
-- **Выбор заклинания касанием (один шаг)**: тап по карточке заклинания отправляет `spell_select`
-  (ячейка становится текущей быстрой ячейкой заклинаний).
-- **Шрифт игры**: страница читает UI-шрифт (Alagard LT) из файлов игры в рантайме и кеширует его.
-- **Обратная связь по команде**: результат (`ok`/`rejected`) возвращается на страницу.
-- **Автопереподключение**: при разрыве соединение восстанавливается, последний снимок повторяется.
-- **Токен-аутентификация**: первая строка соединения — секрет из окружения.
-- **Устойчивость к сбоям**: неверные сообщения игнорируются, ошибки чтения не роняют игру.
+- **Six item quick slots**: name, rarity, amount and an **icon** (extracted from a Unity sprite
+  and sent as a PNG data URL); the active slot is highlighted.
+- **Six spell slots**: slots above the "Casting" skill are locked (cross), empty ones show a
+  placeholder, occupied ones show the spell icon; the active slot is highlighted.
+- **Map**: a separate tab with the in-game map — discovered areas, their relative layout,
+  location landmarks and the player position; areas are revealed gradually, as in the game.
+- **Item use by touch (two steps)**: the first tap on a card sends `quick_select` (the slot
+  becomes current), the second tap on the active card sends `quick_use`; the plugin validates the
+  state and invokes the game action on the main thread.
+- **Spell selection by touch (one step)**: a tap on a spell card sends `spell_select` (the slot
+  becomes the current spell quick slot).
+- **Game font**: the page reads the UI font (Alagard LT) from the game files at runtime and caches
+  it.
+- **Command feedback**: the result (`ok`/`rejected`) is returned to the page.
+- **Auto-reconnect**: on a disconnect the connection is restored and the last snapshot is replayed.
+- **Token authentication**: the first line of the connection is a secret from the environment.
+- **Fault tolerance**: malformed messages are ignored, read errors do not crash the game.
 
-## Технологии
+## Technologies
 
-| Слой | Технология |
+| Layer | Technology |
 |---|---|
-| Игровой плагин | C# / .NET 6 (`net6.0`), BepInEx 6 IL2CPP, HarmonyLib, Il2CppInterop |
-| Игра | Unity IL2CPP (Dread Delusion), запуск через Wine/Box64 в DroidDeck |
-| Транспорт | TCP `127.0.0.1:20001`, построчный фрейминг (LF), UTF-8 |
-| Протокол | JSON (`System.Text.Json`), версия `v: 1` |
-| Иконки | извлечение пикселей из Unity-текстуры, PNG (zlib), Base64 data URL |
-| Страница | vanilla JS (без фреймворков), WebView Chromium 109 |
-| API страницы | `window.droiddeck` (DroidDeck companion API) |
-| Тесты | консольные .NET-проекты + Node.js-скрипт |
+| Game plugin | C# / .NET 6 (`net6.0`), BepInEx 6 IL2CPP, HarmonyLib, Il2CppInterop |
+| Game | Unity IL2CPP (Dread Delusion), launched via Wine/Box64 in DroidDeck |
+| Transport | TCP `127.0.0.1:20001`, line framing (LF), UTF-8 |
+| Protocol | JSON (`System.Text.Json`), version `v: 1` |
+| Icons | pixel extraction from a Unity texture, PNG (zlib), Base64 data URL |
+| Page | vanilla JS (no frameworks), WebView Chromium 109 |
+| Page API | `window.droiddeck` (DroidDeck companion API) |
+| Tests | console .NET projects + Node.js script |
 
-## Архитектура
+## Architecture
 
 ```
 ┌──────────────────────────── DroidDeck (Android) ────────────────────────────┐
@@ -55,9 +56,9 @@ Delusion** на нижний экран устройства — карточк�
 │    page/  protocol.js · state-store.js · resource-view.js · map-view.js ·   │
 │           bridge-client.js                                                  │
 │         ▲ window.droiddeck.onMessage            window.droiddeck.send ▼     │
-│  CompanionBridge (TCP-сервер 127.0.0.1:20001, lines, token)                 │
+│  CompanionBridge (TCP server 127.0.0.1:20001, lines, token)                 │
 └───────────────────────────────────┬─────────────────────────────────────────┘
-                                    │ TCP, UTF-8, один JSON на строку
+                                    │ TCP, UTF-8, one JSON per line
 ┌───────────────────────────────────┴─────────────────────────────────────────┐
 │  Dread Delusion (Unity IL2CPP, Wine/Box64)                                  │
 │    BepInEx 6 + Harmony                                                      │
@@ -69,26 +70,27 @@ Delusion** на нижний экран устройства — карточк�
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Подробнее: [`docs/architecture.md`](docs/architecture.md).
+More details: [`docs/architecture.md`](docs/architecture.md).
 
-## Быстрый старт
+## Quick start
 
-### Сборка плагина
+### Building the plugin
 
 ```sh
 dotnet build companion/src/DreadDelusionCompanion.csproj -c Release
 ```
 
-Результат: `companion/src/bin/Release/DreadDelusionCompanion.dll`. Скопируйте его в пакет:
+Result: `companion/src/bin/Release/DreadDelusionCompanion.dll`. Copy it into the package:
 
 ```sh
 cp companion/src/bin/Release/DreadDelusionCompanion.dll \
    companion/packages/dreaddelusion/game/BepInEx/plugins/DreadDelusionCompanion/
 ```
 
-### Установка на устройство
+### Installing on the device
 
-Через `droiddeckctl` (нужен активный lease и включённый тумблер `Setup > Developer > droiddeckctl`):
+Via `droiddeckctl` (requires an active lease and the `Setup > Developer > droiddeckctl` toggle
+enabled):
 
 ```sh
 tools/game-control/lease.sh acquire "companion install"
@@ -96,56 +98,55 @@ tools/game-control/ddctl.sh companion push companion/packages/dreaddelusion --ap
 tools/game-control/lease.sh release
 ```
 
-Пакет сам копирует `game/`-файлы в папку игры по правилам `install.files` из
-[`companion.json`](packages/dreaddelusion/companion.json:1) и **сам ставит BepInEx 6 IL2CPP
-be.794**: `install.downloads` скачивает официальный архив, проверяет `sha256` и распаковывает
-его в `windows_content`. Если BepInEx 6 IL2CPP уже установлен, скачивание пропускается
-(`ifMissing`). Вручную ставить BepInEx не нужно.
+The package copies the `game/` files into the game folder according to the `install.files` rules
+in [`companion.json`](packages/dreaddelusion/companion.json:1) and **installs BepInEx 6 IL2CPP
+be.794 itself**: `install.downloads` downloads the official archive, verifies its `sha256` and
+unpacks it into `windows_content`. If BepInEx 6 IL2CPP is already installed, the download is
+skipped (`ifMissing`). There is no need to install BepInEx manually.
 
-### Запуск и проверка
+### Running and verifying
 
 ```sh
-tools/game-control/launch.sh          # запустить игру и дождаться фокуса
-tools/game-control/run-save.sh        # пропустить интро и загрузить Save1
+tools/game-control/launch.sh          # launch the game and wait for focus
+tools/game-control/run-save.sh        # skip the intro and load Save1
 ```
 
-Плагин загружается автоматически. Проверка в `BepInEx/LogOutput.log`:
+The plugin loads automatically. Check `BepInEx/LogOutput.log`:
 
 ```
 [Info : BepInEx] Loading [Dread Delusion Companion 0.5.0]
 [Info :Dread Delusion Companion] Resource adapter installed; waiting for a loaded region.
 ```
 
-## Протокол (кратко)
+## Protocol (brief)
 
-Одно сообщение — одна строка JSON. Первая строка соединения — токен.
+One message is one JSON line. The first line of the connection is the token.
 
-**Игра → страница** — снимок состояния:
+**Game → page** — state snapshot:
 
 ```json
 {"v":1,"type":"dd_state","seq":42,"play":true,
  "quickSlots":{"available":true,"activeIndex":2,"version":7,"reason":null,
-   "slots":[{"instanceId":"…","itemId":"throwableKnife","name":"Метательный нож","rarity":"Poor","amount":67,"stackable":true,"icon":"data:image/png;base64,…"},null,null,null,null,null]},
+   "slots":[{"instanceId":"…","itemId":"throwableKnife","name":"Throwable Knife","rarity":"Poor","amount":67,"stackable":true,"icon":"data:image/png;base64,…"},null,null,null,null,null]},
  "spellSlots":{"available":true,"activeIndex":1,"availableCount":4,"version":3,"reason":null,
-   "slots":[null,{"instanceId":"…","itemId":"spellHome","name":"Возвращение Домой","rarity":"Poor","amount":1,"stackable":false,"icon":"data:image/png;base64,…"},null,null,null,null]}}
+   "slots":[null,{"instanceId":"…","itemId":"spellHome","name":"Return Home","rarity":"Poor","amount":1,"stackable":false,"icon":"data:image/png;base64,…"},null,null,null,null]}}
 ```
 
-**Страница → игра** — команда быстрой ячейки (`quick_select` — сделать ячейку активной,
-`quick_use` — использовать предмет):
+**Page → game** — quick-slot command (`quick_select` — make the slot active,
+`quick_use` — use the item):
 
 ```json
 {"v":1,"type":"command","command":"quick_use","requestId":"…","index":2,
  "itemId":"throwableKnife","instanceId":"…","stateVersion":7,"expiresAtMs":1797753000000}
 ```
 
-**Игра → страница** — результат команды:
+**Game → page** — command result:
 
 ```json
 {"v":1,"type":"command_result","requestId":"…","ok":true,"reason":null}
 ```
 
-**Игра → страница** — карта (раскладка один раз, спрайты по одному на регион, состояние при
-изменении):
+**Game → page** — map (layout once, sprites one per region, state on change):
 
 ```json
 {"v":1,"type":"map_assets","width":4500,"height":4500,"regions":[{"id":"hallowMid","x":1732.5,"y":1795.5,"w":975,"h":975,"rotation":0,"scaleX":1,"scaleY":1}]}
@@ -153,84 +154,86 @@ tools/game-control/run-save.sh        # пропустить интро и за�
 {"v":1,"type":"map_state","open":["hallowMid","hallowEast"],"player":{"south":0.5618,"west":0.5012},"hasCompass":1}
 ```
 
-Полное описание: [`docs/protocol.md`](docs/protocol.md), карта — [`docs/map.md`](docs/map.md).
+Full description: [`docs/protocol.md`](docs/protocol.md), map — [`docs/map.md`](docs/map.md).
 
-## Производительность
+## Performance
 
-Компаньон спроектирован так, чтобы не влиять на частоту кадров игры:
+The companion is designed not to affect the game's frame rate:
 
-- **кеш иконок** — PNG-кодирование выполняется один раз на предмет и переиспользуется
-  (LRU, ключ по идентичности спрайта/текстуры и её `updateCount`);
-- **структурное сравнение** — снимок публикуется только при реальном изменении состояния;
-- **частота обновления** — снимок уходит только при изменении, сразу (latest-wins, без окна
-  частоты); чтение на каждом игровом тике дешёвое, потому что иконки закешированы;
-- **событийный транспорт** — в покое поток не опрашивает сокет каждые 16 мс, а спит до появления
-  данных;
-- **плавная отрисовка** — страница интерполирует ширину полоски ресурсов по кадрам, повторяя
-  поведение игрового UI, поэтому полоска движется плавно даже при дискретных снимках;
-- **инкрементальная отрисовка** — при изменении только ресурсов быстрые ячейки не пересоздаются.
+- **icon cache** — PNG encoding is done once per item and reused (LRU, keyed by the identity of
+  the sprite/texture and its `updateCount`);
+- **structural comparison** — a snapshot is published only on a real state change;
+- **update rate** — a snapshot is sent only on change, immediately (latest-wins, no rate window);
+  reading on every game tick is cheap because icons are cached;
+- **event-driven transport** — at rest the thread does not poll the socket every 16 ms but sleeps
+  until data arrives;
+- **smooth rendering** — the page interpolates the resource bar width per frame, mirroring the
+  in-game UI behaviour, so the bar moves smoothly even with discrete snapshots;
+- **incremental rendering** — when only resources change, the quick slots are not recreated.
 
-Измеренный темп кадров с включённым компаньоном: **0.5–0.7 % кадров вне ритма** (окно 30 с).
+Measured frame pacing with the companion enabled: **0.5–0.7 % frames out of rhythm** (30 s
+window).
 
-> **Важно.** Диагностический плагин `dd-diag` (из `tools/diag-plugin/`) при загрузке даёт
-> заметные статтеры (1.6–3.6 % кадров вне ритма, всплески 50/66 мс). Держите его **выключенным**
-> во время обычной игры. Подробности и замеры: [`docs/performance.md`](docs/performance.md).
+> **Important.** The diagnostic plugin `dd-diag` (from `tools/diag-plugin/`) causes noticeable
+> stutters when loaded (1.6–3.6 % frames out of rhythm, 50/66 ms spikes). Keep it **disabled**
+> during normal play. Details and measurements: [`docs/performance.md`](docs/performance.md).
 
-## Тесты
+## Tests
 
 ```sh
-dotnet run --project companion/tests/TransportTests.csproj -c Release   # транспорт, протокол, сравнение
-dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release # кеш иконок
-node companion/packages/dreaddelusion/preview/test-page.cjs             # страница
-node companion/packages/dreaddelusion/preview/test-font.cjs             # шрифт игры (IndexedDB-кеш)
+dotnet run --project companion/tests/TransportTests.csproj -c Release   # transport, protocol, comparison
+dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release # icon cache
+node companion/packages/dreaddelusion/preview/test-page.cjs             # page
+node companion/packages/dreaddelusion/preview/test-font.cjs             # game font (IndexedDB cache)
 ```
 
-## Документация
+## Documentation
 
-| Документ | Содержание |
+| Document | Contents |
 |---|---|
-| [`docs/architecture.md`](docs/architecture.md) | Компоненты, поток данных, жизненный цикл |
-| [`docs/protocol.md`](docs/protocol.md) | Формат сообщений, поля, валидация, версии |
-| [`docs/game-adapter.md`](docs/game-adapter.md) | Harmony-хуки, чтение состояния, выполнение команд |
-| [`docs/map.md`](docs/map.md) | Карта: структура в игре, извлечение спрайтов, протокол, отрисовка |
-| [`docs/performance.md`](docs/performance.md) | Оптимизации, замеры, `dd-diag` |
-| [`docs/development.md`](docs/development.md) | Сборка, тесты, установка, отладка |
+| [`docs/architecture.md`](docs/architecture.md) | Components, data flow, lifecycle |
+| [`docs/protocol.md`](docs/protocol.md) | Message format, fields, validation, versions |
+| [`docs/game-adapter.md`](docs/game-adapter.md) | Harmony hooks, state reading, command execution |
+| [`docs/map.md`](docs/map.md) | Map: in-game structure, sprite extraction, protocol, rendering |
+| [`docs/performance.md`](docs/performance.md) | Optimizations, measurements, `dd-diag` |
+| [`docs/development.md`](docs/development.md) | Build, tests, installation, debugging |
 
-## Структура репозитория
+## Repository structure
 
 ```
 companion/
-  src/                         # игровой плагин (C#)
-    CompanionPlugin.cs         # точка входа BepInEx, Harmony-патчи
-    application/               # CompanionRuntime: очередь команд, публикация
-    domain/                    # модели состояния и сравнение
-    game-adapter/              # чтение игры, иконки, PNG
-    protocol/                  # сериализация и разбор команд
-    transport/                 # TCP-клиент
-  packages/dreaddelusion/      # пакет компаньона
-    companion.json             # манифест
-    page/                      # страница (JS)
-    game/                      # файлы для установки в игру (DLL)
-    preview/                   # офлайн-тесты страницы
-  tests/                       # консольные тесты
-  docs/                        # документация
+  src/                         # game plugin (C#)
+    CompanionPlugin.cs         # BepInEx entry point, Harmony patches
+    application/               # CompanionRuntime: command queue, publishing
+    domain/                    # state models and comparison
+    game-adapter/              # game reading, icons, PNG
+    protocol/                  # serialization and command parsing
+    transport/                 # TCP client
+  packages/dreaddelusion/      # companion package
+    companion.json             # manifest
+    page/                      # page (JS)
+    game/                      # files to install into the game (DLL)
+    preview/                   # offline page tests
+  tests/                       # console tests
+  docs/                        # documentation
 ```
 
-## Ограничения
+## Limitations
 
-- При первом запуске после установки BepInEx генерирует interop-сборки, поэтому запуск может
-  занять больше времени; если плагин не появился в логе, запустите игру ещё раз.
-- Установка пакета требует интернет: BepInEx скачивается с `builds.bepinex.dev` и проверяется по
-  `sha256`; после установки игра работает офлайн.
-- Отключение пакета удаляет файлы BepInEx, которые он установил, но сгенерированные при запуске
-  `BepInEx/interop`, `BepInEx/config` и логи остаются; для полной очистки удалите папку `BepInEx`.
-- Компаньон рассчитан на **Dread Delusion** (Steam appid `1574240`) и конкретные игровые типы
-  (`DelusionStats`, `DelusionEquipment`, `DelusionPlayerActions`). Для другой игры нужен свой
-  адаптер.
-- Команда `quick_use` использует **текущий** активный слот: если запрошенный предмет не активен,
-  плагин переключает слот через `DelusionEquipment.SwitchItem` и проверяет результат. Команда
-  `quick_select` делает ячейку текущей без использования предмета (первый тап по карточке).
-- Иконки ограничены размером 128×128 пикселей; более крупные спрайты не передаются.
-- Спрайты карты крупнее лимита строки транспорта даунскейлятся; карта показывает открытые регионы,
-  метки локаций и позицию игрока.
-- WebView — Chromium 109: новые веб-API недоступны.
+- On the first launch after installation BepInEx generates interop assemblies, so startup may
+  take longer; if the plugin does not appear in the log, launch the game again.
+- Installing the package requires internet: BepInEx is downloaded from `builds.bepinex.dev` and
+  verified by `sha256`; after installation the game works offline.
+- Disabling the package removes the BepInEx files it installed, but the `BepInEx/interop`,
+  `BepInEx/config` and logs generated at runtime remain; for a full cleanup delete the `BepInEx`
+  folder.
+- The companion targets **Dread Delusion** (Steam appid `1574240`) and specific game types
+  (`DelusionStats`, `DelusionEquipment`, `DelusionPlayerActions`). Another game needs its own
+  adapter.
+- The `quick_use` command uses the **current** active slot: if the requested item is not active,
+  the plugin switches the slot via `DelusionEquipment.SwitchItem` and verifies the result. The
+  `quick_select` command makes the slot current without using the item (the first tap on a card).
+- Icons are limited to 128×128 pixels; larger sprites are not sent.
+- Map sprites larger than the transport line limit are downscaled; the map shows discovered
+  regions, location landmarks and the player position.
+- The WebView is Chromium 109: newer web APIs are unavailable.

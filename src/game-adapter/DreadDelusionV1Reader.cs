@@ -128,7 +128,7 @@ internal sealed class DreadDelusionV1Reader
 
     /// <summary>
     /// Reads the six spell cards (<c>DelusionEquipment.eqpSpells</c>), the active spell quick-slot
-    /// (<c>CharacterStats.spellQuickSlot</c>) and the number of slots unlocked by the "Колдовство"
+    /// (<c>CharacterStats.spellQuickSlot</c>) and the number of slots unlocked by the "Casting"
     /// skill (<c>CharacterStats.casting</c>). The available count follows the game's
     /// <c>CalculateSpellSlots()</c> thresholds: <c>1 + clamp(floor(casting / 10) - 1, 0, 5)</c>
     /// (slot 0 is always open). Icons are read through <see cref="QuickSlotSpriteProvider"/>. Every

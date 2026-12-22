@@ -127,19 +127,19 @@ static class JournalTests
         var panels = new DelusionCharPanels { equipmentPanel = equipment };
 
         var textFiles = new DelusionTextFiles();
-        textFiles.texts["SPELLS"] = "Заклинания";
-        textFiles.texts["USEABLES"] = "Расходники";
+        textFiles.texts["SPELLS"] = "Spells";
+        textFiles.texts["USEABLES"] = "Usables";
         DelusionTextFiles.instance = textFiles;
 
         var provider = new JournalLabelProvider();
         var labels = provider.TryRead(panels, 1);
         Check(labels != null, "label provider must return labels");
-        Check(labels!.Spells == "Заклинания", "spells caption must be localized");
-        Check(labels.Usables == "Расходники", "usables caption must be localized");
+        Check(labels!.Spells == "Spells", "spells caption must be localized");
+        Check(labels.Usables == "Usables", "usables caption must be localized");
 
         // Cached per context; Clear invalidates it.
         textFiles.texts["SPELLS"] = "Changed";
-        Check(provider.TryRead(panels, 1)!.Spells == "Заклинания", "labels must be cached");
+        Check(provider.TryRead(panels, 1)!.Spells == "Spells", "labels must be cached");
         provider.Clear();
         Check(provider.TryRead(panels, 1)!.Spells == "Changed", "clear must invalidate the label cache");
 
@@ -212,9 +212,9 @@ static class JournalTests
         // Localized section captions travel with the layout; absent labels serialize as empty strings.
         Check(assets.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "", "labels default spells empty");
         Check(assets.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "", "labels default usables empty");
-        using var labeled = JsonDocument.Parse(StateSerializer.SerializeJournalAssets(snapshot, "", new JournalLabels("Заклинания", "Расходники")));
-        Check(labeled.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Заклинания", "labels spells");
-        Check(labeled.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Расходники", "labels usables");
+        using var labeled = JsonDocument.Parse(StateSerializer.SerializeJournalAssets(snapshot, "", new JournalLabels("Spells", "Usables")));
+        Check(labeled.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Spells", "labels spells");
+        Check(labeled.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Usables", "labels usables");
         using var asset = JsonDocument.Parse(StateSerializer.SerializeJournalAsset("frame", "data:image/png;base64,AAAA"));
         Check(asset.RootElement.GetProperty("type").GetString() == "journal_asset", "asset type");
         Check(asset.RootElement.GetProperty("id").GetString() == "frame", "asset id");

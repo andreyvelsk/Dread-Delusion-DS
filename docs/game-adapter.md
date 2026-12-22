@@ -1,214 +1,213 @@
-# Игровой адаптер
+# Game adapter
 
-Адаптер связывает компаньон с внутренними типами Dread Delusion. Он читает состояние и выполняет
-команды **только в главном потоке Unity**, через Harmony-патчи.
+The adapter connects the companion to the internal types of Dread Delusion. It reads the state and
+executes commands **only on the Unity main thread**, through Harmony patches.
 
-## Harmony-хуки
+## Harmony hooks
 
-Устанавливаются в [`CompanionPlugin.Load`](../src/CompanionPlugin.cs:23):
+Installed in [`CompanionPlugin.Load`](../src/CompanionPlugin.cs:23):
 
-| Патч | Метод игры | Назначение |
+| Patch | Game method | Purpose |
 |---|---|---|
-| `dreaddelusion.companion` | `DelusionStats.SlowUpdate` (postfix) | Чтение состояния и публикация снимка |
-| `dreaddelusion.companion.commands` | `DelusionPlayerActions.Update` (postfix) | Обработка одной команды за кадр |
+| `dreaddelusion.companion` | `DelusionStats.SlowUpdate` (postfix) | Read the state and publish the snapshot |
+| `dreaddelusion.companion.commands` | `DelusionPlayerActions.Update` (postfix) | Process one command per frame |
 
-`SlowUpdate` вызывается игрой периодически (не каждый кадр), поэтому чтение состояния не привязано
-к частоте кадров. Состояние читается на **каждом** вызове `SlowUpdate` — это дёшево, так как иконки
-кешируются, а идентичные снимки не сериализуются. Игровые GUI-полоски обновляются из того же
-`SlowUpdate`, но выглядят плавными за счёт интерполяции по кадрам; страница компаньона повторяет
-это сглаживание, чтобы полоски тоже двигались плавно. `Update` вызывается каждый кадр — команды
-обрабатываются по одной, чтобы не блокировать кадр.
+`SlowUpdate` is called by the game periodically (not every frame), so state reading is not tied to
+the frame rate. The state is read on **every** `SlowUpdate` call — this is cheap because icons are
+cached and identical snapshots are not serialized. The in-game GUI bars are updated from the same
+`SlowUpdate` but look smooth thanks to per-frame interpolation; the companion page mirrors this
+smoothing so the bars move smoothly too. `Update` is called every frame — commands are processed
+one at a time so as not to block the frame.
 
-## Чтение состояния
+## State reading
 
 [`DreadDelusionV1Reader.Read`](../src/game-adapter/DreadDelusionV1Reader.cs:34):
 
-1. Проверяет, что `characterStats` и регион доступны. Если регион не загружен
-   (`currentMasterRegion == 0`) — возвращает `ResourceSnapshot.Unavailable` и очищает кеш иконок.
-2. При смене экземпляра `DelusionStats` (новый игровой контекст) сбрасывает кеш иконок.
-3. Читает ресурсы: `currentHealth`/`maxHealth`, `currentMana`/`maxMana`,
-   `currentStamina`/`maxStamina`. Значение отбрасывается, если максимум ≤ 0 или текущее не конечно.
-   Ресурсы по-прежнему передаются в снимке, но страница их **игнорирует** (первая вкладка показывает
-   только карточки предметов).
-4. Читает быстрые ячейки из `DelusionEquipment.instance.eqpUseables` (массив из 6 элементов).
-5. Читает ячейки заклинаний из `DelusionEquipment.instance.eqpSpells` (массив из 6 элементов),
-   активный индекс из `CharacterStats.spellQuickSlot` и число открытых ячеек из навыка
-   `CharacterStats.casting`.
+1. Checks that `characterStats` and the region are available. If the region is not loaded
+   (`currentMasterRegion == 0`) — returns `ResourceSnapshot.Unavailable` and clears the icon cache.
+2. On a change of the `DelusionStats` instance (a new game context) resets the icon cache.
+3. Reads resources: `currentHealth`/`maxHealth`, `currentMana`/`maxMana`,
+   `currentStamina`/`maxStamina`. A value is dropped if the maximum is ≤ 0 or the current value is
+   not finite. Resources are still sent in the snapshot, but the page **ignores** them (the first
+   tab shows only item cards).
+4. Reads the quick slots from `DelusionEquipment.instance.eqpUseables` (an array of 6 elements).
+5. Reads the spell slots from `DelusionEquipment.instance.eqpSpells` (an array of 6 elements), the
+   active index from `CharacterStats.spellQuickSlot` and the number of unlocked slots from the
+   `CharacterStats.casting` skill.
 
-### Быстрые ячейки
+### Quick slots
 
-[`ReadSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:53) для каждой непустой ячейки собирает:
+[`ReadSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:53) collects, for each non-empty slot:
 
-- `itemInstanceID` — идентификатор экземпляра;
-- `item.itemID` — игровой идентификатор;
-- `ReturnItemName()` — отображаемое имя;
-- `rarity` — редкость;
-- `amount` — количество;
-- `isStackable` — стакается ли предмет (`Item.isStackable`; зелья, метательные ножи — да, компас и
-  карта — нет);
-- иконку через [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:14).
+- `itemInstanceID` — the instance identifier;
+- `item.itemID` — the game identifier;
+- `ReturnItemName()` — the display name;
+- `rarity` — the rarity;
+- `amount` — the amount;
+- `isStackable` — whether the item stacks (`Item.isStackable`; potions and throwing knives do,
+  the compass and map do not);
+- the icon via [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:14).
 
-Активный индекс берётся из `CharacterStats.itemQuickSlot`. Если массив ячеек недоступен или имеет
-неверную длину, возвращается `QuickSlotSnapshot.Unavailable` с причиной.
+The active index comes from `CharacterStats.itemQuickSlot`. If the slot array is unavailable or has
+the wrong length, `QuickSlotSnapshot.Unavailable` is returned with a reason.
 
-### Ячейки заклинаний
+### Spell slots
 
-[`ReadSpells`](../src/game-adapter/DreadDelusionV1Reader.cs:137) читает вторую группу карточек —
-заклинания — по образцу быстрых ячеек:
+[`ReadSpells`](../src/game-adapter/DreadDelusionV1Reader.cs:137) reads the second card group —
+spells — following the quick-slot pattern:
 
-- **Массив** — `DelusionEquipment.instance.eqpSpells` (6 позиций). Для каждой непустой ячейки
-  собираются те же поля, что и у предметов (`itemInstanceID`, `item.itemID`, `ReturnItemName()`,
-  `rarity`, `amount`, `isStackable`), а иконка берётся через
-  [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:14) — тот же
-  `ItemInstance.ReturnItemSprite()`, что и у предметов (атлас `ITEMS_Spells`, `textureRect` 62×62).
-- **Активный индекс** — `CharacterStats.spellQuickSlot` (enum `QuickSlot`).
-- **Навык «Колдовство»** — `CharacterStats.casting` (`SkillType.Casting`); значение берётся
-  **с баффами** (`GetValue()`), как в игре.
-- **Число открытых ячеек** — по порогам игрового `DelusionEquipment.CalculateSpellSlots()`
-  (`20/30/40/50/60` → `+1` ячейка, ячейка 0 всегда открыта):
+- **Array** — `DelusionEquipment.instance.eqpSpells` (6 positions). For each non-empty slot the
+  same fields as for items are collected (`itemInstanceID`, `item.itemID`, `ReturnItemName()`,
+  `rarity`, `amount`, `isStackable`), and the icon is taken via
+  [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:14) — the same
+  `ItemInstance.ReturnItemSprite()` as for items (atlas `ITEMS_Spells`, `textureRect` 62×62).
+- **Active index** — `CharacterStats.spellQuickSlot` (enum `QuickSlot`).
+- **"Casting" skill** — `CharacterStats.casting` (`SkillType.Casting`); the value is taken
+  **with buffs** (`GetValue()`), as in the game.
+- **Number of unlocked slots** — by the thresholds of the in-game
+  `DelusionEquipment.CalculateSpellSlots()` (`20/30/40/50/60` → `+1` slot, slot 0 is always
+  open):
 
-  ```
-  availableCount = 1 + clamp(floor(casting / 10) − 1, 0, 5)
-  ```
-
-  | `casting` | 0–19 | 20–29 | 30–39 | 40–49 | 50–59 | ≥60 |
+  | Casting | 0–19 | 20–29 | 30–39 | 40–49 | 50–59 | 60+ |
   |---|---|---|---|---|---|---|
-  | Открыто ячеек | 1 | 2 | 3 | 4 | 5 | 6 |
+  | Unlocked slots | 1 | 2 | 3 | 4 | 5 | 6 |
 
-  Страница рисует первые `availableCount` ячеек доступными, остальные — заблокированными.
+  The page draws the first `availableCount` slots as available and the rest as locked.
 
-Если массив недоступен, имеет неверную длину или чтение падает, возвращается
-`SpellSlotSnapshot.Unavailable` с причиной (каждое чтение игрового поля — в `try/catch`).
-Подробности probe: [`SPELL-PROBE-REPORT.md`](../../docs/assets/SPELL-PROBE-REPORT.md).
+If the array is unavailable, has the wrong length, or the read fails, `SpellSlotSnapshot.Unavailable`
+is returned with a reason (every game field read is wrapped in `try/catch`). Probe details:
+[`SPELL-PROBE-REPORT.md`](../../docs/assets/SPELL-PROBE-REPORT.md).
 
-## Извлечение иконок
+## Icon extraction
 
-[`QuickSlotSpriteProvider.TryGetDataUrl`](../src/game-adapter/QuickSlotSpriteProvider.cs:14):
+[`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs:14):
 
-1. Берёт спрайт предмета (`ReturnItemSprite`). Отклоняет упакованные атласы с поворотом.
-2. Проверяет прямоугольник `textureRect`: положительные размеры, попадание в текстуру, не более
-   128×128 пикселей.
-3. Строит ключ кеша: `Sprite.GetInstanceID()`, `Texture.GetInstanceID()`, `Texture.updateCount`,
-   координаты и размеры прямоугольника.
-4. При попадании в кеш возвращает готовый data URL.
-5. Иначе копирует текстуру в `RenderTexture`, читает пиксели, переворачивает по вертикали,
-   кодирует в PNG ([`PngEncoder`](../src/game-adapter/PngEncoder.cs:8)) и кладёт в кеш.
+1. Takes the item sprite (`ReturnItemSprite`). Rejects packed atlases with rotation.
+2. Checks the `textureRect`: positive sizes, inside the texture, no more than 128×128 pixels.
+3. Builds the cache key: `Sprite.GetInstanceID()`, `Texture.GetInstanceID()`, `Texture.updateCount`,
+   the rectangle coordinates and sizes.
+4. On a cache hit returns the ready data URL.
+5. Otherwise copies the texture into a `RenderTexture`, reads the pixels, flips vertically, encodes
+   to PNG ([`PngEncoder`](../src/game-adapter/PngEncoder.cs:8)) and stores it in the cache.
 
-### Кеш иконок
+### Icon cache
 
-- **Ключ** учитывает фактическую идентичность спрайта и текстуры, а также `updateCount` — при
-  изменении текстуры запись инвалидируется.
-- **Ограничение** — 64 записи, вытеснение по LRU.
-- **Ошибки не кешируются**: временный сбой возвращает `null`, но не запоминается, поэтому следующая
-  попытка снова попробует прочитать спрайт.
-- **Очистка** (`Clear`) вызывается при недоступном регионе, смене игрового контекста, ошибке чтения
-  состояния и выгрузке плагина.
+- **Key** accounts for the actual identity of the sprite and texture, as well as `updateCount` —
+  when the texture changes the entry is invalidated.
+- **Limit** — 64 entries, LRU eviction.
+- **Errors are not cached**: a temporary failure returns `null` but is not remembered, so the next
+  attempt tries to read the sprite again.
+- **Clearing** (`Clear`) is called when the region is unavailable, the game context changes, a
+  state read fails, or the plugin unloads.
 
-### Спрайты карточек
+### Card sprites
 
-[`CardSpriteProvider.TryRead`](../src/game-adapter/CardSpriteProvider.cs:42) читает статичные UI-спрайты
-страницы экипировки (`equipmentPanel`) один раз на игровой контекст и кеширует их:
+[`CardSpriteProvider.TryRead`](../src/game-adapter/CardSpriteProvider.cs:42) reads the static UI
+sprites of the equipment page (`equipmentPanel`) once per game context and caches them:
 
-- из первой ячейки `itemSlot_*` — фон слота (`slot` = `testButton`), подсветку активной ячейки
-  (`slot-active` = `testButton_Selected`) и плейсхолдер пустой ячейки предмета (`placeholder` =
-  `IconUsable`);
-- из сетки заклинаний (`Tab2_Spells` на той же странице) — плейсхолдер пустой доступной ячейки
-  заклинания (`spell-placeholder` = `IconSpells`) и крестик заблокированной ячейки
+- from the first `itemSlot_*` cell — the slot background (`slot` = `testButton`), the active-slot
+  highlight (`slot-active` = `testButton_Selected`) and the empty item-slot placeholder
+  (`placeholder` = `IconUsable`);
+- from the spell grid (`Tab2_Spells` on the same page) — the empty available spell-slot
+  placeholder (`spell-placeholder` = `IconSpells`) and the locked spell-slot cross
   (`spell-locked` = `EmblemCross`).
 
-Спрайты заклинаний читаются из дочернего `icon*`-объекта ячеек `SpellSlot_*` / `DummySpell_*`. Если
-спрайт недоступен (старая версия игры), страница откатывается на `placeholder` и нарисованный в JS
-крестик.
+The spell sprites are read from the child `icon*` object of the `SpellSlot_*` / `DummySpell_*`
+cells. If a sprite is unavailable (older game version), the page falls back to `placeholder` and a
+JS-drawn cross.
 
-## Карта
+## Map
 
-[`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) читается из того
-же `SlowUpdate`-хука, что и ресурсы:
+[`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) is read from the
+same `SlowUpdate` hook as the resources:
 
-1. Берёт `DelusionBooks.instance.mapUI`; если `null` — возвращает `null`.
-2. Читает закешированные ассеты (спрайты + раскладка) и состояние открытия регионов через
+1. Takes `DelusionBooks.instance.mapUI`; if `null` — returns `null`.
+2. Reads the cached assets (sprites + layout) and the region open state via
    [`MapSpriteProvider`](../src/game-adapter/MapSpriteProvider.cs:17).
-3. Читает закешированные метки и их состояние открытия через
+3. Reads the cached landmarks and their open state via
    [`MapLandmarkProvider`](../src/game-adapter/MapLandmarkProvider.cs:26).
-4. Находит `GetPlayerMapPos` и читает `southPercentage`/`westPercentage`.
-5. Читает `hasCompass`.
+4. Finds `GetPlayerMapPos` and reads `southPercentage`/`westPercentage`.
+5. Reads `hasCompass`.
 
-Спрайты и раскладка регионов статичны для игрового контекста, поэтому извлекаются **один раз** и
-кешируются по `contextId`; на каждом тике читается только `activeSelf` регионов и позиция игрока.
-В отличие от иконок предметов, лимита 128×128 нет — крупные спрайты даунскейлятся, чтобы уложиться
-в лимит строки транспорта. Подробнее: [`map.md`](map.md).
+The region sprites and layout are static for a game context, so they are extracted **once** and
+cached by `contextId`; on every tick only the `activeSelf` of the regions and the player position
+are read. Unlike item icons, there is no 128×128 limit — large sprites are downscaled to fit the
+transport line limit. More details: [`map.md`](map.md).
 
-> Кеш спрайтов карты **не** очищается, когда регион ещё не загружен: иначе спрайты переизвлекались
-> бы на каждом тике до загрузки сохранения. Этот путь чистит только кеш иконок ячеек
-> ([`ClearQuickSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:28)).
+> The map sprite cache is **not** cleared when the region is not yet loaded: otherwise the sprites
+> would be re-extracted on every tick until the save loads. This path clears only the slot icon
+> cache ([`ClearQuickSlots`](../src/game-adapter/DreadDelusionV1Reader.cs:28)).
 
-### Метки локаций
+### Location landmarks
 
-[`MapLandmarkProvider`](../src/game-adapter/MapLandmarkProvider.cs:26) извлекает метки локаций
-(спрайт, прямоугольник и локализованное название) и кеширует их по `contextId`:
+[`MapLandmarkProvider`](../src/game-adapter/MapLandmarkProvider.cs:26) extracts the location
+landmarks (sprite, rectangle and localized name) and caches them by `contextId`:
 
-- **Источник** — дети `MapUserInterface.landmarkParent` (`LandmarksParent`, 47 шт.). Массив
-  `landmarks` — подмножество с дубликатом, поэтому используется контейнер; дубликаты по `Id`
-  отбрасываются.
-- **ID** — `MapLandmark.mouseOverTooltip.titleKey` (стабильный ключ, например `LMRK_BELLTOWER`).
-- **Название** — `DelusionTextFiles.instance.GetText(titleKey)` (работает до открытия карты и для
-  неактивных меток); fallback — статическая таблица `titleKey → название` на 47 записей, затем сам
-  `titleKey`.
-- **Раскладка** — центр в локальном пространстве контейнера (`container.InverseTransformPoint`) и
-  [`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18), как у регионов; спрайт — под-прямоугольник
-  `textureRect` текстуры 150×150.
-- **Состояние открытия** — `activeSelf` метки-`GameObject`; читается на каждом тике
+- **Source** — the children of `MapUserInterface.landmarkParent` (`LandmarksParent`, 47 items).
+  The `landmarks` array is a subset with a duplicate, so the container is used; duplicates by `Id`
+  are dropped.
+- **ID** — `MapLandmark.mouseOverTooltip.titleKey` (a stable key, e.g. `LMRK_BELLTOWER`).
+- **Name** — `DelusionTextFiles.instance.GetText(titleKey)` (works before the map is opened and
+  for inactive landmarks); the fallback is a static `titleKey → name` table of 47 entries, then
+  the `titleKey` itself.
+- **Layout** — the centre in the container's local space (`container.InverseTransformPoint`) and
+  [`MapLayout.Compute`](../src/game-adapter/MapLayout.cs:18), as for regions; the sprite is a
+  sub-rectangle `textureRect` of a 150×150 texture.
+- **Open state** — the `activeSelf` of the landmark `GameObject`; read on every tick
   ([`ReadOpen`](../src/game-adapter/MapLandmarkProvider.cs:104)).
-- **Ограничение размера** — спрайт кодируется через
-  [`MapSpriteProvider.EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144) с тем же лимитом
-  900 000 символов Base64 (даунскейл при превышении).
-- **Сброс** — [`ClearContext`](../src/game-adapter/DreadDelusionV1Reader.cs:20) сбрасывает кеш меток
-  вместе с кешем регионов.
+- **Size limit** — the sprite is encoded via
+  [`MapSpriteProvider.EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144) with the same
+  900 000 Base64 character limit (downscale when exceeded).
+- **Reset** — [`ClearContext`](../src/game-adapter/DreadDelusionV1Reader.cs:20) resets the
+  landmark cache together with the region cache.
 
-## Выполнение команды
+## Command execution
 
-[`DreadDelusionV1Reader.Use`](../src/game-adapter/DreadDelusionV1Reader.cs:33) выполняет строгую
-последовательность проверок, прежде чем вызвать игровое действие:
+[`DreadDelusionV1Reader.Use`](../src/game-adapter/DreadDelusionV1Reader.cs:33) performs a strict
+sequence of checks before invoking the game action:
 
-1. **Состояние мира**: `characterStats`, `DelusionPlayerActions`, `DelusionRegions` доступны;
-   регион загружен; игрок активен (`CheckIfPlayerActive`); `Time.timeScale != 0`; команда не истекла.
-2. **Состояние ячеек**: массив из 6 элементов; снимок доступен; `state.Version == command.StateVersion`.
-3. **Предмет**: в ячейке `command.Index` лежит предмет с совпадающими `itemInstanceID` и `itemID`.
-4. **Активный слот**: если `itemQuickSlot != command.Index`, слот переключается через
-   `DelusionEquipment.SwitchItem` (не более 6 раз), затем проверка повторяется.
-5. **Действие**: для `quick_select` на этом всё — ячейка стала текущей быстрой ячейкой игры
-   (первый тап по карточке). Для `quick_use` дополнительно вызывается
-   `DelusionPlayerActions.QuickUseItem` (второй тап по активной карточке).
+1. **World state**: `characterStats`, `DelusionPlayerActions`, `DelusionRegions` are available;
+   the region is loaded; the player is active (`CheckIfPlayerActive`); `Time.timeScale != 0`; the
+   command has not expired.
+2. **Slot state**: the array has 6 elements; the snapshot is available;
+   `state.Version == command.StateVersion`.
+3. **Item**: the slot at `command.Index` holds an item with matching `itemInstanceID` and `itemID`.
+4. **Active slot**: if `itemQuickSlot != command.Index`, the slot is switched via
+   `DelusionEquipment.SwitchItem` (at most 6 times), then the check is repeated.
+5. **Action**: for `quick_select` that is all — the slot has become the game's current quick slot
+   (the first tap on a card). For `quick_use`, `DelusionPlayerActions.QuickUseItem` is additionally
+   called (the second tap on the active card).
 
-Если любая проверка не проходит, команда отклоняется (`ok: false`) без побочных эффектов. Это
-защищает от использования не того предмета при устаревшем состоянии.
+If any check fails, the command is rejected (`ok: false`) without side effects. This protects
+against using the wrong item with a stale state.
 
-**`spell_select`** обрабатывается отдельной веткой
-([`SelectSpell`](../src/game-adapter/DreadDelusionV1Reader.cs:69)) с той же защитой: проверяются
-состояние мира, доступность снимка заклинаний и совпадение `spellSlots.version` с `stateVersion`,
-наличие ожидаемого заклинания в ячейке `index`, затем ячейка переключается через
-`DelusionEquipment.SwitchSpell` (не более 6 раз) до совпадения с `CharacterStats.spellQuickSlot`.
-Каста нет — команда только делает ячейку текущей (одношаговое взаимодействие, MVP).
+**`spell_select`** is handled by a separate branch
+([`SelectSpell`](../src/game-adapter/DreadDelusionV1Reader.cs:69)) with the same protection: the
+world state, the availability of the spell snapshot and the match of `spellSlots.version` with
+`stateVersion` are checked, the expected spell is present in slot `index`, then the slot is
+switched via `DelusionEquipment.SwitchSpell` (at most 6 times) until it matches
+`CharacterStats.spellQuickSlot`. There is no cast — the command only makes the slot current
+(one-step interaction, MVP).
 
-## Защита от повторов и устаревания
+## Replay and staleness protection
 
-- **TTL**: команда содержит `expiresAtMs`; просроченные отбрасываются при приёме и при выполнении.
-- **Дедупликация**: `CommandDeduplicator` не принимает повторный `requestId` в течение 10 секунд.
-- **Версия состояния**: `stateVersion` связывает команду со снимком, на котором она основана.
-- **Очередь**: не более 32 команд; обрабатывается по одной за кадр.
+- **TTL**: the command carries `expiresAtMs`; expired ones are dropped on receipt and on execution.
+- **Deduplication**: `CommandDeduplicator` does not accept a repeated `requestId` within 10 seconds.
+- **State version**: `stateVersion` ties the command to the snapshot it is based on.
+- **Queue**: at most 32 commands; processed one per frame.
 
-## Ограничения адаптера
+## Adapter limitations
 
-- Адаптер привязан к типам Dread Delusion (`DelusionStats`, `DelusionEquipment`,
-  `DelusionPlayerActions`, `DelusionRegions`). Для другой игры нужен свой адаптер.
-- `QuickUseItem` использует **текущий** активный слот; выбор конкретного предмета выполняется
-  переключением слота, а не прямой адресацией. Поэтому взаимодействие с карточкой двухшаговое:
-  `quick_select` делает ячейку текущей, `quick_use` использует предмет в ней.
-- Иконки крупнее 128×128 не передаются.
-- Ячейки заклинаний читаются из `DelusionEquipment.eqpSpells`; число открытых ячеек зависит от
-  навыка «Колдовство» (`CharacterStats.casting`), а не от содержимого массива.
-- Спрайты карты крупнее лимита строки транспорта даунскейлятся (box-фильтр).
-- Метки локаций извлекаются из детей `landmarkParent`; ID — `titleKey`, название —
-  `DelusionTextFiles.GetText` с fallback-таблицей на 47 записей.
-- Семантика игровых действий (анимация, эффект, расход) не проверяется адаптером — он лишь
-  вызывает игровой метод и сообщает результат вызова.
+- The adapter is tied to Dread Delusion types (`DelusionStats`, `DelusionEquipment`,
+  `DelusionPlayerActions`, `DelusionRegions`). Another game needs its own adapter.
+- `QuickUseItem` uses the **current** active slot; selecting a specific item is done by switching
+  the slot, not by direct addressing. That is why card interaction is two-step: `quick_select`
+  makes the slot current, `quick_use` uses the item in it.
+- Icons larger than 128×128 are not sent.
+- Spell slots are read from `DelusionEquipment.eqpSpells`; the number of unlocked slots depends on
+  the "Casting" skill (`CharacterStats.casting`), not on the array contents.
+- Map sprites larger than the transport line limit are downscaled (box filter).
+- Location landmarks are extracted from the children of `landmarkParent`; the ID is `titleKey`,
+  the name is `DelusionTextFiles.GetText` with a fallback table of 47 entries.
+- The semantics of game actions (animation, effect, consumption) are not verified by the adapter —
+  it only invokes the game method and reports the result of the call.

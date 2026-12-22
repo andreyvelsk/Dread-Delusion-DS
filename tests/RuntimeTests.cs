@@ -19,7 +19,7 @@ var runtime = new CompanionRuntime(client);
 client.Start();
 
 var region = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1, 2, 3, 4, 0, 1, 1);
-var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Колокольня", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
+var landmark = new MapLandmarkAsset("LMRK_BELLTOWER", "Belltower", "data:image/png;base64,AAAA", 5, 6, 7, 8, 0, 1, 1);
 var snapshot = new MapSnapshot(4500, 4500, new[] { region }, new[] { landmark },
     new[] { "hallowMid" }, new[] { "LMRK_BELLTOWER" }, 0.5, 0.5, 1, "data:image/png;base64,BG");
 
@@ -154,7 +154,7 @@ Console.WriteLine("PASS: card_assets and card_asset are sent once and re-sent af
 // ST-17: the spell-slot version grows only when the spell snapshot changes, and the snapshot is
 // published through ResourceSnapshot.SpellSlots. The client reconnects on its own after the card
 // block, so accepting the next connection blocks until it does.
-var spellItem = new QuickSlotItem("spell-home", "SPELL_HOME", "Возвращение домой", "Rare", 1, false, null);
+var spellItem = new QuickSlotItem("spell-home", "SPELL_HOME", "Return Home", "Rare", 1, false, null);
 var spellsA = SpellSlotSnapshot.Create(new QuickSlotItem?[] { spellItem, null, null, null, null, null }, 0, 4, 0);
 var spellsB = spellsA with { ActiveIndex = 1 };
 var emptySlots = QuickSlotSnapshot.Create(new QuickSlotItem?[6], null, 0);
@@ -173,7 +173,7 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
     Check(firstSpells.GetProperty("activeIndex").GetInt32() == 0, "the active spell index must be published");
     Check(firstSpells.GetProperty("availableCount").GetInt32() == 4, "the available spell count must be published");
     Check(firstSpells.GetProperty("slots").GetArrayLength() == 6, "six spell slots must be published");
-    Check(firstSpells.GetProperty("slots")[0].GetProperty("name").GetString() == "Возвращение домой", "the spell name must be published");
+    Check(firstSpells.GetProperty("slots")[0].GetProperty("name").GetString() == "Return Home", "the spell name must be published");
     long version = firstSpells.GetProperty("version").GetInt64();
 
     // A change that does not touch the spells must not bump the spell version.

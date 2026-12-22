@@ -37,13 +37,13 @@ const itemCards = {children: [], replaceChildren() { this.children = []; }, appe
 const spellCards = {children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); }};
 context.document = {getElementById: id => id === 'item-cards' ? itemCards : id === 'spell-cards' ? spellCards : slots, createElement: () => ({children: [], style: {}, append(...items) { this.children.push(...items); }}), querySelector: () => null};
 assert.equal(latest.map.regions.length, 2); assert.equal(latest.map.sprites.hallowMid, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.open), ['hallowMid', 'hallowEast']); assert.equal(latest.map.player.south, 0.5618456);
-assert.equal(latest.map.landmarks.length, 1); assert.equal(latest.map.landmarks[0].name, 'Колокольня'); assert.equal(latest.map.landmarkSprites.LMRK_BELLTOWER, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.openLandmarks), ['LMRK_BELLTOWER']);
+assert.equal(latest.map.landmarks.length, 1); assert.equal(latest.map.landmarks[0].name, 'Belltower'); assert.equal(latest.map.landmarkSprites.LMRK_BELLTOWER, 'data:image/png;base64,iVBORw0KGgo='); assert.deepEqual(Array.from(latest.map.openLandmarks), ['LMRK_BELLTOWER']);
 DDView.render({status:'unavailable',reason:'<img>',quickSlots:null});
-assert.equal(slots.children.length, 6); assert.equal(slots.children[5].children[1].textContent, 'Недоступно');
-const items = [null, {instanceId:'one', itemId:'potion', name:'Зелье', rarity:'Poor', amount:4}, null, null, null, {instanceId:'six', itemId:'knife', name:'Нож', rarity:'Poor', amount:7}];
+assert.equal(slots.children.length, 6); assert.equal(slots.children[5].children[1].textContent, 'Unavailable');
+const items = [null, {instanceId:'one', itemId:'potion', name:'Potion', rarity:'Poor', amount:4}, null, null, null, {instanceId:'six', itemId:'knife', name:'Knife', rarity:'Poor', amount:7}];
 const stateLine = JSON.stringify({v:1,type:'dd_state',seq:1,play:true,resources:{health:{current:1,max:2},magic:{current:1,max:2},stamina:{current:1,max:2}},quickSlots:{available:true,version:1,activeIndex:5,slots:items}});
-onStatus('connected'); onMessage(stateLine); assert.equal(latest.quickSlots.slots[5].name, 'Нож');
-DDView.render(latest); assert.equal(slots.children[0].children[1].textContent, 'Пусто'); assert.equal(slots.children[5].children[1].textContent, 'Нож × 7'); assert.match(slots.children[5].className, /active/);
+onStatus('connected'); onMessage(stateLine); assert.equal(latest.quickSlots.slots[5].name, 'Knife');
+DDView.render(latest); assert.equal(slots.children[0].children[1].textContent, 'Empty'); assert.equal(slots.children[5].children[1].textContent, 'Knife × 7'); assert.match(slots.children[5].className, /active/);
 let used;
 const use = (index, item, version) => { used = {index, item, version}; };
 const renderStore = DDStore.create(s => DDView.render(s, use));
@@ -56,13 +56,13 @@ slots.children[5].onclick(); assert.equal(used.version, 1); assert.equal(used.it
 updatedResources.seq++; updatedResources.quickSlots.version = 2;
 renderStore.message(JSON.stringify(updatedResources));
 assert.notEqual(slots.children[5], slotNodes[5]); slots.children[5].onclick(); assert.equal(used.version, 2);
-updatedResources.seq++; updatedResources.quickSlots.slots[5].name = 'Новый нож'; updatedResources.quickSlots.slots[5].amount = 3;
+updatedResources.seq++; updatedResources.quickSlots.slots[5].name = 'New Knife'; updatedResources.quickSlots.slots[5].amount = 3;
 renderStore.message(JSON.stringify(updatedResources));
-assert.equal(slots.children[5].children[1].textContent, 'Новый нож × 3');
-slots.children[5].onclick(); assert.equal(used.item.name, 'Новый нож');
+assert.equal(slots.children[5].children[1].textContent, 'New Knife × 3');
+slots.children[5].onclick(); assert.equal(used.item.name, 'New Knife');
 updatedResources.seq++; updatedResources.quickSlots = {available:false, version:3};
 renderStore.message(JSON.stringify(updatedResources)); assert.equal(slots.children[5].disabled, true);
-renderStore.bridgeStatus('waiting'); assert.equal(slots.children[5].children[1].textContent, 'Недоступно');
+renderStore.bridgeStatus('waiting'); assert.equal(slots.children[5].children[1].textContent, 'Unavailable');
 const malformed = JSON.parse(stateLine); malformed.quickSlots.slots.pop(); assert.equal(DDProtocol.parse(JSON.stringify(malformed)).kind, 'error');
 onStatus('waiting'); assert.equal(latest.quickSlots, null); onMessage(stateLine); assert.equal(latest.quickSlots, null);
 const icon = 'data:image/png;base64,iVBORw0KGgo=';
@@ -158,11 +158,11 @@ const scale = container[1];
 assert.ok(Math.abs(container[5] + 2250 * scale - 200) < 1e-6, 'container centre maps to canvas centre x');
 assert.ok(Math.abs(container[6] + 2250 * scale - 150) < 1e-6, 'container centre maps to canvas centre y');
 // --- landmarks: protocol validation, order-independent store, rendering, tap ---
-const mapLandmarks = {v:1,type:'map_landmarks',landmarks:[{id:'LMRK_BELLTOWER',name:'Колокольня',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1}]};
+const mapLandmarks = {v:1,type:'map_landmarks',landmarks:[{id:'LMRK_BELLTOWER',name:'Belltower',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1}]};
 const parsedLandmarks = DDProtocol.parse(JSON.stringify(mapLandmarks));
 assert.equal(parsedLandmarks.kind, 'map_landmarks');
 assert.equal(parsedLandmarks.landmarks[0].id, 'LMRK_BELLTOWER');
-assert.equal(parsedLandmarks.landmarks[0].name, 'Колокольня');
+assert.equal(parsedLandmarks.landmarks[0].name, 'Belltower');
 const mapLandmark = {v:1,type:'map_landmark',id:'LMRK_BELLTOWER',icon:'data:image/png;base64,iVBORw0KGgo='};
 assert.equal(DDProtocol.parse(JSON.stringify(mapLandmark)).kind, 'map_landmark');
 assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'map_landmark',id:'x',icon:'https://example.com/x.png'})).kind, 'error');
@@ -185,7 +185,7 @@ assert.equal(latest.map.landmarkSprites.LMRK_BELLTOWER, mapLandmark.icon);
 assert.deepEqual(Array.from(latest.map.openLandmarks), ['LMRK_BELLTOWER']);
 // Rendering: the landmark sprite is drawn to fill its rectangle, independent of open regions.
 drawCalls.length = 0;
-const landmarkMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'LMRK_BELLTOWER',name:'Колокольня',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{LMRK_BELLTOWER:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['LMRK_BELLTOWER'],player:null,hasCompass:0};
+const landmarkMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'LMRK_BELLTOWER',name:'Belltower',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{LMRK_BELLTOWER:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['LMRK_BELLTOWER'],player:null,hasCompass:0};
 DDMapView.render(landmarkMap);
 const landmarkDraw = drawCalls.find(c => c[0] === 'drawImage');
 assert.ok(landmarkDraw, 'landmark sprite drawn');
@@ -197,7 +197,7 @@ const renderScale = mapScale();
 // Only the landmarks the game currently shows (openLandmarks) are drawn: an undiscovered landmark
 // stays hidden even though its layout and sprite are present.
 drawCalls.length = 0;
-const hiddenMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'LMRK_BELLTOWER',name:'Колокольня',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1},{id:'LMRK_HIDDEN',name:'Скрытая',x:3000,y:3000,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{LMRK_BELLTOWER:'data:image/png;base64,iVBORw0KGgo=',LMRK_HIDDEN:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['LMRK_BELLTOWER'],player:null,hasCompass:0};
+const hiddenMap = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[{id:'LMRK_BELLTOWER',name:'Belltower',x:2145,y:2208,w:150,h:150,rotation:0,scaleX:1,scaleY:1},{id:'LMRK_HIDDEN',name:'Hidden',x:3000,y:3000,w:150,h:150,rotation:0,scaleX:1,scaleY:1}],landmarkSprites:{LMRK_BELLTOWER:'data:image/png;base64,iVBORw0KGgo=',LMRK_HIDDEN:'data:image/png;base64,iVBORw0KGgo='},openLandmarks:['LMRK_BELLTOWER'],player:null,hasCompass:0};
 DDMapView.render(hiddenMap);
 const hiddenDraws = drawCalls.filter(c => c[0] === 'drawImage');
 assert.equal(hiddenDraws.length, 1, 'only the open landmark is drawn');
@@ -216,7 +216,7 @@ assert.ok(Math.abs(activeDraw[4] - 150 * 1.1) < 1e-6, 'active landmark scaled up
 assert.ok(!drawCalls.find(c => c[0] === 'arc'), 'no highlight ring drawn');
 const label = drawCalls.find(c => c[0] === 'fillText');
 assert.ok(label, 'landmark label drawn');
-assert.equal(label[1], 'Колокольня');
+assert.equal(label[1], 'Belltower');
 const tapScale = mapScale();
 assert.ok(Math.abs(tapScale / renderScale - 1) < 1e-6, 'tap must not change zoom');
 // Tapping empty space deselects at once: the label disappears immediately and the landmark returns
@@ -281,19 +281,19 @@ assert.equal(panelMap.hidden, false);
 assert.equal(panelResources.hidden, true);
 // Localized section captions: the plugin's labels are merged into the journal and rendered into
 // #spell-caption / #item-caption; empty strings fall back to the English constants.
-const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],labels:{spells:'Заклинания',usables:'Расходники'}};
+const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],labels:{spells:'Spells',usables:'Usables'}};
 const labelsStore = DDStore.create(s => { latest = s; });
 labelsStore.bridgeStatus('connected');
 labelsStore.message(JSON.stringify(labelsAssets));
-assert.equal(latest.journal.labels.spells, 'Заклинания');
-assert.equal(latest.journal.labels.usables, 'Расходники');
+assert.equal(latest.journal.labels.spells, 'Spells');
+assert.equal(latest.journal.labels.usables, 'Usables');
 const spellCaption = {textContent: ''};
 const itemCaption = {textContent: ''};
 const prevGetById2 = context.document.getElementById;
 context.document.getElementById = id => id === 'spell-caption' ? spellCaption : id === 'item-caption' ? itemCaption : prevGetById2(id);
 DDJournalView.render(latest.journal);
-assert.equal(spellCaption.textContent, 'Заклинания');
-assert.equal(itemCaption.textContent, 'Расходники');
+assert.equal(spellCaption.textContent, 'Spells');
+assert.equal(itemCaption.textContent, 'Usables');
 DDJournalView.render({frameWidth:413,frameHeight:336,sprites:{},labels:{spells:'',usables:''}});
 assert.equal(spellCaption.textContent, 'Spells');
 assert.equal(itemCaption.textContent, 'Usables');
@@ -385,10 +385,10 @@ assert.equal(latest.cards.sprites.placeholder, placeholderAsset.icon);
 const cardIcon = 'data:image/png;base64,iVBORw0KGgo=';
 const cardState = {status:'ready', quickSlots:{available:true, version:1, activeIndex:2, slots:[
   null,
-  {instanceId:'one', itemId:'potion', name:'Зелье', rarity:'Poor', amount:4, stackable:true, icon:cardIcon},
-  {instanceId:'two', itemId:'knife', name:'Нож', rarity:'Poor', amount:7, stackable:true, icon:cardIcon},
-  {instanceId:'three', itemId:'compass', name:'Компас', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
-  {instanceId:'four', itemId:'map', name:'Карта', rarity:'Poor', amount:3, stackable:false, icon:cardIcon},
+  {instanceId:'one', itemId:'potion', name:'Potion', rarity:'Poor', amount:4, stackable:true, icon:cardIcon},
+  {instanceId:'two', itemId:'knife', name:'Knife', rarity:'Poor', amount:7, stackable:true, icon:cardIcon},
+  {instanceId:'three', itemId:'compass', name:'Compass', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
+  {instanceId:'four', itemId:'map', name:'Map', rarity:'Poor', amount:3, stackable:false, icon:cardIcon},
   null
 ]}, cards:{sprites:{slot:cardAsset.icon, 'slot-active':activeAsset.icon, placeholder:placeholderAsset.icon}}};
 const cardUse = () => {};
@@ -453,9 +453,9 @@ assert.ok(!/active/.test(itemCards.children[1].className), 'optimistic highlight
 // --- spell cards: protocol validation, six-card row, locked/empty/spell/active states ---
 const spellSlots = {available:true, version:1, activeIndex:1, availableCount:4, slots:[
   null,
-  {instanceId:'spell-one', itemId:'spell_home', name:'Возвращение домой', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
+  {instanceId:'spell-one', itemId:'spell_home', name:'Return Home', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
   null,
-  {instanceId:'spell-two', itemId:'spell_charm', name:'Обольщение', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
+  {instanceId:'spell-two', itemId:'spell_charm', name:'Charm', rarity:'Poor', amount:1, stackable:false, icon:cardIcon},
   null,
   null
 ]};
@@ -467,8 +467,8 @@ assert.equal(parsedSpell.spellSlots.version, 1);
 assert.equal(parsedSpell.spellSlots.activeIndex, 1);
 assert.equal(parsedSpell.spellSlots.availableCount, 4);
 assert.equal(parsedSpell.spellSlots.slots.length, 6);
-assert.equal(parsedSpell.spellSlots.slots[1].name, 'Возвращение домой');
-assert.equal(parsedSpell.spellSlots.slots[3].name, 'Обольщение');
+assert.equal(parsedSpell.spellSlots.slots[1].name, 'Return Home');
+assert.equal(parsedSpell.spellSlots.slots[3].name, 'Charm');
 assert.equal(parsedSpell.spellSlots.slots[0], null);
 // Malformed spellSlots fail the whole frame: a wrong slot count, an out-of-range activeIndex, an
 // availableCount above six and a malformed item are all rejected.
@@ -490,9 +490,9 @@ assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'dd_state',seq:100,play:t
 const spellIcon = 'data:image/png;base64,iVBORw0KGgo=';
 const spellState = {status:'ready', quickSlots:null, spellSlots:{available:true, version:1, activeIndex:1, availableCount:4, slots:[
   null,
-  {instanceId:'spell-one', itemId:'spell_home', name:'Возвращение домой', rarity:'Poor', amount:1, stackable:false, icon:spellIcon},
+  {instanceId:'spell-one', itemId:'spell_home', name:'Return Home', rarity:'Poor', amount:1, stackable:false, icon:spellIcon},
   null,
-  {instanceId:'spell-two', itemId:'spell_charm', name:'Обольщение', rarity:'Poor', amount:1, stackable:false, icon:spellIcon},
+  {instanceId:'spell-two', itemId:'spell_charm', name:'Charm', rarity:'Poor', amount:1, stackable:false, icon:spellIcon},
   null,
   null
 ]}, cards:{sprites:{slot:cardAsset.icon, 'slot-active':activeAsset.icon, placeholder:placeholderAsset.icon}}};
@@ -506,11 +506,11 @@ assert.ok(!/locked/.test(spellCards.children[0].className), 'unlocked empty card
 assert.ok(spellCards.children[0].children.some(c => c.className === 'item-card-placeholder' && c.src === placeholderAsset.icon), 'unlocked empty spell card shows the placeholder');
 // Active spell slot (index 1): icon, title, active background.
 assert.ok(spellCards.children[1].children.some(c => c.className === 'item-card-icon' && c.src === spellIcon), 'spell card shows the sprite');
-assert.equal(spellCards.children[1].title, 'Возвращение домой');
+assert.equal(spellCards.children[1].title, 'Return Home');
 assert.match(spellCards.children[1].className, /active/);
 assert.equal(spellCards.children[1].style.backgroundImage, "url('" + activeAsset.icon + "')");
 // Non-active spell slot (index 3): not marked, plain slot background.
-assert.equal(spellCards.children[3].title, 'Обольщение');
+assert.equal(spellCards.children[3].title, 'Charm');
 assert.ok(!/active/.test(spellCards.children[3].className), 'non-active spell card is not marked');
 assert.equal(spellCards.children[3].style.backgroundImage, "url('" + cardAsset.icon + "')");
 // Locked slots (index 4, 5: i >= availableCount): dimmed class + cross, no placeholder.
