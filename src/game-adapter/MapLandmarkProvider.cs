@@ -78,12 +78,7 @@ internal sealed class MapLandmarkProvider
         ["LMRK_MOLLUSC"] = "Castle of the Mollusc Coven"
     };
 
-    /// <summary>One extracted landmark plus its live <see cref="GameObject"/> for the open state.</summary>
-    private sealed record Entry(MapLandmarkAsset Asset, GameObject? Object);
-
-    private sealed record Assets(List<Entry> Entries, IReadOnlyList<MapLandmarkAsset> Landmarks);
-
-    private Assets? _assets;
+    private IReadOnlyList<MapLandmarkAsset>? _assets;
     private int _contextId;
     private bool _extractFailureLogged;
 
@@ -95,27 +90,42 @@ internal sealed class MapLandmarkProvider
     /// landmark could be read.
     /// </summary>
     public IReadOnlyList<MapLandmarkAsset>? TryRead(MapUserInterface mapUI, int contextId)
-        => TryGetAssets(mapUI, contextId)?.Landmarks;
+        => TryGetAssets(mapUI, contextId);
 
     /// <summary>
-    /// Reads the open/closed state of every cached landmark. Cheap (one <c>activeSelf</c> per
-    /// landmark) and safe to call on every tick.
+    /// Reads the open/closed state of every landmark live from the game objects, exactly like
+    /// <see cref="MapSpriteProvider.ReadOpenState"/> does for the regions: it walks the children of
+    /// <c>landmarkParent</c> and reads each landmark's <c>activeSelf</c> and id (<c>titleKey</c>).
+    /// This does not depend on the extracted assets, so the open state is still reported when the
+    /// page already holds the static assets (<c>includeAssets:false</c>) and the provider cache was
+    /// never populated. Only the active landmarks are read, so it stays cheap on every tick.
     /// </summary>
-    public IReadOnlyList<string> ReadOpen()
+    public IReadOnlyList<string> ReadOpen(MapUserInterface mapUI)
     {
         var open = new List<string>();
-        var entries = _assets?.Entries;
-        if (entries == null) return open;
         try
         {
-            foreach (var entry in entries)
-                if (entry.Object != null && entry.Object.activeSelf) open.Add(entry.Asset.Id);
+            var parent = GetMember(mapUI, "landmarkParent") as GameObject;
+            if (parent == null) return open;
+            var parentTransform = parent.transform;
+            if (parentTransform == null) return open;
+            int childCount = parentTransform.childCount;
+            var seen = new HashSet<string>();
+            for (int i = 0; i < childCount; i++)
+            {
+                var child = parentTransform.GetChild(i);
+                var go = child == null ? null : child.gameObject;
+                if (go == null || !go.activeSelf) continue;
+                var titleKey = ReadTitleKey(go);
+                var id = string.IsNullOrEmpty(titleKey) ? go.name : titleKey!;
+                if (seen.Add(id)) open.Add(id);
+            }
         }
         catch { }
         return open;
     }
 
-    private Assets? TryGetAssets(MapUserInterface mapUI, int contextId)
+    private IReadOnlyList<MapLandmarkAsset>? TryGetAssets(MapUserInterface mapUI, int contextId)
     {
         if (_assets != null && _contextId == contextId) return _assets;
         try
@@ -131,23 +141,21 @@ internal sealed class MapLandmarkProvider
             if (parentTransform == null) return null;
             int childCount = parentTransform.childCount;
             if (childCount <= 0) return null;
-            var entries = new List<Entry>();
+            var landmarks = new List<MapLandmarkAsset>();
             var ids = new HashSet<string>();
             var skipped = new List<string>();
             for (int i = 0; i < childCount; i++)
             {
                 var child = parentTransform.GetChild(i);
                 var go = child == null ? null : child.gameObject;
-                var entry = TryReadLandmark(go, container, width, height, out var skipReason);
-                if (entry == null) { skipped.Add($"{i}:{skipReason ?? "unknown"}"); continue; }
-                if (!ids.Add(entry.Asset.Id)) { skipped.Add($"{i}:duplicate"); continue; }
-                entries.Add(entry);
+                var asset = TryReadLandmark(go, container, width, height, out var skipReason);
+                if (asset == null) { skipped.Add($"{i}:{skipReason ?? "unknown"}"); continue; }
+                if (!ids.Add(asset.Id)) { skipped.Add($"{i}:duplicate"); continue; }
+                landmarks.Add(asset);
             }
-            MapSpriteProvider.Log?.Invoke($"[MAPLANDMARK] extracted={entries.Count} skipped=[{string.Join(",", skipped)}]");
-            if (entries.Count == 0) return null;
-            var landmarks = new MapLandmarkAsset[entries.Count];
-            for (int i = 0; i < entries.Count; i++) landmarks[i] = entries[i].Asset;
-            _assets = new Assets(entries, landmarks);
+            MapSpriteProvider.Log?.Invoke($"[MAPLANDMARK] extracted={landmarks.Count} skipped=[{string.Join(",", skipped)}]");
+            if (landmarks.Count == 0) return null;
+            _assets = landmarks;
             _contextId = contextId;
             return _assets;
         }
@@ -162,7 +170,7 @@ internal sealed class MapLandmarkProvider
         }
     }
 
-    private static Entry? TryReadLandmark(GameObject? go, RectTransform container, int containerWidth, int containerHeight, out string? skipReason)
+    private static MapLandmarkAsset? TryReadLandmark(GameObject? go, RectTransform container, int containerWidth, int containerHeight, out string? skipReason)
     {
         skipReason = null;
         if (go == null) { skipReason = "no-gameobject"; return null; }
@@ -198,7 +206,7 @@ internal sealed class MapLandmarkProvider
             var asset = new MapLandmarkAsset(id, name, icon, spriteX, spriteY, spriteW, spriteH,
                 rt.localRotation.eulerAngles.z, rt.localScale.x, rt.localScale.y);
             MapSpriteProvider.Log?.Invoke($"[MAPLANDMARK] landmark={id} go={go.name} name=\"{name}\" activeSelf={go.activeSelf} sprite={sprite.name} spriteSize={w}x{h} rect=({spriteX:0.#},{spriteY:0.#},{spriteW:0.#},{spriteH:0.#}) base64={icon.Length}");
-            return new Entry(asset, go);
+            return asset;
         }
         catch (Exception e) { skipReason = "exception:" + e.GetType().Name; return null; }
     }

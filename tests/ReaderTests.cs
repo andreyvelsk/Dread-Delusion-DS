@@ -44,6 +44,18 @@ static class ReaderTests
         mapUI.hallowMid = regionGo;
         mapUI.discovered.Add("hallowMid");
         mapUI.hasCompass = 1;
+        // A landmark whose open state must be read live even when no sprite is extracted.
+        var landmarkParent = new GameObject { name = "LandmarksParent" };
+        mapUI.landmarkParent = landmarkParent;
+        var landmarkGo = new GameObject { name = "Landmark_Belltower", activeSelf = true };
+        var landmarkImage = new Image();
+        var landmarkTexture = new Texture { Id = 30, width = 4, height = 4 };
+        landmarkImage.sprite = new Sprite { Id = 6, texture = landmarkTexture, textureRect = new Rect(0, 0, 4, 4) };
+        landmarkImage.rectTransform.position = new Vector3(-30, -33, 0);
+        landmarkImage.rectTransform.sizeDelta = new Vector2(150, 150);
+        landmarkGo.Add(landmarkImage);
+        landmarkGo.Add(new MapLandmark { mouseOverTooltip = new MouseOverTooltip { titleKey = "LMRK_BELLTOWER" } });
+        landmarkParent.AddChild(landmarkGo);
         DelusionBooks.instance = new DelusionBooks { mapUI = mapUI };
         DelusionRegions.instance = new DelusionRegions { currentMasterRegion = 1 };
         var stats = new DelusionStats { Id = 7, characterStats = new CharacterStats() };
@@ -56,13 +68,15 @@ static class ReaderTests
         Check(Texture2D.Reads == before, "includeAssets:false must not extract a single map sprite");
         Check(dynamicOnly!.Regions.Count == 0 && dynamicOnly.Landmarks.Count == 0, "an asset-less read carries no assets");
         Check(dynamicOnly.Open.Count == 1 && dynamicOnly.Open[0] == "hallowMid", "the open region must be read after RefreshData");
+        Check(dynamicOnly.OpenLandmarks.Count == 1 && dynamicOnly.OpenLandmarks[0] == "LMRK_BELLTOWER", "the open landmark must be read with includeAssets:false");
         Check(dynamicOnly.South == 0.5 && dynamicOnly.West == 0.25, "the player position must be read");
         Check(dynamicOnly.HasCompass == 1, "the compass flag must be read");
         Check(mapUI.refreshDataCalls == 1, "RefreshData must still run for the dynamic state");
 
         var withAssets = reader.ReadMap(stats);
         Check(withAssets != null && withAssets.Regions.Count == 1, "includeAssets:true must extract the map sprite");
-        Check(Texture2D.Reads == before + 1, "includeAssets:true must extract the map sprite once");
+        Check(withAssets!.Landmarks.Count == 1, "includeAssets:true must extract the landmark");
+        Check(Texture2D.Reads == before + 2, "includeAssets:true must extract the map and landmark sprites once");
         UnityEngine.Object.FindObjectOfTypeResult = null;
 
         // --- journal: no extraction, and the cache is untouched for a later read ---

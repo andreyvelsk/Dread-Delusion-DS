@@ -252,14 +252,14 @@ static class MapTests
         Check(Math.Abs(asset.X - 2145) < 0.001 && Math.Abs(asset.Y - 2208) < 0.001, "landmark layout");
         Check(asset.W == 150 && asset.H == 150, "landmark sprite size");
         Check(asset.Icon.StartsWith("data:image/png;base64,"), "landmark icon");
-        Check(provider.ReadOpen().Count == 0, "closed landmark must not be open");
+        Check(provider.ReadOpen(mapUI).Count == 0, "closed landmark must not be open");
 
         int reads = Texture2D.Reads;
         provider.TryRead(mapUI, 1);
         Check(Texture2D.Reads == reads, "landmark assets must be cached");
 
         go.activeSelf = true;
-        var open = provider.ReadOpen();
+        var open = provider.ReadOpen(mapUI);
         Check(open.Count == 1 && open[0] == "LMRK_BELLTOWER", "open landmark must be reported");
         Check(Texture2D.Reads == reads, "open read must not re-extract landmark sprites");
 

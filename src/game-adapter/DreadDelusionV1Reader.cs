@@ -218,7 +218,7 @@ internal sealed class DreadDelusionV1Reader
             var landmarks = includeAssets
                 ? _mapLandmarks.TryRead(mapUI, contextId) ?? Array.Empty<MapLandmarkAsset>()
                 : Array.Empty<MapLandmarkAsset>();
-            var openLandmarks = _mapLandmarks.ReadOpen();
+            var openLandmarks = _mapLandmarks.ReadOpen(mapUI);
             if (_playerMapPos == null) _playerMapPos = UnityEngine.Object.FindObjectOfType<GetPlayerMapPos>();
             double south = _playerMapPos != null ? _playerMapPos.southPercentage : 0;
             double west = _playerMapPos != null ? _playerMapPos.westPercentage : 0;

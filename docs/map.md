@@ -121,8 +121,12 @@ counterpart for landmarks:
    is cached by `contextId`; duplicates by `Id` are dropped.
 2. The ID is `MapLandmark.mouseOverTooltip.titleKey`; the name is
    `DelusionTextFiles.instance.GetText(titleKey)` with a fallback table of 47 entries.
-3. [`ReadOpen`](../src/game-adapter/MapLandmarkProvider.cs:104) reads each landmark's `activeSelf`
-   on every tick — a cheap operation.
+3. [`ReadOpen`](../src/game-adapter/MapLandmarkProvider.cs:104) reads the open state **live** from
+   the children of `landmarkParent` on every tick (each active landmark's `activeSelf` and
+   `titleKey`), exactly like [`MapSpriteProvider.ReadOpen`](../src/game-adapter/MapSpriteProvider.cs:103)
+   does for the regions. It does not depend on the extracted assets, so the open state is still
+   reported when the page already holds the static assets (`includeAssets:false`) and the provider
+   cache was never populated.
 4. The sprite is encoded via [`MapSpriteProvider.EncodeBounded`](../src/game-adapter/MapSpriteProvider.cs:144)
    (the same 900 000 Base64 character limit, downscale when exceeded).
 
@@ -174,8 +178,8 @@ the same `SlowUpdate` hook as resource reading:
    limited to three attempts; if the method is unavailable, the previous behaviour is kept (regions
    appear after the map is opened).
 3. Reads the cached assets and the region open state via `MapSpriteProvider`.
-4. Reads the cached landmarks and their open state via `MapLandmarkProvider` (cached by
-   `contextId`, like the regions).
+4. Reads the cached landmarks via `MapLandmarkProvider` (cached by `contextId`, like the regions)
+   and their open state **live** from the game objects (independent of the asset cache).
 5. Finds `GetPlayerMapPos` (`FindObjectOfType`) and reads `southPercentage`/`westPercentage`.
 6. Reads `hasCompass`.
 
