@@ -4,13 +4,24 @@ using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using DreadDelusionCompanion.Application;
 using DreadDelusionCompanion.GameAdapter;
+using DreadDelusionCompanion.Protocol;
 using DreadDelusionCompanion.Transport;
 
 namespace DreadDelusionCompanion;
 
-[BepInPlugin("dreaddelusion.companion", "Dread Delusion Companion", "0.5.0")]
+[BepInPlugin(PluginId, PluginName, PluginVersion)]
 public sealed class CompanionPlugin : BasePlugin
 {
+    public const string PluginId = "dreaddelusion.companion";
+    public const string PluginName = "Dread Delusion Companion";
+
+    /// <summary>
+    /// Plugin version. It is part of the static-asset cache key (<see cref="AssetCache"/>), so a
+    /// companion update invalidates the page's IndexedDB cache instead of piling new groups on top
+    /// of the old ones.
+    /// </summary>
+    public const string PluginVersion = "0.5.0";
+
     private static CompanionPlugin? _instance;
     private TcpLineClient? _transport;
     private CompanionRuntime? _runtime;
@@ -29,7 +40,8 @@ public sealed class CompanionPlugin : BasePlugin
         int port = 20001;
         if (!string.IsNullOrEmpty(portText) && (!int.TryParse(portText, out port) || port < 1 || port > 65535)) { Log.LogError("Companion port invalid; transport disabled."); return; }
         _transport = new TcpLineClient(port, token, line => _runtime?.Receive(line));
-        _runtime = new CompanionRuntime(_transport);
+        AssetCache.Current = AssetCache.Key(PluginVersion);
+        _runtime = new CompanionRuntime(_transport, AssetCache.Current, assetsGraceMs: 1500);
         _transport.Start();
         _instance = this;
         MapSpriteProvider.Log = message => Log.LogInfo(message);
@@ -50,6 +62,11 @@ public sealed class CompanionPlugin : BasePlugin
     {
         var self = _instance;
         if (self?._runtime == null) return;
+        // Decide once per tick whether the page needs each static-asset group: when it announced a
+        // matching cache key the sprites are not even extracted (only the dynamic state is read).
+        var sendMapAssets = self._runtime.ShouldSendAssets("map");
+        var sendJournalAssets = self._runtime.ShouldSendAssets("journal");
+        var sendCardAssets = self._runtime.ShouldSendAssets("cards");
         // Read on every game tick so the page always has the freshest values to interpolate.
         // The read is cheap: icons are cached and identical snapshots are not serialized or sent.
         try { self._runtime.Publish(self._reader.Read(__instance)); }
@@ -58,7 +75,7 @@ public sealed class CompanionPlugin : BasePlugin
         // re-read each tick. The snapshot is sent only when it changes.
         try
         {
-            var map = self._reader.ReadMap(__instance);
+            var map = self._reader.ReadMap(__instance, includeAssets: sendMapAssets);
             self._runtime.PublishMap(map);
             if (!self._mapAssetsLogged && map != null && map.Regions.Count > 0)
             {
@@ -71,11 +88,11 @@ public sealed class CompanionPlugin : BasePlugin
         catch (Exception e) { if (!self._mapErrorLogged) { self.Log.LogError("Map state unavailable: " + e.Message); self._mapErrorLogged = true; } }
         // Journal UI assets: the gothic frame and the two tab icons are static, so they are
         // extracted once and only re-sent after a reconnect (the runtime tracks the epoch).
-        try { self._runtime.PublishJournal(self._reader.ReadJournal(__instance)); }
+        try { self._runtime.PublishJournal(self._reader.ReadJournal(__instance, includeAssets: sendJournalAssets)); }
         catch (Exception e) { if (!self._journalErrorLogged) { self.Log.LogError("Journal assets unavailable: " + e.Message); self._journalErrorLogged = true; } }
         // Inventory-card UI assets: the slot background sprite is static too, so it is extracted
         // once and only re-sent after a reconnect (the runtime tracks the epoch).
-        try { self._runtime.PublishCards(self._reader.ReadCards(__instance)); }
+        try { self._runtime.PublishCards(self._reader.ReadCards(__instance, includeAssets: sendCardAssets)); }
         catch (Exception e) { if (!self._cardErrorLogged) { self.Log.LogError("Card assets unavailable: " + e.Message); self._cardErrorLogged = true; } }
         if (!self._mapDiagLogged)
         {

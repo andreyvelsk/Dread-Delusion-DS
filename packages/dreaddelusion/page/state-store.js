@@ -14,6 +14,13 @@
     let connected = false;
     let seq = -1;
     let onCommandResult = null;
+    // Asset-cache bookkeeping: the game owns cacheKey (sent in every *_assets message) and the page
+    // tracks which static asset groups are present, so it can echo them back in assets_hello and
+    // persist the groups in IndexedDB. onAssets is notified after every asset message so the page can
+    // debounce a save.
+    let cacheKey = "";
+    let groupsPresent = { map: false, journal: false, cards: false };
+    let onAssets = null;
     // Map data is kept separately from the resource snapshot: the layout, the sprites and the
     // open/position state arrive as independent messages (in any order), so they are merged into
     // one object that every published state points at.
@@ -33,6 +40,73 @@
       render(state);
     }
     function republish() { render(state); }
+    // The game owns cacheKey: a non-empty value that differs from the current one means the assets
+    // were invalidated (companion/game update), so the present-group flags reset and are rebuilt as
+    // the new assets arrive. Already-drawn data is kept (the assets will be re-sent anyway).
+    function noteCacheKey(value) {
+      if (typeof value === "string" && value && value !== cacheKey) {
+        cacheKey = value;
+        groupsPresent = { map: false, journal: false, cards: false };
+      }
+    }
+    function notifyAssets() { if (onAssets) onAssets(); }
+    // Fill the map/journal/cards objects from a cached snapshot ({ cacheKey, groups }) and republish;
+    // no network activity. Missing groups/fields are simply left as they are.
+    function hydrate(cached) {
+      if (!cached || typeof cached !== "object") return;
+      const groups = cached.groups && typeof cached.groups === "object" ? cached.groups : {};
+      const present = { map: false, journal: false, cards: false };
+      let group = groups.map;
+      if (group && typeof group === "object") {
+        if (typeof group.width === "number") map.width = group.width;
+        if (typeof group.height === "number") map.height = group.height;
+        if (Array.isArray(group.regions)) map.regions = group.regions;
+        if (group.sprites && typeof group.sprites === "object") map.sprites = group.sprites;
+        if (Array.isArray(group.landmarks)) map.landmarks = group.landmarks;
+        if (group.landmarkSprites && typeof group.landmarkSprites === "object") map.landmarkSprites = group.landmarkSprites;
+        if (typeof group.background === "string") map.background = group.background;
+        if (group.playerIcon && typeof group.playerIcon === "object") map.playerIcon = group.playerIcon;
+        present.map = true;
+      }
+      group = groups.journal;
+      if (group && typeof group === "object") {
+        if (typeof group.frameWidth === "number") journal.frameWidth = group.frameWidth;
+        if (typeof group.frameHeight === "number") journal.frameHeight = group.frameHeight;
+        if (Array.isArray(group.tabs)) journal.tabs = group.tabs;
+        if (group.sprites && typeof group.sprites === "object") journal.sprites = group.sprites;
+        present.journal = true;
+      }
+      group = groups.cards;
+      if (group && typeof group === "object") {
+        if (group.sprites && typeof group.sprites === "object") cards.sprites = group.sprites;
+        present.cards = true;
+      }
+      backgroundParts = null; backgroundTotal = 0; backgroundReceived = 0;
+      cacheKey = typeof cached.cacheKey === "string" ? cached.cacheKey : "";
+      groupsPresent = present;
+      republish();
+    }
+    // A shallow snapshot of the present groups in the shape hydrate() accepts, for persistence.
+    function assetsSnapshot() {
+      const groups = {};
+      if (groupsPresent.map) {
+        groups.map = { width: map.width, height: map.height, regions: map.regions, sprites: map.sprites, landmarks: map.landmarks, landmarkSprites: map.landmarkSprites, background: map.background, playerIcon: map.playerIcon };
+      }
+      if (groupsPresent.journal) {
+        groups.journal = { frameWidth: journal.frameWidth, frameHeight: journal.frameHeight, tabs: journal.tabs, sprites: journal.sprites };
+      }
+      if (groupsPresent.cards) {
+        groups.cards = { sprites: cards.sprites };
+      }
+      return { cacheKey: cacheKey, groups: groups };
+    }
+    function cacheHave() {
+      const have = [];
+      if (groupsPresent.map) have.push("map");
+      if (groupsPresent.journal) have.push("journal");
+      if (groupsPresent.cards) have.push("cards");
+      return have;
+    }
     // The page no longer consumes health/magic/stamina, so readiness is derived from the quick-slot
     // snapshot: a play state with available slots is "ready", otherwise "unavailable".
     function readyStatus(quickSlots) { return !quickSlots ? "loading" : quickSlots.available ? "ready" : "unavailable"; }
@@ -40,6 +114,15 @@
       // The page registers here to be told about the game's replies to commands (command_result), so
       // it can roll back an optimistic highlight when the game rejects a command.
       onCommandResult: function (handler) { onCommandResult = handler; },
+      // The page registers here to be notified after every static-asset message, so it can debounce a
+      // save of the current assets to IndexedDB.
+      onAssets: function (handler) { onAssets = handler; },
+      // Fill the map/journal/cards objects from a cached snapshot and republish (no network activity).
+      hydrate: hydrate,
+      // A snapshot of the present groups ({ cacheKey, groups }) for persistence.
+      assetsSnapshot: assetsSnapshot,
+      // The names of the asset groups currently present (for the assets_hello handshake).
+      cacheHave: cacheHave,
       bridgeStatus: function (status) {
         if (status !== "connected") {
           connected = false; seq = -1;
@@ -59,10 +142,12 @@
         }
         if (msg.kind === "error") { publish("protocol_error", null, null); return; }
         if (msg.kind === "map_assets") {
+          noteCacheKey(msg.cacheKey);
           map.width = msg.width; map.height = msg.height; map.regions = msg.regions;
-          republish(); return;
+          groupsPresent.map = true;
+          republish(); notifyAssets(); return;
         }
-        if (msg.kind === "map_asset") { map.sprites[msg.id] = msg.icon; republish(); return; }
+        if (msg.kind === "map_asset") { map.sprites[msg.id] = msg.icon; republish(); notifyAssets(); return; }
         if (msg.kind === "map_background") {
           // Reassemble the chunked background: reset on a fresh transfer (index 0) or a changed
           // total, buffer each part once, and assign only after the full data URL is complete.
@@ -75,27 +160,27 @@
             if (/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(assembled)) map.background = assembled;
             backgroundParts = null; backgroundTotal = 0; backgroundReceived = 0;
           }
-          republish(); return;
+          republish(); notifyAssets(); return;
         }
         // Landmark layout and sprites are keyed independently, so they merge in any order: a sprite
         // that arrives before its layout entry is simply stored by id and picked up on the next draw.
-        if (msg.kind === "map_landmarks") { map.landmarks = msg.landmarks; republish(); return; }
-        if (msg.kind === "map_landmark") { map.landmarkSprites[msg.id] = msg.icon; republish(); return; }
+        if (msg.kind === "map_landmarks") { map.landmarks = msg.landmarks; republish(); notifyAssets(); return; }
+        if (msg.kind === "map_landmark") { map.landmarkSprites[msg.id] = msg.icon; republish(); notifyAssets(); return; }
         // The player marker sprite + size arrive independently of the layout/state, so they are
         // stored on their own and picked up on the next draw.
-        if (msg.kind === "map_player_icon") { map.playerIcon = { icon: msg.icon, w: msg.w, h: msg.h }; republish(); return; }
+        if (msg.kind === "map_player_icon") { map.playerIcon = { icon: msg.icon, w: msg.w, h: msg.h }; republish(); notifyAssets(); return; }
         if (msg.kind === "map_state") {
           map.open = msg.open; map.openLandmarks = msg.openLandmarks; map.player = msg.player; map.hasCompass = msg.hasCompass;
           republish(); return;
         }
         // Journal layout and sprites are keyed independently, so they merge in any order: a sprite
         // that arrives before its layout entry is stored by id and picked up on the next draw.
-        if (msg.kind === "journal_assets") { journal.frameWidth = msg.frameWidth; journal.frameHeight = msg.frameHeight; journal.tabs = msg.tabs; republish(); return; }
-        if (msg.kind === "journal_asset") { journal.sprites[msg.id] = msg.icon; republish(); return; }
+        if (msg.kind === "journal_assets") { noteCacheKey(msg.cacheKey); journal.frameWidth = msg.frameWidth; journal.frameHeight = msg.frameHeight; journal.tabs = msg.tabs; groupsPresent.journal = true; republish(); notifyAssets(); return; }
+        if (msg.kind === "journal_asset") { journal.sprites[msg.id] = msg.icon; republish(); notifyAssets(); return; }
         // Card layout and sprites are keyed independently, so they merge in any order: a sprite that
         // arrives before its layout entry is stored by id and picked up on the next draw.
-        if (msg.kind === "card_assets") { republish(); return; }
-        if (msg.kind === "card_asset") { cards.sprites[msg.id] = msg.icon; republish(); return; }
+        if (msg.kind === "card_assets") { noteCacheKey(msg.cacheKey); groupsPresent.cards = true; republish(); notifyAssets(); return; }
+        if (msg.kind === "card_asset") { cards.sprites[msg.id] = msg.icon; groupsPresent.cards = true; republish(); notifyAssets(); return; }
         if (msg.kind === "status") {
           if (msg.status === "ready") publish(readyStatus(state.quickSlots), state.quickSlots, state.spellSlots);
           else publish(msg.status, null, null, msg.reason);

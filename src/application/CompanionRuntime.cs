@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Text.Json;
 using DreadDelusionCompanion.Domain;
 using DreadDelusionCompanion.Protocol;
@@ -29,15 +30,98 @@ internal sealed class CompanionRuntime
     private long _sequence;
     private long _version;
     private long _spellVersion;
+    private readonly string _assetCacheKey;
+    private readonly int _assetsGraceMs;
+    private readonly object _assetsGate = new();
+    private readonly HashSet<string> _pageHave = new(StringComparer.Ordinal);
+    private string? _pageCacheKey;
+    private bool _assetsHelloReceived;
+    private int _assetsEpoch = -1;
+    private long _connectedAtMs;
     public ResourceSnapshot? Last => _last;
 
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for confirming map sends.</summary>
     internal static System.Action<string>? Log;
-    public CompanionRuntime(TcpLineClient transport) { _transport = transport; Publish(ResourceSnapshot.Unavailable); }
+    /// <param name="assetCacheKey">Static-asset cache key advertised to the page; defaults to <see cref="AssetCache.Current"/>.</param>
+    /// <param name="assetsGraceMs">
+    /// How long to wait for the page's <c>assets_hello</c> after a (re)connect before sending the
+    /// assets anyway (old pages do not send it). Zero by default, so callers that never see a hello
+    /// keep the previous behaviour.
+    /// </param>
+    public CompanionRuntime(TcpLineClient transport, string? assetCacheKey = null, int assetsGraceMs = 0)
+    {
+        _transport = transport;
+        _assetCacheKey = assetCacheKey ?? AssetCache.Current;
+        _assetsGraceMs = assetsGraceMs > 0 ? assetsGraceMs : 0;
+        _connectedAtMs = Environment.TickCount64;
+        Publish(ResourceSnapshot.Unavailable);
+    }
     public void Receive(string line)
     {
+        try
+        {
+            if (AssetsHello.TryParse(line, out var hello) && hello != null)
+            {
+                EnsureAssetConnectionState();
+                lock (_assetsGate)
+                {
+                    _pageCacheKey = hello.CacheKey;
+                    _pageHave.Clear();
+                    foreach (var kind in hello.Have) _pageHave.Add(kind);
+                    _assetsHelloReceived = true;
+                }
+                return;
+            }
+        }
+        catch { }
         if (!UseCommand.TryParse(line, out var command) || command!.ExpiresAtMs < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return;
         if (_commands.Count < 32 && _dedup.TryAccept(command.RequestId, DateTimeOffset.UtcNow)) _commands.Enqueue(command);
+    }
+
+    /// <summary>
+    /// Drops the handshake state when the transport reconnects (a reloaded page must announce
+    /// itself again). Idempotent; publishing is not affected.
+    /// </summary>
+    private void EnsureAssetConnectionState()
+    {
+        lock (_assetsGate) EnsureAssetConnectionStateLocked();
+    }
+
+    private void EnsureAssetConnectionStateLocked()
+    {
+        int epoch = _transport.ConnectionEpoch;
+        if (epoch == _assetsEpoch) return;
+        _assetsEpoch = epoch;
+        _assetsHelloReceived = false;
+        _pageCacheKey = null;
+        _pageHave.Clear();
+        _connectedAtMs = Environment.TickCount64;
+    }
+
+    /// <summary>
+    /// Whether the static assets of the given group (<c>map</c>/<c>journal</c>/<c>cards</c>) must be
+    /// extracted and sent to the page. When the page announced a matching key and already holds the
+    /// group they are skipped; when it has not announced itself yet the assets wait for the grace
+    /// period and then are sent (old pages never send <c>assets_hello</c>). Unknown groups are
+    /// always sent.
+    /// </summary>
+    public bool ShouldSendAssets(string kind)
+    {
+        string? normalized = kind switch
+        {
+            "map" => "map",
+            "journal" => "journal",
+            "cards" => "cards",
+            _ => null
+        };
+        if (normalized == null) return true;
+        lock (_assetsGate)
+        {
+            EnsureAssetConnectionStateLocked();
+            if (_assetsHelloReceived)
+                return !(string.Equals(_pageCacheKey, _assetCacheKey, StringComparison.Ordinal) && _pageHave.Contains(normalized));
+            return Environment.TickCount64 - _connectedAtMs >= _assetsGraceMs;
+        }
     }
     public void Process(Func<UseCommand, bool> handler)
     {
@@ -69,18 +153,21 @@ internal sealed class CompanionRuntime
     /// </summary>
     public void PublishMap(MapSnapshot? snapshot)
     {
-        if (snapshot == null || snapshot.Regions.Count == 0)
+        int epoch = _transport.ConnectionEpoch;
+        // The page may already hold the static assets for this key: then nothing is extracted (the
+        // reader is called with includeAssets=false) or sent, but map_state below is still published.
+        bool sendAssets = ShouldSendAssets("map");
+        if (snapshot == null || (snapshot.Regions.Count == 0 && sendAssets))
         {
             LogPublishMap(null, false, false);
             return;
         }
-        int epoch = _transport.ConnectionEpoch;
         bool assetsSent = false;
-        if (_lastMapAssets == null || epoch != _mapEpoch || !MapSnapshotComparer.AssetsEqual(snapshot, _lastMapAssets))
+        if (sendAssets && (_lastMapAssets == null || epoch != _mapEpoch || !MapSnapshotComparer.AssetsEqual(snapshot, _lastMapAssets)))
         {
             _lastMapAssets = snapshot;
             _mapEpoch = epoch;
-            var assetsMessage = StateSerializer.SerializeMapAssets(snapshot);
+            var assetsMessage = StateSerializer.SerializeMapAssets(snapshot, _assetCacheKey);
             _transport.Send(assetsMessage);
             long assetsTotal = 0;
             foreach (var region in snapshot.Regions)
@@ -159,9 +246,10 @@ internal sealed class CompanionRuntime
         _publishJournalNullLogged = false;
         int epoch = _transport.ConnectionEpoch;
         if (_lastJournal != null && epoch == _journalEpoch) return;
+        if (!ShouldSendAssets("journal")) return;
         _lastJournal = snapshot;
         _journalEpoch = epoch;
-        var assetsMessage = StateSerializer.SerializeJournalAssets(snapshot);
+        var assetsMessage = StateSerializer.SerializeJournalAssets(snapshot, _assetCacheKey);
         _transport.Send(assetsMessage);
         long total = 0;
         var frameMessage = StateSerializer.SerializeJournalAsset("frame", snapshot.Frame);
@@ -194,9 +282,10 @@ internal sealed class CompanionRuntime
         _publishCardsNullLogged = false;
         int epoch = _transport.ConnectionEpoch;
         if (_lastCards != null && epoch == _cardsEpoch) return;
+        if (!ShouldSendAssets("cards")) return;
         _lastCards = snapshot;
         _cardsEpoch = epoch;
-        var assetsMessage = StateSerializer.SerializeCardAssets(snapshot);
+        var assetsMessage = StateSerializer.SerializeCardAssets(snapshot, _assetCacheKey);
         _transport.Send(assetsMessage);
         long total = 0;
         foreach (var asset in snapshot.Sprites)

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="AssetHandshakeTests.cs" />
+    <Compile Include="../src/transport/*.cs" Link="transport/%(Filename)%(Extension)" />
+    <Compile Include="../src/protocol/UseCommand.cs" Link="protocol/UseCommand.cs" />
+    <Compile Include="../src/protocol/AssetCache.cs" Link="protocol/AssetCache.cs" />
+    <Compile Include="../src/protocol/StateSerializer.cs" Link="protocol/StateSerializer.cs" />
+    <Compile Include="../src/application/CompanionRuntime.cs" Link="application/CompanionRuntime.cs" />
+    <Compile Include="../src/domain/*.cs" Link="domain/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

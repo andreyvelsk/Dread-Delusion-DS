@@ -19,7 +19,7 @@
       if (!Number.isFinite(region.rotation) || !Number.isFinite(region.scaleX) || !Number.isFinite(region.scaleY)) return { kind: "error" };
       regions.push({ id: region.id, x: region.x, y: region.y, w: region.w, h: region.h, rotation: region.rotation, scaleX: region.scaleX, scaleY: region.scaleY });
     }
-    return { kind: "map_assets", width: message.width, height: message.height, regions: regions };
+    return { kind: "map_assets", width: message.width, height: message.height, regions: regions, cacheKey: typeof message.cacheKey === "string" ? message.cacheKey : "" };
   }
 
   // map_asset: one region's PNG data URL, keyed by id.
@@ -100,7 +100,7 @@
       if (!isObject(tab) || typeof tab.id !== "string" || !tab.id) return { kind: "error" };
       tabs.push({ id: tab.id });
     }
-    return { kind: "journal_assets", frameWidth: message.frameWidth, frameHeight: message.frameHeight, tabs: tabs };
+    return { kind: "journal_assets", frameWidth: message.frameWidth, frameHeight: message.frameHeight, tabs: tabs, cacheKey: typeof message.cacheKey === "string" ? message.cacheKey : "" };
   }
 
   // journal_asset: one journal sprite's PNG data URL, keyed by id ("frame" or a tab id).
@@ -118,7 +118,7 @@
       if (!isObject(sprite) || typeof sprite.id !== "string" || !sprite.id) return { kind: "error" };
       sprites.push({ id: sprite.id });
     }
-    return { kind: "card_assets", sprites: sprites };
+    return { kind: "card_assets", sprites: sprites, cacheKey: typeof message.cacheKey === "string" ? message.cacheKey : "" };
   }
 
   // card_asset: one card sprite's PNG data URL, keyed by id ("slot").

@@ -26,6 +26,7 @@
 | `TcpLineClient` | [`src/transport/TcpLineClient.cs`](../src/transport/TcpLineClient.cs:1) | TCP-клиент, построчный фрейминг, переподключение |
 | `StateSerializer` | [`src/protocol/StateSerializer.cs`](../src/protocol/StateSerializer.cs:1) | Сериализация снимка в JSON |
 | `UseCommand` / `CommandDeduplicator` | [`src/protocol/UseCommand.cs`](../src/protocol/UseCommand.cs:1) | Разбор команд и защита от повторов |
+| `AssetCache` / `AssetsHello` | [`src/protocol/AssetCache.cs`](../src/protocol/AssetCache.cs:1) | Ключ кэша статических ассетов и разбор рукопожатия `assets_hello` |
 | `ResourceSnapshot` / `QuickSlotSnapshot` / `SpellSlotSnapshot` | [`src/domain/`](../src/domain/) | Модели состояния (ресурсы, ячейки предметов, ячейки заклинаний) |
 | `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Модель карты и раздельное сравнение ассетов/состояния |
 | `CardSnapshot` | [`src/domain/CardSnapshot.cs`](../src/domain/CardSnapshot.cs:1) | Модель спрайтов карточек (предметы и заклинания: фон слота, подсветка, плейсхолдеры, крестик) |
@@ -36,7 +37,8 @@
 | Компонент | Файл | Ответственность |
 |---|---|---|
 | `DDProtocol` | [`page/protocol.js`](../packages/dreaddelusion/page/protocol.js:1) | Разбор и валидация входящих сообщений |
-| `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Состояние страницы, порядок `seq`, статусы, данные карты |
+| `DDStore` | [`page/state-store.js`](../packages/dreaddelusion/page/state-store.js:1) | Состояние страницы, порядок `seq`, статусы, данные карты; `hydrate`/`onAssets`/`assetsSnapshot` для кэша ассетов |
+| `DDAssetCache` | [`page/asset-cache.js`](../packages/dreaddelusion/page/asset-cache.js:1) | IndexedDB-кэш статических ассетов (одна запись `current`) |
 | `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Легаси-список ячеек (используется только тестами страницы) |
 | `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Две строки карточек: заклинания (6 ячеек; заблокировано / пусто / заклинание / активно) и предметы (6 ячеек; пусто / предмет / активная) |
 | `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas-отрисовка карты, зум/пан |
@@ -134,6 +136,54 @@ DelusionPlayerActions.Update (Unity main thread)
 
 Команды обрабатываются **по одной за кадр** в главном потоке Unity — это исключает гонки с
 игровой логикой.
+
+### Кэш статических ассетов (страница ↔ игра)
+
+Статические ассеты (карта, журнал, карточки) кэшируются на странице в IndexedDB, чтобы перезагрузка
+рисовала их мгновенно и игра не извлекала спрайты заново. Ключ кэша принадлежит игре
+([`AssetCache`](../src/protocol/AssetCache.cs:12)) и передаётся в каждом сообщении `*_assets`.
+
+Загрузка страницы — мгновенный рендер без сети:
+
+```
+app.js
+  ├─ DDAssetCache.load()            (IndexedDB dd-companion-assets / assets / "current")
+  │    └─ { cacheKey, groups } | null
+  ├─ DDStore.hydrate(cached)        (заполнить map/journal/cards и republish)
+  │    └─ DDMapView / DDJournalView / DDInventoryView  → первый кадр из кэша
+  └─ DDBridge.connect(store, getHello)
+       └─ при статусе "connected" → assets_hello { cacheKey, have }  (один раз на соединение)
+```
+
+Рукопожатие и пропуск пересылки (игра):
+
+```
+CompanionRuntime.Receive(assets_hello)
+  └─ EnsureAssetConnectionStateLocked  (сброс при смене ConnectionEpoch)
+       └─ _pageCacheKey / _pageHave / _assetsHelloReceived
+CompanionPlugin.OnStats (каждый тик)
+  ├─ ShouldSendAssets("map"|"journal"|"cards")
+  │    ├─ hello получен: ключ совпал и группа в have → false (не извлекать и не слать)
+  │    └─ hello нет: grace 1500 мс → false до истечения, затем true
+  ├─ DreadDelusionV1Reader.ReadMap/ReadJournal/ReadCards(includeAssets)
+  │    └─ includeAssets=false → TryRead не вызывается (динамика читается)
+  └─ CompanionRuntime.PublishMap/PublishJournal/PublishCards
+       └─ повторная проверка ShouldSendAssets (идемпотентно) → StateSerializer(*_assets, cacheKey)
+```
+
+Сохранение (страница):
+
+```
+DDStore.onAssets → app.js (дебаунс ~750 мс, принудительный flush на pagehide)
+  └─ DDAssetCache.save(cacheKey, groups)
+       └─ put в "current": ключ совпал → мерж групп; другой ключ → старые группы отброшены
+```
+
+**Инвариант кэша:** в сторе `assets` всегда **ровно одна** запись с ключом `"current"` формата
+`{ key, groups, savedAt }`. Запись только перезаписывается (`put`), никогда не добавляется; при смене
+ключа старые группы выбрасываются, а посторонние записи удаляются на `load()`. Поэтому хранилище не
+растёт ни при перезагрузках, ни при обновлении компаньона. Подробнее о контракте: [`protocol.md`](protocol.md);
+о бюджете: [`performance.md`](performance.md).
 
 ## Модель потоков
 

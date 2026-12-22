@@ -174,7 +174,12 @@ internal sealed class DreadDelusionV1Reader
     /// region, the player position and the compass flag. Returns <c>null</c> when the map UI is
     /// unavailable. Every game field read is guarded by <c>try/catch</c>.
     /// </summary>
-    public MapSnapshot? ReadMap(DelusionStats component)
+    /// <param name="includeAssets">
+    /// When <c>false</c> (the page already holds the assets for the current cache key) the region and
+    /// landmark sprites are not extracted and the provider caches are not touched: only the dynamic
+    /// state (open regions/landmarks, player position, compass) is read.
+    /// </param>
+    public MapSnapshot? ReadMap(DelusionStats component, bool includeAssets = true)
     {
         try
         {
@@ -182,8 +187,9 @@ internal sealed class DreadDelusionV1Reader
             if (mapUI == null) return null;
             int contextId = component?.GetInstanceID() ?? 0;
             if (_mapContextId != contextId) { _mapContextId = contextId; _mapRefreshed = false; _mapRefreshAttempts = 0; }
-            var snapshot = _mapSprites.TryRead(mapUI, contextId);
-            if (snapshot == null) return null;
+            var snapshot = includeAssets ? _mapSprites.TryRead(mapUI, contextId) : null;
+            if (includeAssets && snapshot == null) return null;
+            var open = includeAssets ? snapshot!.Open : _mapSprites.ReadOpenState(mapUI);
             // The game only activates the discovered region GameObjects when the map is opened
             // (MapUserInterface.OnEnable -> RefreshData), so before the first open every region is
             // inactive and the page shows "open the map in game". Call RefreshData once per
@@ -194,29 +200,47 @@ internal sealed class DreadDelusionV1Reader
             // map is opened) is kept.
             var regions = DelusionRegions.instance;
             if (regions != null && (int)regions.currentMasterRegion != 0 && _mapRefreshAttempts < 3
-                && (!_mapRefreshed || snapshot.Open.Count == 0))
+                && (!_mapRefreshed || open.Count == 0))
             {
                 _mapRefreshAttempts++;
                 try { mapUI.RefreshData(); _mapRefreshed = true; } catch { }
-                snapshot = _mapSprites.TryRead(mapUI, contextId);
-                if (snapshot == null) return null;
+                if (includeAssets)
+                {
+                    snapshot = _mapSprites.TryRead(mapUI, contextId);
+                    if (snapshot == null) return null;
+                    open = snapshot.Open;
+                }
+                else open = _mapSprites.ReadOpenState(mapUI);
             }
             // Landmarks are extracted once per context (after RefreshData has activated the
             // discovered ones) and cached; only their open state is re-read every tick.
-            var landmarks = _mapLandmarks.TryRead(mapUI, contextId) ?? Array.Empty<MapLandmarkAsset>();
+            var landmarks = includeAssets
+                ? _mapLandmarks.TryRead(mapUI, contextId) ?? Array.Empty<MapLandmarkAsset>()
+                : Array.Empty<MapLandmarkAsset>();
             var openLandmarks = _mapLandmarks.ReadOpen();
             if (_playerMapPos == null) _playerMapPos = UnityEngine.Object.FindObjectOfType<GetPlayerMapPos>();
             double south = _playerMapPos != null ? _playerMapPos.southPercentage : 0;
             double west = _playerMapPos != null ? _playerMapPos.westPercentage : 0;
             int hasCompass = mapUI.hasCompass;
-            var result = snapshot with
+            MapSnapshot result;
+            if (includeAssets)
             {
-                Landmarks = landmarks,
-                OpenLandmarks = openLandmarks,
-                South = south,
-                West = west,
-                HasCompass = hasCompass
-            };
+                result = snapshot! with
+                {
+                    Landmarks = landmarks,
+                    OpenLandmarks = openLandmarks,
+                    South = south,
+                    West = west,
+                    HasCompass = hasCompass
+                };
+            }
+            else
+            {
+                // No assets to send: an asset-less snapshot still carries the dynamic state, so the
+                // runtime keeps publishing map_state (the page draws it over its cached assets).
+                result = new MapSnapshot(0, 0, Array.Empty<MapRegionAsset>(), Array.Empty<MapLandmarkAsset>(),
+                    open, openLandmarks, south, west, hasCompass);
+            }
             var openSignature = string.Join(",", result.Open);
             var landmarkSignature = string.Join(",", result.OpenLandmarks);
             if (!_mapReadLogged || openSignature != _lastMapOpenSignature || hasCompass != _lastMapCompass)
@@ -237,7 +261,7 @@ internal sealed class DreadDelusionV1Reader
     /// <see cref="DelusionStats"/> instance) re-extracts. Returns <c>null</c> while the journal
     /// panels are unavailable.
     /// </summary>
-    public JournalSnapshot? ReadJournal(DelusionStats component)
+    public JournalSnapshot? ReadJournal(DelusionStats component, bool includeAssets = true)
     {
         try
         {
@@ -245,6 +269,8 @@ internal sealed class DreadDelusionV1Reader
             if (panels == null) return null;
             int contextId = component?.GetInstanceID() ?? 0;
             if (_journalContextId != contextId) _journalContextId = contextId;
+            // The page already holds the assets: no extraction, so the provider cache stays untouched.
+            if (!includeAssets) return null;
             return _journalSprites.TryRead(panels, contextId);
         }
         catch { return null; }
@@ -257,7 +283,7 @@ internal sealed class DreadDelusionV1Reader
     /// context change (a new <see cref="DelusionStats"/> instance) re-extracts. Returns <c>null</c>
     /// while the equipment panel is unavailable.
     /// </summary>
-    public CardSnapshot? ReadCards(DelusionStats component)
+    public CardSnapshot? ReadCards(DelusionStats component, bool includeAssets = true)
     {
         try
         {
@@ -265,6 +291,8 @@ internal sealed class DreadDelusionV1Reader
             if (panels == null) return null;
             int contextId = component?.GetInstanceID() ?? 0;
             if (_cardContextId != contextId) _cardContextId = contextId;
+            // The page already holds the assets: no extraction, so the provider cache stays untouched.
+            if (!includeAssets) return null;
             return _cardSprites.TryRead(panels, contextId);
         }
         catch { return null; }

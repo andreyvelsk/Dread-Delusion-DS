@@ -47,6 +47,59 @@
   // The game's own font is read from the game files at runtime; when it lands, redraw the map so
   // its canvas label uses it too (the DOM texts pick it up through the CSS variable).
   if (window.DDFont) window.DDFont.load().then(function () { window.DDMapView.render(latest.map); });
-  // Tab switching (highlight + visible section) lives in the journal view, which owns the frame.
-  window.DDBridge.connect(store);
+  // Static assets (map/journal/cards) are cached in IndexedDB: persist the present groups after a
+  // quiet period (a burst of map messages collapses into a single put), and flush immediately when
+  // the page is being unloaded. All cache access is best-effort: a missing IndexedDB must not break
+  // the page.
+  let dirty = false, saveTimer = null;
+  function saveNow() {
+    if (!dirty || !window.DDAssetCache) return;
+    dirty = false;
+    const snapshot = store.assetsSnapshot();
+    window.DDAssetCache.save(snapshot.cacheKey, snapshot.groups);
+  }
+  function flushAssets() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    saveNow();
+  }
+  store.onAssets(function () {
+    dirty = true;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { saveTimer = null; saveNow(); }, 750);
+  });
+  window.addEventListener("pagehide", flushAssets);
+  // Read the cache before connecting so the first paint is instant, then hydrate. The chain is
+  // resilient to a missing module or IndexedDB (Promise.resolve(null)) and to a failing load. A
+  // safety timeout guarantees the connection is opened even if IndexedDB hangs: a blocked open never
+  // fires onsuccess/onerror, so without it a stuck cache would leave the page permanently
+  // disconnected. The timer is cleared as soon as the load settles, so it never lingers.
+  const CACHE_LOAD_TIMEOUT_MS = 2000;
+  function loadCacheWithTimeout() {
+    const load = (window.DDAssetCache && typeof window.DDAssetCache.load === "function") ? window.DDAssetCache.load() : Promise.resolve(null);
+    return new Promise(function (resolve) {
+      let settled = false;
+      const timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, CACHE_LOAD_TIMEOUT_MS);
+      Promise.resolve(load).then(function (cached) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(cached);
+      }, function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      });
+    });
+  }
+  loadCacheWithTimeout().then(function (cached) {
+    if (cached) store.hydrate(cached);
+  }).then(function () {
+    // Tab switching (highlight + visible section) lives in the journal view, which owns the frame.
+    // The hello hands the game the cacheKey and the groups already present, so it can skip resending.
+    window.DDBridge.connect(store, function () {
+      const snapshot = store.assetsSnapshot();
+      return { cacheKey: snapshot.cacheKey, have: store.cacheHave() };
+    });
+  });
 })();

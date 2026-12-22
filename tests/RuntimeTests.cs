@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using DreadDelusionCompanion.Application;
 using DreadDelusionCompanion.Domain;
+using DreadDelusionCompanion.Protocol;
 using DreadDelusionCompanion.Transport;
 
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }
@@ -198,3 +199,47 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
     socket.Client.LingerState = new LingerOption(true, 0);
 }
 Console.WriteLine("PASS: spellSlots version grows only on a spell change and the snapshot is published");
+
+// --- AssetsHello.TryParse (scenario 17) ---
+Check(AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\"}", out var minimalHello) && minimalHello != null, "a minimal hello must parse");
+Check(minimalHello!.CacheKey == "", "a minimal hello has an empty cache key");
+Check(minimalHello.Have.Count == 0, "a minimal hello has an empty have");
+const string fullHello = "{ \"type\" : \"assets_hello\" , \"extra\" : {\"a\":[1,2]} , \"have\" : [\"map\",\"journal\"] , \"v\" : 1 , \"cacheKey\" : \"dd-assets-1:0.5.0\" }";
+Check(AssetsHello.TryParse(fullHello, out var parsedHello) && parsedHello != null, "a full hello must parse (any field order, unknown fields, whitespace)");
+Check(parsedHello!.CacheKey == "dd-assets-1:0.5.0", "the cache key must be read");
+Check(parsedHello.Have.Count == 2, "two have entries must be read");
+Check(parsedHello.Has("map") && parsedHello.Has("journal") && !parsedHello.Has("cards"), "Has must match exactly");
+Check(!AssetsHello.TryParse("{\"v\":2,\"type\":\"assets_hello\"}", out _), "v:2 must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1}", out _), "a missing type must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"other\"}", out _), "a wrong type must be refused");
+Check(!AssetsHello.TryParse("[{\"v\":1,\"type\":\"assets_hello\"}]", out _), "a JSON array must be refused");
+Check(!AssetsHello.TryParse("{", out _), "broken JSON must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\",\"cacheKey\":5}", out _), "a numeric cache key must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\",\"have\":\"map\"}", out _), "a string have must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\",\"have\":[\"map\",5]}", out _), "a non-string have element must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\",\"have\":[" + string.Join(",", Enumerable.Repeat("\"a\"", 17)) + "]}", out _), "more than 16 have entries must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\",\"have\":[\"" + new string('a', 33) + "\"]}", out _), "a have element over 32 characters must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\",\"cacheKey\":\"" + new string('a', 4097) + "\"}", out _), "a line over 4096 characters must be refused");
+Check(!AssetsHello.TryParse("{\"v\":1,\"type\":\"assets_hello\"} garbage", out _), "trailing garbage must be refused");
+Console.WriteLine("PASS: assets_hello parsing accepts valid hellos and refuses malformed ones");
+
+// --- AssetCache.Key (scenario 18) ---
+Check(AssetCache.Key(null) == AssetCache.Generation + ":unknown", "a null version degrades to unknown");
+Check(AssetCache.Key("") == AssetCache.Generation + ":unknown", "an empty version degrades to unknown");
+Check(AssetCache.Key("  ") == AssetCache.Generation + ":unknown", "a blank version degrades to unknown");
+Check(AssetCache.Key("0.5.0") == AssetCache.Generation + ":0.5.0", "a version is appended to the generation");
+Check(AssetCache.Key(null) != AssetCache.Generation, "the key is never just the generation");
+Console.WriteLine("PASS: AssetCache.Key degrades a missing version to unknown and never returns the bare generation");
+
+// --- StateSerializer carries the cacheKey (scenario 19) ---
+var helloRegion = new MapRegionAsset("hallowMid", "data:image/png;base64,AAAA", 1, 2, 3, 4, 0, 1, 1);
+var helloMapSnapshot = new MapSnapshot(4500, 4500, new[] { helloRegion }, Array.Empty<MapLandmarkAsset>(), new[] { "hallowMid" }, Array.Empty<string>(), 0.5, 0.5, 1);
+Check(StateSerializer.SerializeMapAssets(helloMapSnapshot, "dd-assets-1:0.5.0").Contains("\"cacheKey\":\"dd-assets-1:0.5.0\""), "map_assets must carry the cache key");
+Check(StateSerializer.SerializeMapAssets(helloMapSnapshot).Contains("\"cacheKey\":\"\""), "map_assets must default to an empty cache key");
+var helloJournalSnapshot = new JournalSnapshot("data:image/png;base64,FRAME", 413, 336, new[] { new JournalTabAsset("inventory", "data:image/png;base64,BAG") });
+Check(StateSerializer.SerializeJournalAssets(helloJournalSnapshot, "k").Contains("\"cacheKey\":\"k\""), "journal_assets must carry the cache key");
+Check(StateSerializer.SerializeJournalAssets(helloJournalSnapshot).Contains("\"cacheKey\":\"\""), "journal_assets must default to an empty cache key");
+var helloCardSnapshot = new CardSnapshot(new[] { new CardAsset("slot", "data:image/png;base64,SLOT") });
+Check(StateSerializer.SerializeCardAssets(helloCardSnapshot, "k").Contains("\"cacheKey\":\"k\""), "card_assets must carry the cache key");
+Check(StateSerializer.SerializeCardAssets(helloCardSnapshot).Contains("\"cacheKey\":\"\""), "card_assets must default to an empty cache key");
+Console.WriteLine("PASS: *_assets serializers carry the cacheKey and default it to empty");

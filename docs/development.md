@@ -30,11 +30,14 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 | Транспорт и протокол | `dotnet run --project companion/tests/TransportTests.csproj -c Release` | Токен, UTF-8, снимок, переподключение, фрагментированный ввод, неблокирующая публикация, разбор команд, дедупликация, структурное сравнение |
 | Кеш иконок | `dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release` | Идентичность спрайта, изменения текстуры/прямоугольника, повтор после ошибки, очистка, ограничение кеша |
 | Карта | `dotnet run --project companion/tests/MapTests.csproj -c Release` | Раскладка, ресемплер, ограничение размера, сравнение, сериализация, провайдер |
-| Кеш карты | `dotnet run --project companion/tests/ReaderTests.csproj -c Release` | Кеш спрайтов карты переживает незагруженный регион; смена контекста его сбрасывает |
+| Кеш карты | `dotnet run --project companion/tests/ReaderTests.csproj -c Release` | Кеш спрайтов карты переживает незагруженный регион; смена контекста его сбрасывает; `includeAssets:false` не извлекает спрайты, но читает динамику |
 | Журнал | `dotnet run --project companion/tests/JournalTests.csproj -c Release` | Извлечение рамки и иконок вкладок, кеш, сериализация `journal_assets`/`journal_asset` |
-| Переподключение карты и журнала | `dotnet run --project companion/tests/RuntimeTests.csproj -c Release` | `map_assets`/`map_state` и `journal_assets`/`journal_asset` отправляются один раз и переотправляются после переподключения |
+| Переподключение карты и журнала | `dotnet run --project companion/tests/RuntimeTests.csproj -c Release` | `map_assets`/`map_state` и `journal_assets`/`journal_asset` отправляются один раз и переотправляются после переподключения; разбор `assets_hello`, `AssetCache.Key`, `cacheKey` в сериализаторах |
+| Рукопожатие ассетов | `dotnet run --project companion/tests/AssetHandshakeTests.csproj -c Release` | На реальном сокете: совпадение/несовпадение ключа, частичный `have`, grace 0 и 300 мс, reconnect |
 | Страница | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Разбор протокола, store, отрисовка DOM, инкрементальное обновление, иконки, карта |
 | Шрифт игры | `node companion/packages/dreaddelusion/preview/test-font.cjs` | Чтение UI-шрифта из файлов игры, применение через FontFace, кеш в IndexedDB и фолбэки |
+| Кэш ассетов (страница) | `node companion/packages/dreaddelusion/preview/test-asset-cache.cjs` | 10 сценариев кэша: единственная запись, отсутствие роста при смене ключа, уборка мусора, quota, лимит 20 МиБ, отсутствие IndexedDB |
+| Гидратация и рукопожатие (страница) | `node companion/packages/dreaddelusion/preview/test-asset-hydrate.cjs` | hydrate/store/cacheKey/bridge/app-init: ровно один `assets_hello` на соединение, дебаунс, `pagehide` |
 
 Тестовые проекты используют общие исходники через `Compile Include` и изолируют артефакты через
 [`tests/Directory.Build.props`](../tests/Directory.Build.props:1).
@@ -131,6 +134,21 @@ tools/game-control/ddctl.sh quit 1574240          # закрыть игру
 2. Реализуйте выполнение в [`DreadDelusionV1Reader`](../src/game-adapter/DreadDelusionV1Reader.cs:1).
 3. Отправьте команду со страницы в [`app.js`](../packages/dreaddelusion/page/app.js:3).
 4. Добавьте тесты разбора и дедупликации.
+
+### Обновление ассетов/кэша
+
+Статические ассеты (карта, журнал, карточки) кэшируются на странице в IndexedDB под ключом игры
+`AssetCache.Generation + ":" + PluginVersion` (см. [`AssetCache`](../src/protocol/AssetCache.cs:12)).
+
+- **Бампайте `AssetCache.Generation`** (`dd-assets-1`), когда меняется логика извлечения или набор
+  ассетов: старый кэш страницы станет недействительным и ассеты перешлются заново.
+- **Версия плагина участвует в ключе** ([`CompanionPlugin.PluginVersion`](../src/CompanionPlugin.cs:23)),
+  поэтому обновление компаньона само инвалидирует кэш — отдельный бамп `Generation` для этого не нужен.
+- **Правило:** кэш хранит **ровно одну** запись `current` и только перезаписывается. Нельзя вводить
+  записи на версию/ключ/группу или «снимки» — это нарушит инвариант «хранилище не растёт».
+
+Посмотреть/очистить кэш вручную: DevTools → **Application** → **IndexedDB** → `dd-companion-assets`
+→ `assets` → запись `current` (удалить её — то же, что очистить кэш).
 
 ## Соглашения
 

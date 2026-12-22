@@ -47,9 +47,10 @@ internal static class StateSerializer
     /// once, when the map becomes available. The sprites follow as separate <c>map_asset</c>
     /// messages because the combined payload exceeds the transport line limit.
     /// </summary>
-    public static string SerializeMapAssets(MapSnapshot snapshot) => JsonSerializer.Serialize(new
+    public static string SerializeMapAssets(MapSnapshot snapshot, string cacheKey = "") => JsonSerializer.Serialize(new
     {
         v = 1, type = "map_assets",
+        cacheKey = cacheKey ?? "",
         width = snapshot.Width, height = snapshot.Height,
         regions = snapshot.Regions.Select(region => new
         {
@@ -157,9 +158,10 @@ internal static class StateSerializer
     /// the journal assets become available. The frame and tab icons follow as separate
     /// <c>journal_asset</c> messages.
     /// </summary>
-    public static string SerializeJournalAssets(JournalSnapshot snapshot) => JsonSerializer.Serialize(new
+    public static string SerializeJournalAssets(JournalSnapshot snapshot, string cacheKey = "") => JsonSerializer.Serialize(new
     {
         v = 1, type = "journal_assets",
+        cacheKey = cacheKey ?? "",
         frameWidth = snapshot.FrameWidth, frameHeight = snapshot.FrameHeight,
         tabs = snapshot.Tabs.Select(tab => new { id = tab.Id }).ToArray()
     });
@@ -177,9 +179,10 @@ internal static class StateSerializer
     /// Static inventory-card layout: the ids of the card sprites (no sprites). Sent once when the
     /// card assets become available. The sprites follow as separate <c>card_asset</c> messages.
     /// </summary>
-    public static string SerializeCardAssets(CardSnapshot snapshot) => JsonSerializer.Serialize(new
+    public static string SerializeCardAssets(CardSnapshot snapshot, string cacheKey = "") => JsonSerializer.Serialize(new
     {
         v = 1, type = "card_assets",
+        cacheKey = cacheKey ?? "",
         sprites = snapshot.Sprites.Select(asset => new { id = asset.Id }).ToArray()
     });
 

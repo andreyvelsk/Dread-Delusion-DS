@@ -56,6 +56,13 @@ internal sealed class MapSpriteProvider
             assets.Background, assets.PlayerIcon, assets.PlayerIconW, assets.PlayerIconH);
     }
 
+    /// <summary>
+    /// Reads only the open/closed state of every region (no sprite extraction). Used when the page
+    /// already holds the assets, so the dynamic <c>map_state</c> keeps flowing without re-extracting
+    /// a single sprite or touching the asset cache.
+    /// </summary>
+    public IReadOnlyList<string> ReadOpenState(MapUserInterface mapUI) => ReadOpen(mapUI);
+
     private Assets? TryGetAssets(MapUserInterface mapUI, int contextId)
     {
         if (_assets != null && _contextId == contextId) return _assets;

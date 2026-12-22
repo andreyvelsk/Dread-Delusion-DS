@@ -20,6 +20,97 @@ static class ReaderTests
         Console.WriteLine("PASS: journal asset cache survives an unloaded region and resets on a context change");
         SpellSlotsRead();
         Console.WriteLine("PASS: spell slots, active index and casting-based available count are read");
+        IncludeAssetsFalseSkipsExtraction();
+        Console.WriteLine("PASS: includeAssets:false reads only the dynamic state and never extracts sprites");
+    }
+
+    // When the page already holds the static assets for the current cache key, ReadMap/ReadJournal/
+    // ReadCards are called with includeAssets:false: no sprite is extracted (the provider caches are
+    // untouched), but the map still yields its dynamic state (open regions after RefreshData, player
+    // position, compass). A later includeAssets:true extracts exactly as before.
+    private static void IncludeAssetsFalseSkipsExtraction()
+    {
+        // --- map: dynamic state without a single sprite extraction ---
+        var mapUI = new MapUserInterface();
+        mapUI.mapFullTransform.sizeDelta = new Vector2(4500, 4500);
+        mapUI.mapFullTransform.position = new Vector3(0, 0, 0);
+        var regionGo = new GameObject { name = "Hw_Mid", activeSelf = false };
+        var regionImage = new Image();
+        var regionTexture = new Texture { Id = 20, width = 4, height = 4 };
+        regionImage.sprite = new Sprite { Id = 5, texture = regionTexture, textureRect = new Rect(0, 0, 4, 4) };
+        regionImage.rectTransform.position = new Vector3(-30, -33, 0);
+        regionImage.rectTransform.sizeDelta = new Vector2(975, 975);
+        regionGo.Add(regionImage);
+        mapUI.hallowMid = regionGo;
+        mapUI.discovered.Add("hallowMid");
+        mapUI.hasCompass = 1;
+        DelusionBooks.instance = new DelusionBooks { mapUI = mapUI };
+        DelusionRegions.instance = new DelusionRegions { currentMasterRegion = 1 };
+        var stats = new DelusionStats { Id = 7, characterStats = new CharacterStats() };
+        UnityEngine.Object.FindObjectOfTypeResult = new GetPlayerMapPos { southPercentage = 0.5f, westPercentage = 0.25f };
+
+        var reader = new DreadDelusionV1Reader();
+        int before = Texture2D.Reads;
+        var dynamicOnly = reader.ReadMap(stats, includeAssets: false);
+        Check(dynamicOnly != null, "an asset-less map read must still return the dynamic state");
+        Check(Texture2D.Reads == before, "includeAssets:false must not extract a single map sprite");
+        Check(dynamicOnly!.Regions.Count == 0 && dynamicOnly.Landmarks.Count == 0, "an asset-less read carries no assets");
+        Check(dynamicOnly.Open.Count == 1 && dynamicOnly.Open[0] == "hallowMid", "the open region must be read after RefreshData");
+        Check(dynamicOnly.South == 0.5 && dynamicOnly.West == 0.25, "the player position must be read");
+        Check(dynamicOnly.HasCompass == 1, "the compass flag must be read");
+        Check(mapUI.refreshDataCalls == 1, "RefreshData must still run for the dynamic state");
+
+        var withAssets = reader.ReadMap(stats);
+        Check(withAssets != null && withAssets.Regions.Count == 1, "includeAssets:true must extract the map sprite");
+        Check(Texture2D.Reads == before + 1, "includeAssets:true must extract the map sprite once");
+        UnityEngine.Object.FindObjectOfTypeResult = null;
+
+        // --- journal: no extraction, and the cache is untouched for a later read ---
+        var panels = new DelusionCharPanels
+        {
+            mainPanel = JournalImage("Main-Journal-Panel", 413, 336, 1),
+            mainTabButtons = new[]
+            {
+                JournalButton("Inventory neutral", 66, 32, 2),
+                JournalButton("Equip neutral", 66, 32, 3),
+                JournalButton("Character neutral", 66, 32, 4),
+                JournalButton("Quests neutral", 66, 32, 5)
+            }
+        };
+        DelusionCharPanels.instance = panels;
+        var journalReader = new DreadDelusionV1Reader();
+        int beforeJournal = Texture2D.Reads;
+        Check(journalReader.ReadJournal(stats, includeAssets: false) == null, "includeAssets:false must return no journal snapshot");
+        Check(Texture2D.Reads == beforeJournal, "includeAssets:false must not extract journal assets");
+        var journal = journalReader.ReadJournal(stats);
+        Check(journal != null && journal.FrameWidth == 413, "includeAssets:true must extract the journal assets");
+        Check(Texture2D.Reads == beforeJournal + 3, "the journal frame and two tabs must be extracted normally afterwards");
+
+        // --- cards: no extraction, and the cache is untouched for a later read ---
+        var cell = new GameObject { name = "itemSlot_1", activeSelf = true };
+        var cellImage = new Image();
+        cellImage.sprite = new Sprite { Id = 10, texture = new Texture { Id = 110, width = 70, height = 70 }, textureRect = new Rect(0, 0, 70, 70) };
+        cell.Add(cellImage);
+        var button = new Button();
+        cell.Add(button);
+        button.spriteState = new Button.SpriteState { selectedSprite = new Sprite { Id = 20, texture = new Texture { Id = 120, width = 70, height = 70 }, textureRect = new Rect(0, 0, 70, 70) } };
+        var icon = new GameObject { name = "icon", activeSelf = true };
+        var iconImage = new Image();
+        iconImage.sprite = new Sprite { Id = 30, texture = new Texture { Id = 130, width = 25, height = 25 }, textureRect = new Rect(0, 0, 25, 25) };
+        icon.Add(iconImage);
+        cell.AddChild(icon);
+        var equipmentPanel = new GameObject { name = "Equipment-Panel", activeSelf = true };
+        equipmentPanel.AddChild(cell);
+        panels.equipmentPanel = equipmentPanel;
+        var cardReader = new DreadDelusionV1Reader();
+        int beforeCards = Texture2D.Reads;
+        Check(cardReader.ReadCards(stats, includeAssets: false) == null, "includeAssets:false must return no card snapshot");
+        Check(Texture2D.Reads == beforeCards, "includeAssets:false must not extract card assets");
+        var cards = cardReader.ReadCards(stats);
+        Check(cards != null && cards.Sprites.Count >= 1 && cards.Sprites[0].Id == "slot", "includeAssets:true must extract the card assets");
+        Check(Texture2D.Reads == beforeCards + 3, "the slot, active and placeholder sprites must be extracted normally afterwards");
+
+        DelusionCharPanels.instance = null;
     }
 
     // Defect 1: before the save is loaded (currentMasterRegion == 0) Read must not drop the map
