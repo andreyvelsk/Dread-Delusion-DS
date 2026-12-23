@@ -76,13 +76,15 @@ packages/dreaddelusion/
   companion.json               # manifest: id, version, link, install, permissions
   page/                        # page (index.html, *.js, style.css)
   game/BepInEx/plugins/DreadDelusionCompanion/DreadDelusionCompanion.dll
+  game/BepInEx/config/BepInEx.cfg   # console off + [IL2CPP] overrides for the device
   preview/                     # sample.txt and the offline page test
 ```
 
 The manifest [`companion.json`](../packages/dreaddelusion/companion.json:1) describes:
 
 - `link` — TCP port, framing, token;
-- `install.files` — what to copy into the game folder;
+- `install.files` — what to copy into the game folder: the plugin DLL and
+  `game/BepInEx/config/BepInEx.cfg` (console off + `[IL2CPP]` overrides);
 - `install.downloads` — BepInEx 6 IL2CPP be.794: the official archive, `sha256`, unpacking into
   `windows_content`, `ifMissing` — do not download if BepInEx is already installed;
 - `install.env` — `WINEDLLOVERRIDES=winhttp=n,b`;

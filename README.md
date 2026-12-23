@@ -127,6 +127,12 @@ be.794 itself**: `install.downloads` downloads the official archive, verifies it
 unpacks it into `windows_content`. If BepInEx 6 IL2CPP is already installed, the download is
 skipped (`ifMissing`). There is no need to install BepInEx manually.
 
+`install.files` also drops [`game/BepInEx/config/BepInEx.cfg`](packages/dreaddelusion/game/BepInEx/config/BepInEx.cfg:1)
+into `windows_content/BepInEx/config/`: it turns the BepInEx console window off
+(`[Logging.Console] Enabled = false`, logs still go to `BepInEx/LogOutput.log`) and keeps the
+`[IL2CPP]` overrides the device needs (`UpdateInteropAssemblies`, `PreloadIL2CPPInteropAssemblies`,
+`ScanMethodRefs`, `UnityBaseLibrariesSource`). BepInEx fills in every other key with its default.
+
 ### Running and verifying
 
 ```sh
@@ -140,6 +146,27 @@ The plugin loads automatically. Check `BepInEx/LogOutput.log`:
 [Info : BepInEx] Loading [Dread Delusion Companion 0.5.0]
 [Info :Dread Delusion Companion] Resource adapter installed; waiting for a loaded region.
 ```
+
+## What DroidDeck sets up
+
+When the package is enabled for Dread Delusion (Steam appid `1574240`), DroidDeck:
+
+- copies the plugin into the game folder — `game/BepInEx/plugins/DreadDelusionCompanion` →
+  `windows_content/BepInEx/plugins/DreadDelusionCompanion` (`install.files`);
+- installs **BepInEx 6 IL2CPP be.794** from its [official release](https://builds.bepinex.dev/projects/bepinex_be/794/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794%2B54792c7.zip),
+  pinned by `sha256`, unpacked into `windows_content` (`install.downloads`); skipped if
+  `windows_content/BepInEx/core/BepInEx.Unity.IL2CPP.dll` is already there (`ifMissing`);
+- drops `game/BepInEx/config/BepInEx.cfg` into `windows_content/BepInEx/config/` (console off,
+  `[IL2CPP]` overrides);
+- sets the launch environment `WINEDLLOVERRIDES=winhttp=n,b` (`install.env`).
+
+The `WINEDLLOVERRIDES` override is required: BepInEx's doorstop proxy is a `winhttp.dll` placed in
+the game folder, but Wine loads its own built-in `winhttp.dll` first, so without the override the
+proxy never runs and the plugin never loads. `n,b` tells Wine to prefer the native (game-folder)
+`winhttp.dll` and fall back to the built-in one. No `exe` or `args` changes are needed — the game
+still starts through its own executable.
+
+Turning the package off removes the files it wrote and the launch environment.
 
 ## Protocol (brief)
 
@@ -242,6 +269,23 @@ companion/
   tests/                       # console tests
   docs/                        # documentation
 ```
+
+## Tested on
+
+An **AYN Thor** with **Dread Delusion 1.3.7** (Steam appid `1574240`, buildid `25907859`,
+Unity 2022.3.60f1).
+
+## Credits and licenses
+
+The package carries only this project's own plugin (`DreadDelusionCompanion.dll`); no third-party
+mod is redistributed. BepInEx 6 IL2CPP is downloaded from its official release at install time, not
+shipped in the package.
+
+- **BepInEx 6** — LGPL-2.1, by the BepInEx Team.
+- **HarmonyLib (0Harmony)** — MIT, by Andreas Pardeike.
+- **Il2CppInterop** — MIT, by the BepInEx Team.
+- **Dread Delusion** is a game by Lovely Hell Place / DreadXP; this is an unofficial companion and
+  ships no game assets.
 
 ## Limitations
 

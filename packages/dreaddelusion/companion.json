@@ -9,7 +9,10 @@
   "page": "page/index.html",
   "link": { "listen": "tcp://127.0.0.1:20001", "framing": "lines", "token": true },
   "install": {
-    "files": [{ "from": "game/BepInEx/plugins/DreadDelusionCompanion", "to": "windows_content/BepInEx/plugins/DreadDelusionCompanion" }],
+    "files": [
+      { "from": "game/BepInEx/plugins/DreadDelusionCompanion", "to": "windows_content/BepInEx/plugins/DreadDelusionCompanion" },
+      { "from": "game/BepInEx/config", "to": "windows_content/BepInEx/config" }
+    ],
     "downloads": [{
       "url": "https://builds.bepinex.dev/projects/bepinex_be/794/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794%2B54792c7.zip",
       "sha256": "0db23e255f957d8c8e1eb5fa4c3a02487b14b9440eb2864abf30e9ec76ca1f60",
