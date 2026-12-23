@@ -95,7 +95,7 @@ package:
 
 ```sh
 python3 companion/tools/pack.py
-# → companion/dist/dreaddelusion-0.6.0.ddcompanion
+# → companion/dist/dreaddelusion-0.6.3.ddcompanion
 ```
 
 The file name is `<id>-<version>` from [`companion.json`](packages/dreaddelusion/companion.json:1),
@@ -112,15 +112,6 @@ with its `url`, `sha256` and `size`.
 
 ### Installing on the device
 
-Via `droiddeckctl` (requires an active lease and the `Setup > Developer > droiddeckctl` toggle
-enabled):
-
-```sh
-tools/game-control/lease.sh acquire "companion install"
-tools/game-control/ddctl.sh companion push companion/packages/dreaddelusion --app 1574240
-tools/game-control/lease.sh release
-```
-
 The package copies the `game/` files into the game folder according to the `install.files` rules
 in [`companion.json`](packages/dreaddelusion/companion.json:1) and **installs BepInEx 6 IL2CPP
 be.794 itself**: `install.downloads` downloads the official archive, verifies its `sha256` and
@@ -135,15 +126,10 @@ into `windows_content/BepInEx/config/`: it turns the BepInEx console window off
 
 ### Running and verifying
 
-```sh
-tools/game-control/launch.sh          # launch the game and wait for focus
-tools/game-control/run-save.sh        # skip the intro and load Save1
-```
-
 The plugin loads automatically. Check `BepInEx/LogOutput.log`:
 
 ```
-[Info : BepInEx] Loading [Dread Delusion Companion 0.5.0]
+[Info : BepInEx] Loading [Dread Delusion Companion 0.6.3]
 [Info :Dread Delusion Companion] Resource adapter installed; waiting for a loaded region.
 ```
 
@@ -224,10 +210,6 @@ The companion is designed not to affect the game's frame rate:
 Measured frame pacing with the companion enabled: **0.5–0.7 % frames out of rhythm** (30 s
 window).
 
-> **Important.** The diagnostic plugin `dd-diag` (from `tools/diag-plugin/`) causes noticeable
-> stutters when loaded (1.6–3.6 % frames out of rhythm, 50/66 ms spikes). Keep it **disabled**
-> during normal play. Details and measurements: [`docs/performance.md`](docs/performance.md).
-
 ## Tests
 
 ```sh
@@ -245,7 +227,7 @@ node companion/packages/dreaddelusion/preview/test-font.cjs             # game f
 | [`docs/protocol.md`](docs/protocol.md) | Message format, fields, validation, versions |
 | [`docs/game-adapter.md`](docs/game-adapter.md) | Harmony hooks, state reading, command execution |
 | [`docs/map.md`](docs/map.md) | Map: in-game structure, sprite extraction, protocol, rendering |
-| [`docs/performance.md`](docs/performance.md) | Optimizations, measurements, `dd-diag` |
+| [`docs/performance.md`](docs/performance.md) | Optimizations and measurements |
 | [`docs/development.md`](docs/development.md) | Build, tests, installation, debugging |
 
 ## Repository structure

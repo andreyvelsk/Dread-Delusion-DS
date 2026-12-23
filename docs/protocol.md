@@ -133,7 +133,7 @@ DroidDeck line limit (1 MiB).
 {
   "v": 1,
   "type": "map_assets",
-  "cacheKey": "dd-assets-1:0.5.0",
+  "cacheKey": "dd-assets-1:0.6.3",
   "width": 4500,
   "height": 4500,
   "regions": [
@@ -298,7 +298,7 @@ sprite ids — the sprites themselves are sent in separate `card_asset` messages
 {
   "v": 1,
   "type": "card_assets",
-  "cacheKey": "dd-assets-1:0.5.0",
+  "cacheKey": "dd-assets-1:0.6.3",
   "sprites": [{ "id": "slot" }, { "id": "slot-active" }, { "id": "placeholder" }]
 }
 ```
@@ -346,7 +346,7 @@ sprites are sent in separate `journal_asset` messages.
 {
   "v": 1,
   "type": "journal_assets",
-  "cacheKey": "dd-assets-1:0.5.0",
+  "cacheKey": "dd-assets-1:0.6.3",
   "frameWidth": 413,
   "frameHeight": 336,
   "tabs": [{ "id": "inventory" }, { "id": "quest" }],
@@ -382,7 +382,7 @@ not extract and resend them. Parsed in
 [`AssetsHello.TryParse`](../src/protocol/AssetCache.cs:83).
 
 ```json
-{ "v": 1, "type": "assets_hello", "cacheKey": "dd-assets-1:0.5.0", "have": ["map", "cards"] }
+{ "v": 1, "type": "assets_hello", "cacheKey": "dd-assets-1:0.6.3", "have": ["map", "cards"] }
 ```
 
 | Field | Type | Description |
@@ -467,7 +467,7 @@ send** it. The type is kept for compatibility.
 
 ## Asset handshake
 
-The game cache key is `AssetCache.Generation + ":" + PluginVersion` (e.g. `dd-assets-1:0.5.0`).
+The game cache key is `AssetCache.Generation + ":" + PluginVersion` (e.g. `dd-assets-1:0.6.3`).
 `Generation` (`dd-assets-1`) is incremented when the extraction logic or the asset set changes;
 `PluginVersion` is the current plugin version, so **updating the companion automatically
 invalidates the page cache**. The key is sent in every `map_assets`/`journal_assets`/`card_assets`

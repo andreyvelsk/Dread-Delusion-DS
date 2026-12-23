@@ -7,7 +7,7 @@
 .vscode/
 .DS_Store
 
-# Local game/build dependencies (provided by the parent workspace)
+# Local game/build dependencies
 staging/
 gameFiles/
 

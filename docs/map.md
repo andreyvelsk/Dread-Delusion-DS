@@ -28,7 +28,7 @@ available via `DelusionBooks.instance.mapUI` (not `null` even when the journal i
 | `GetPlayerMapPos.southPercentage` / `westPercentage` | Player position as fractions 0–1 |
 | `playerIcon` (`GameObject`) / `playerIconRect` (`RectTransform`) | Player marker sprite (a red square with a cross) and its size (`sizeDelta = 50×50`, parent `Map_Full`) |
 
-Facts established by the probe build (see [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)):
+Facts established by the probe build:
 
 - **Separate textures per region** (not a shared atlas): 650×650, 900×900 or 1500×1500. The sprite
   is a sub-rectangle `textureRect` inside its own texture.
@@ -58,8 +58,7 @@ tile is not yet revealed (in an "empty" spot). **Only open** landmarks are shown
 hidden. Tapping a landmark slightly enlarges its sprite (with an animation) and shows a caption
 with its name next to it.
 
-Facts established by the probe build (see
-[`MAP-LANDMARKS-PROBE-REPORT.md`](../../docs/map/MAP-LANDMARKS-PROBE-REPORT.md:1)):
+Facts established by the probe build:
 
 - **The list source is the children of `MapUserInterface.landmarkParent`** (`LandmarksParent`, 47
   items = 31 "map landmark" + 16 "region landmark"). The `landmarks` array (`Image[]`, 32) is a
@@ -398,5 +397,3 @@ The total original of all 17 sprites is ~15 MB Base64, so:
 - Working with the game: [`game-adapter.md`](game-adapter.md)
 - Architecture: [`architecture.md`](architecture.md)
 - Performance: [`performance.md`](performance.md)
-- Probe build report: [`MAP-PROBE-REPORT.md`](../../docs/map/MAP-PROBE-REPORT.md:1)
-- Landmark probe report: [`MAP-LANDMARKS-PROBE-REPORT.md`](../../docs/map/MAP-LANDMARKS-PROBE-REPORT.md:1)

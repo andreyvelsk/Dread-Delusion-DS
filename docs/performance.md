@@ -1,7 +1,7 @@
 # Performance
 
 The goal is that the companion must not affect the game's frame rate. Below are the measures
-taken, the measurements and a known pitfall.
+taken and the measurements.
 
 ## Optimization measures
 
@@ -112,13 +112,11 @@ Item/spell icons (`dd_state.quickSlots.slots[].icon`) are still **not cached**: 
 
 ## Measurements
 
-Frame pacing was measured with the `pacing` command (30 s window) on an AYN Thor device, Dread
-Delusion via Wine/Box64. "Frames out of rhythm" are frames with an interval greater than 16 ms.
+Frame pacing was measured over a 30 s window on an AYN Thor device, Dread Delusion via Wine/Box64.
+"Frames out of rhythm" are frames with an interval greater than 16 ms.
 
 | Configuration | FPS | Frames out of rhythm | Share | Spikes |
 |---|---|---|---|---|
-| Companion + `dd-diag` | 57.1 | 61 | 3.6 % | 33/50/66 ms |
-| Companion + `dd-diag` (repeat) | 58.3 | 28 | 1.6 % | 33/50/66 ms |
 | **Companion only** | 59.5 | 9 | **0.5 %** | 33 ms |
 | **Companion only (repeat)** | 59.5 | 9 | **0.5 %** | 33 ms |
 | **Companion only (final)** | 59.4 | 13 | **0.7 %** | 33 ms |
@@ -127,26 +125,7 @@ Delusion via Wine/Box64. "Frames out of rhythm" are frames with an interval grea
 Conclusion: with the companion enabled the share of frames out of rhythm is **0.5–0.7 %**, with the
 map open — **0.1–0.3 %**; there are no long spikes. The map does not drop the FPS.
 
-## Pitfall: the `dd-diag` diagnostic plugin
-
-The plugin [`tools/diag-plugin/`](../../tools/diag-plugin/DiagPlugin.cs:1) (`dd-diag`) patches the
-same `DelusionStats.SlowUpdate` and on the main thread:
-
-- every second collects a full JSON with the **entire inventory** (44 items) and sends it over TCP;
-- every 5 seconds writes **44+ lines** of inventory to the log (file I/O).
-
-This causes noticeable stutters: **1.6–3.6 %** frames out of rhythm with 50/66 ms spikes.
-Re-enabling `dd-diag` reproducibly brings the regression back.
-
-**Recommendation:** keep `dd-diag` disabled during normal play. If it is needed for diagnostics —
-enable it only for the duration of the measurements. To disable: move `dd-diag.dll` from
-`BepInEx/plugins/` to another folder (e.g. `BepInEx/plugins-disabled/`).
-
 ## How to measure
-
-```sh
-tools/game-control/ddctl.sh pacing
-```
 
 To compare configurations, measure the same scenes and the same duration, and also check for
 foreign plugins in `BepInEx/plugins/`.

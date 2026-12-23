@@ -4,9 +4,8 @@
 
 - **.NET SDK** (for building the plugin and tests; the plugin's target framework is `net6.0`).
 - **Node.js** (for the offline page test).
-- **Python 3** and **adb** (for `droiddeckctl` and device control).
-- References to the game assemblies in `staging/` (BepInEx, interop assemblies) — provided by the
-  parent workspace, see [`src/DreadDelusionCompanion.csproj`](../src/DreadDelusionCompanion.csproj:7).
+- The game assemblies (BepInEx, interop assemblies) referenced by
+  [`src/DreadDelusionCompanion.csproj`](../src/DreadDelusionCompanion.csproj:7).
 
 ## Build
 
@@ -35,7 +34,7 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 
 # 2. zip it
 python3 companion/tools/pack.py
-# → companion/dist/dreaddelusion-0.6.0.ddcompanion
+# → companion/dist/dreaddelusion-0.6.3.ddcompanion
 ```
 
 The file name is `<id>-<version>` from [`companion.json`](../packages/dreaddelusion/companion.json:1),
@@ -92,55 +91,17 @@ The manifest [`companion.json`](../packages/dreaddelusion/companion.json:1) desc
 
 ## Installing on the device
 
-```sh
-tools/game-control/lease.sh acquire "companion install"
-tools/game-control/ddctl.sh companion push companion/packages/dreaddelusion --app 1574240
-tools/game-control/lease.sh release
-```
-
 BepInEx is installed automatically when the package is enabled: `install.downloads` downloads the
-be.794 archive, verifies its `sha256` and unpacks it into `windows_content`. A separate
-`tools/deploy_bepinex.sh` is not needed for this package. Internet is required during
-installation; after installation the game works offline.
-
-Checking the installed DLL:
-
-```sh
-tools/game-control/ddctl.sh guest -- sh -c 'ls -l "…/BepInEx/plugins/DreadDelusionCompanion/"'
-```
-
-## Device control
-
-Tools in [`tools/game-control/`](../../tools/game-control/README.md:1):
-
-| Script | Purpose |
-|---|---|
-| `lease.sh` | `acquire` / `status` / `release` / `clear-stale` |
-| `ddctl.sh` | wrapper over `droiddeckctl` (picks up the lease) |
-| `launch.sh` | launch the game and wait for focus |
-| `run-save.sh` | skip the intro and load Save1 |
-
-Useful commands:
-
-```sh
-tools/game-control/ddctl.sh state                 # phase, focus, log directory
-tools/game-control/ddctl.sh pacing                # frame pacing
-tools/game-control/ddctl.sh screenshot shots/x.png --display bottom
-tools/game-control/ddctl.sh input pad a           # input into the game
-tools/game-control/ddctl.sh quit 1574240          # close the game
-```
+be.794 archive, verifies its `sha256` and unpacks it into `windows_content`. Internet is required
+during installation; after installation the game works offline.
 
 ## Debugging
 
-- **Plugin log**: `BepInEx/LogOutput.log` next to the game exe. Read it via
-  `ddctl.sh guest -- sh -c 'tail -n 40 "…/BepInEx/LogOutput.log"'`.
+- **Plugin log**: `BepInEx/LogOutput.log` next to the game exe.
 - **Game log**: `…/compatdata/1574240/pfx/drive_user/AppData/LocalLow/Lovely Hell Place/Dread Delusion/Player.log`.
 - **Page**: `chrome://inspect` with debugging enabled; the WebView console is written to the
   DroidDeck log.
 - **Offline page check**: `node companion/packages/dreaddelusion/preview/test-page.cjs`.
-
-> **Do not leave `dd-diag` enabled** during normal play — it causes stutters. See
-> [`performance.md`](performance.md).
 
 ## Extending
 

@@ -75,8 +75,7 @@ spells — following the quick-slot pattern:
   The page draws the first `availableCount` slots as available and the rest as locked.
 
 If the array is unavailable, has the wrong length, or the read fails, `SpellSlotSnapshot.Unavailable`
-is returned with a reason (every game field read is wrapped in `try/catch`). Probe details:
-[`SPELL-PROBE-REPORT.md`](../../docs/assets/SPELL-PROBE-REPORT.md).
+is returned with a reason (every game field read is wrapped in `try/catch`).
 
 ## Icon extraction
 
