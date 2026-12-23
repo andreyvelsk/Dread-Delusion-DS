@@ -13,7 +13,7 @@ The package consists of two parts:
 
 Both parts communicate over a local TCP connection using JSON lines.
 
-![Companion page on the bottom screen](../shots/companion-final.png)
+![Companion page on the bottom screen](dreaddelusion.png)
 
 ## Features
 
