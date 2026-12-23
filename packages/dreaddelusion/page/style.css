@@ -45,6 +45,10 @@
   --frame-h: 336;
   --body-left: 40;
   --body-w: 352;
+  /* Corner radius of the frame's inner opening (the transparent centre of Main-Journal-Panel is a
+     320x224 rounded rectangle at (56,72) with ~10 px corners). The map is clipped to this radius so
+     its edges follow the frame instead of poking square corners into the rounded opening. */
+  --frame-radius: 10;
   font-family: var(--ui-font);
   background: var(--bg);
   color: var(--text);
@@ -103,9 +107,9 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
    content bottom (top 21.43% + height 66.67% = 88.1% of the journal height). */
 .journal-content {
   position: absolute;
-  left: 13.56%;
+  left: 13.76%;
   top: 21.43%;
-  width: 77.48%;
+  width: 76.7%;
   bottom: calc(var(--frame-h) / var(--body-w) * 100vw - min(0.881 * var(--frame-h) / var(--body-w) * 100vw, 100vh - 2vh));
   display: flex;
   flex-direction: column;
@@ -142,9 +146,9 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 .item-card-amount { position: absolute; right: 2px; bottom: 1px; padding: 0 4px; color: var(--text); background: var(--panel); font-size: 18px; font-family: var(--ui-font); line-height: 1.2; }
 
 /* Map tab: the canvas fills the whole content area (no frame border) and the parchment texture is
-   drawn on it (map_background). The map is shown as a plain rectangle — no torn-paper mask, so the
-   whole map stays inside the frame; the --map-bg token shows through where the parchment sprite is
-   unavailable. */
+   drawn on it (map_background). The map is clipped to the frame's inner opening — a rounded
+   rectangle — so its edges repeat the frame's outline instead of leaving square corners over the
+   rounded opening; the --map-bg token shows through where the parchment sprite is unavailable. */
 #map { position: relative; }
 #map-box {
   position: absolute;
@@ -152,6 +156,9 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   background: var(--map-bg);
   overflow: hidden;
   touch-action: none;
+  /* The frame scales uniformly with the viewport width (1 frame px = 100vw / body-w), so the
+     opening's corner radius is expressed in vw to stay aligned with the frame at any scale. */
+  border-radius: calc(var(--frame-radius) / var(--body-w) * 100vw);
 }
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 /* The status line overlays the map (white-on-dark, like the map label) instead of taking height. */
