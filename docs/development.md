@@ -34,7 +34,7 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 
 # 2. zip it
 python3 companion/tools/pack.py
-# → companion/dist/dreaddelusion-0.6.3.ddcompanion
+# → companion/dist/dread-delusion-ds-0.6.4.ddcompanion
 ```
 
 The file name is `<id>-<version>` from [`companion.json`](../packages/dreaddelusion/companion.json:1),
@@ -75,7 +75,7 @@ packages/dreaddelusion/
   companion.json               # manifest: id, version, link, install, permissions
   page/                        # page (index.html, *.js, style.css)
   game/BepInEx/plugins/DreadDelusionCompanion/DreadDelusionCompanion.dll
-  game/BepInEx/config/BepInEx.cfg   # console off + [IL2CPP] overrides for the device
+  game/BepInEx/config/BepInEx.cfg   # console off + [IL2CPP] settings for interop generation
   preview/                     # sample.txt and the offline page test
 ```
 
@@ -83,7 +83,7 @@ The manifest [`companion.json`](../packages/dreaddelusion/companion.json:1) desc
 
 - `link` — TCP port, framing, token;
 - `install.files` — what to copy into the game folder: the plugin DLL and
-  `game/BepInEx/config/BepInEx.cfg` (console off + `[IL2CPP]` overrides);
+  `game/BepInEx/config/BepInEx.cfg` (console off + `[IL2CPP]` settings for interop generation);
 - `install.downloads` — BepInEx 6 IL2CPP be.794: the official archive, `sha256`, unpacking into
   `windows_content`, `ifMissing` — do not download if BepInEx is already installed;
 - `install.env` — `WINEDLLOVERRIDES=winhttp=n,b`;

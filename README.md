@@ -95,7 +95,7 @@ package:
 
 ```sh
 python3 companion/tools/pack.py
-# → companion/dist/dreaddelusion-0.6.3.ddcompanion
+# → companion/dist/dread-delusion-ds-0.6.4.ddcompanion
 ```
 
 The file name is `<id>-<version>` from [`companion.json`](packages/dreaddelusion/companion.json:1),
@@ -121,15 +121,17 @@ skipped (`ifMissing`). There is no need to install BepInEx manually.
 `install.files` also drops [`game/BepInEx/config/BepInEx.cfg`](packages/dreaddelusion/game/BepInEx/config/BepInEx.cfg:1)
 into `windows_content/BepInEx/config/`: it turns the BepInEx console window off
 (`[Logging.Console] Enabled = false`, logs still go to `BepInEx/LogOutput.log`) and keeps the
-`[IL2CPP]` overrides the device needs (`UpdateInteropAssemblies`, `PreloadIL2CPPInteropAssemblies`,
-`ScanMethodRefs`, `UnityBaseLibrariesSource`). BepInEx fills in every other key with its default.
+`[IL2CPP]` settings the device needs (`UnityBaseLibrariesSource` points at the official Unity base
+libraries URL; `ScanMethodRefs` and `PreloadIL2CPPInteropAssemblies` are off). Interop generation
+stays enabled, so a clean install builds the assemblies on the first launch. BepInEx fills in every
+other key with its default.
 
 ### Running and verifying
 
 The plugin loads automatically. Check `BepInEx/LogOutput.log`:
 
 ```
-[Info : BepInEx] Loading [Dread Delusion Companion 0.6.3]
+[Info : BepInEx] Loading [Dread Delusion Companion 0.6.4]
 [Info :Dread Delusion Companion] Resource adapter installed; waiting for a loaded region.
 ```
 
@@ -143,7 +145,7 @@ When the package is enabled for Dread Delusion (Steam appid `1574240`), DroidDec
   pinned by `sha256`, unpacked into `windows_content` (`install.downloads`); skipped if
   `windows_content/BepInEx/core/BepInEx.Unity.IL2CPP.dll` is already there (`ifMissing`);
 - drops `game/BepInEx/config/BepInEx.cfg` into `windows_content/BepInEx/config/` (console off,
-  `[IL2CPP]` overrides);
+  `[IL2CPP]` settings for interop generation);
 - sets the launch environment `WINEDLLOVERRIDES=winhttp=n,b` (`install.env`).
 
 The `WINEDLLOVERRIDES` override is required: BepInEx's doorstop proxy is a `winhttp.dll` placed in
@@ -258,6 +260,8 @@ An **AYN Thor** with **Dread Delusion 1.3.7** (Steam appid `1574240`, buildid `2
 Unity 2022.3.60f1).
 
 ## Credits and licenses
+
+This project is MIT licensed — see [`LICENSE`](LICENSE).
 
 The package carries only this project's own plugin (`DreadDelusionCompanion.dll`); no third-party
 mod is redistributed. BepInEx 6 IL2CPP is downloaded from its official release at install time, not
