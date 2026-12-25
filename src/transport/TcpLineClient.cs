@@ -19,7 +19,6 @@ public sealed class TcpLineClient : IDisposable
     private string? _latest;
     private int _connectionEpoch;
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _outgoing = new();
-
     /// <summary>
     /// Incremented every time the client (re)connects. Consumers can use it to re-send
     /// one-shot messages (e.g. map assets) after a reconnect.
@@ -79,7 +78,11 @@ public sealed class TcpLineClient : IDisposable
                 delay = TimeSpan.FromMilliseconds(250);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch { try { await System.Threading.Tasks.Task.Delay(delay, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; } delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, 5000)); }
+            catch
+            {
+                try { await System.Threading.Tasks.Task.Delay(delay, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
+                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, 5000));
+            }
         }
     }
 
@@ -127,7 +130,10 @@ public sealed class TcpLineClient : IDisposable
         string? sent = null;
         while (!ct.IsCancellationRequested)
         {
-            while (_outgoing.TryDequeue(out var response)) await writer.WriteLineAsync(response).ConfigureAwait(false);
+            while (_outgoing.TryDequeue(out var response))
+            {
+                await writer.WriteLineAsync(response).ConfigureAwait(false);
+            }
             string? pending; lock (_gate) pending = _latest;
             if (pending != null && pending != sent)
             {

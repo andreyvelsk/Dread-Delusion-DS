@@ -21,7 +21,14 @@
       "ifMissing": "windows_content/BepInEx/core/BepInEx.Unity.IL2CPP.dll"
     }],
     "args": [],
-    "env": { "WINEDLLOVERRIDES": "winhttp=n,b" }
+    "env": {
+      "WINEDLLOVERRIDES": "winhttp=n,b",
+      "DOTNET_TieredCompilation": "0",
+      "DOTNET_gcConcurrent": "0",
+      "DOTNET_PROCESSOR_COUNT": "2",
+      "FEX_SMCCHECKS": "mtrack",
+      "FEX_MULTIBLOCK": "0"
+    }
   },
   "permissions": ["commands", "game-files:read"]
 }

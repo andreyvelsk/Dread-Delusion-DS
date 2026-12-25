@@ -57,7 +57,7 @@ public sealed class CompanionPlugin : BasePlugin
             new Harmony("dreaddelusion.companion.commands").Patch(update, postfix: new HarmonyMethod(typeof(CompanionPlugin).GetMethod(nameof(OnUpdate), BindingFlags.Static | BindingFlags.NonPublic)));
             Log.LogInfo("Resource adapter installed; waiting for a loaded region.");
         }
-        catch (Exception e) { Log.LogError("Cannot install game adapter: " + e.Message); }
+        catch (Exception e) { Log.LogError("Cannot install game adapter: " + e); }
     }
     private static void OnStats(DelusionStats __instance)
     {
@@ -71,7 +71,7 @@ public sealed class CompanionPlugin : BasePlugin
         // Read on every game tick so the page always has the freshest values to interpolate.
         // The read is cheap: icons are cached and identical snapshots are not serialized or sent.
         try { self._runtime.Publish(self._reader.Read(__instance)); }
-        catch (Exception e) { self._reader.ClearContext(); self._runtime.Publish(DreadDelusionCompanion.Domain.ResourceSnapshot.Unavailable); if (!self._errorLogged) { self.Log.LogError("Game state unavailable: " + e.Message); self._errorLogged = true; } }
+        catch (Exception e) { self._reader.ClearContext(); self._runtime.Publish(DreadDelusionCompanion.Domain.ResourceSnapshot.Unavailable); if (!self._errorLogged) { self.Log.LogError("Game state unavailable: " + e); self._errorLogged = true; } }
         // Map: assets are extracted once and cached; only the open state and player position are
         // re-read each tick. The snapshot is sent only when it changes.
         try
@@ -86,7 +86,7 @@ public sealed class CompanionPlugin : BasePlugin
                 self.Log.LogInfo($"[MAPASSETS] regions={map.Regions.Count} container={map.Width}x{map.Height} totalBase64={total}");
             }
         }
-        catch (Exception e) { if (!self._mapErrorLogged) { self.Log.LogError("Map state unavailable: " + e.Message); self._mapErrorLogged = true; } }
+        catch (Exception e) { if (!self._mapErrorLogged) { self.Log.LogError("Map state unavailable: " + e); self._mapErrorLogged = true; } }
         // Journal UI assets: the gothic frame and the two tab icons are static, so they are
         // extracted once and only re-sent after a reconnect (the runtime tracks the epoch). The
         // localized section captions ("Spells" / "Usables") travel with the same message.
@@ -96,11 +96,11 @@ public sealed class CompanionPlugin : BasePlugin
             var labels = self._reader.ReadJournalLabels(__instance, includeAssets: sendJournalAssets);
             self._runtime.PublishJournal(journal, labels);
         }
-        catch (Exception e) { if (!self._journalErrorLogged) { self.Log.LogError("Journal assets unavailable: " + e.Message); self._journalErrorLogged = true; } }
+        catch (Exception e) { if (!self._journalErrorLogged) { self.Log.LogError("Journal assets unavailable: " + e); self._journalErrorLogged = true; } }
         // Inventory-card UI assets: the slot background sprite is static too, so it is extracted
         // once and only re-sent after a reconnect (the runtime tracks the epoch).
         try { self._runtime.PublishCards(self._reader.ReadCards(__instance, includeAssets: sendCardAssets)); }
-        catch (Exception e) { if (!self._cardErrorLogged) { self.Log.LogError("Card assets unavailable: " + e.Message); self._cardErrorLogged = true; } }
+        catch (Exception e) { if (!self._cardErrorLogged) { self.Log.LogError("Card assets unavailable: " + e); self._cardErrorLogged = true; } }
         if (!self._mapDiagLogged)
         {
             var diag = self._reader.MapDiagnostics(__instance);
