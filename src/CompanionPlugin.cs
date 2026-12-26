@@ -20,7 +20,7 @@ public sealed class CompanionPlugin : BasePlugin
     /// companion update invalidates the page's IndexedDB cache instead of piling new groups on top
     /// of the old ones.
     /// </summary>
-    public const string PluginVersion = "0.6.5";
+    public const string PluginVersion = "0.6.6";
 
     private static CompanionPlugin? _instance;
     private TcpLineClient? _transport;
