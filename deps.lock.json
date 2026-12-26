@@ -1,0 +1,14 @@
+{
+  "bepinex": {
+    "url": "https://builds.bepinex.dev/projects/bepinex_be/794/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794%2B54792c7.zip",
+    "sha256": "0db23e255f957d8c8e1eb5fa4c3a02487b14b9440eb2864abf30e9ec76ca1f60",
+    "file": "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794.zip",
+    "extractTo": "bepinex"
+  },
+  "unity-libs": {
+    "url": "https://unity.bepinex.dev/libraries/2022.3.60.zip",
+    "sha256": "5bd987f824c9f3ea290d46b68b42a1e1474052997e2901db451af6cbaf8852b0",
+    "file": "unity-libs-2022.3.60.zip",
+    "extractTo": "unity-libs"
+  }
+}

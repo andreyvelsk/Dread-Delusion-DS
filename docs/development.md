@@ -2,20 +2,70 @@
 
 ## Prerequisites
 
-- **.NET SDK** (for building the plugin and tests; the plugin's target framework is `net6.0`).
-- **Node.js** (for the offline page test).
-- The game assemblies (BepInEx, interop assemblies) referenced by
-  [`src/DreadDelusionCompanion.csproj`](../src/DreadDelusionCompanion.csproj:7).
+- **.NET SDK 10** (builds the plugin with target `net6.0`, the tests and the interop generator).
+- **Python 3** (`fetch-deps.py`, `pack.py`).
+- **Node.js** (for the offline page tests).
+- **Internet** for the first dependency download (see below).
+- **Game files** of the version the plugin targets (`GameAssembly.dll`, `global-metadata.dat`),
+  only for generating the interop assemblies once per game version. They are not stored in git.
+
+## Dependencies (`companion/.deps/`)
+
+Build dependencies are pinned in [`deps.lock.json`](../deps.lock.json) with a URL and `sha256`:
+
+| Entry | What | Where it lands |
+|---|---|---|
+| `bepinex` | BepInEx 6 IL2CPP be.794 (same archive as `install.downloads`) | `.deps/bepinex/` (`BepInEx/core`, `dotnet`, doorstop files) |
+| `unity-libs` | Unity 2022.3.60 base libraries from `unity.bepinex.dev` | `.deps/unity-libs/` |
+| interop | game assemblies generated from your game files | `.deps/interop/` |
+
+`.deps/` is git-ignored and fully reproducible.
+
+### 1. Download and verify BepInEx and unity-libs
+
+```sh
+python3 companion/tools/fetch-deps.py
+```
+
+The script downloads each archive into `.deps/cache/`, checks its `sha256` against
+`deps.lock.json` (it stops on a mismatch) and unpacks it. It does nothing if the archives are
+already unpacked and match the lock file. To change a version, edit `deps.lock.json` and run it
+again.
+
+### 2. Generate the interop assemblies (once per game version)
+
+The interop assemblies (`Assembly-CSharp.dll`, `UnityEngine.*.dll`, …) are produced from the game
+binaries by the generator in [`tools/interop-gen`](../tools/interop-gen/Program.cs:1). Pass the
+folder of your game installation (it must contain `GameAssembly.dll` and `global-metadata.dat`):
+
+```sh
+python3 companion/tools/gen-interop.py "/path/to/Dread Delusion"
+# or
+DDC_GAME_DIR="/path/to/Dread Delusion" python3 companion/tools/gen-interop.py
+```
+
+The script runs `fetch-deps.py`, builds the generator and writes the assemblies to
+`companion/.deps/interop/`. It uses the base libraries from step 1 (`companion/.deps/unity-libs`):
+without them `UnityEngine.CoreModule` is incomplete and the plugin does not compile. Regenerate
+after every game update.
+
+### Checking the dependencies
+
+```sh
+ls companion/.deps/bepinex/BepInEx/core/BepInEx.Core.dll companion/.deps/interop/Assembly-CSharp.dll
+```
 
 ## Build
 
 ```sh
+python3 companion/tools/fetch-deps.py                      # step 1, once
 dotnet build companion/src/DreadDelusionCompanion.csproj -c Release
 ```
 
-Result: `companion/src/bin/Release/DreadDelusionCompanion.dll`.
+Result: `companion/src/bin/Release/DreadDelusionCompanion.dll`. The project takes its references
+from `companion/.deps/` (the `DdcDeps` property in the csproj).
 
-Copy the DLL into the package before installing:
+Copy the DLL into the package:
 
 ```sh
 cp companion/src/bin/Release/DreadDelusionCompanion.dll \
@@ -28,7 +78,9 @@ A `.ddcompanion` is a zip of `packages/dreaddelusion/` — `companion.json`, `pa
 that DroidDeck imports. `preview/` and dotfiles are excluded by the packer.
 
 ```sh
-# 1. plugin DLL into the package (see Build above)
+# 1. dependencies (once) and the plugin DLL into the package (see Build above)
+python3 companion/tools/fetch-deps.py
+dotnet build companion/src/DreadDelusionCompanion.csproj -c Release
 cp companion/src/bin/Release/DreadDelusionCompanion.dll \
    companion/packages/dreaddelusion/game/BepInEx/plugins/DreadDelusionCompanion/
 
@@ -36,6 +88,16 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 python3 companion/tools/pack.py
 # → companion/dist/dread-delusion-ds-0.6.4.ddcompanion
 ```
+
+The optional workspace script (repository parent folder) `tools/release-companion.py --package-only` does the same steps and checks the
+archive, but its check of the manifest `id` currently expects `dreaddelusion` while `companion.json`
+has `dread-delusion-ds`, so it fails at packing. Until that is resolved, use `pack.py` directly.
+
+## Device tools
+
+`tools/deploy_bepinex.sh` (workspace root) assembles BepInEx, interop and unity-libs from
+`.deps/` into `companion/.deps/deploy/` and pushes them to the device with `adb`. It runs
+`fetch-deps.py` itself. The `dd-diag` and UnityExplorer dev plugins are not included.
 
 The file name is `<id>-<version>` from [`companion.json`](../packages/dreaddelusion/companion.json:1),
 so bump `version` before packing a release. The positional argument selects another package folder,

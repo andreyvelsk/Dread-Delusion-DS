@@ -76,9 +76,17 @@ More details: [`docs/architecture.md`](docs/architecture.md).
 
 ### Building the plugin
 
+The build needs BepInEx and Unity base libraries, pinned in
+[`deps.lock.json`](deps.lock.json) and downloaded with their `sha256` checked, plus interop
+assemblies generated once per game version from your game files.
+
 ```sh
+python3 companion/tools/fetch-deps.py                    # BepInEx + unity-libs into companion/.deps/
 dotnet build companion/src/DreadDelusionCompanion.csproj -c Release
 ```
+
+Generating the interop assemblies, and the full steps, are in
+[`docs/development.md`](docs/development.md#dependencies-companiondeps).
 
 Result: `companion/src/bin/Release/DreadDelusionCompanion.dll`. Copy it into the package:
 
