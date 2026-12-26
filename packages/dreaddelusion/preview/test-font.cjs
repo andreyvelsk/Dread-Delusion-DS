@@ -85,7 +85,7 @@ function fontGlobals(extra) {
     document: { fonts: { add: f => applied.push(f) }, documentElement: { classList: { add: () => {} } } },
   }), async url => { fetched = url; return { ok: true, arrayBuffer: async () => arrayBufferOf(ttf) }; });
   assert.equal(await font.load(), 'Alagard', 'the game font is applied');
-  assert.equal(fetched, 'https://dreaddelusion.companion.droiddeck/game/windows_content/resources.assets', 'the asset is read from the game files');
+  assert.equal(fetched, 'https://dreaddelusion.companion.droiddeck/game/windows_content/Dread Delusion_Data/resources.assets', 'the asset is read from the game files');
   assert.equal(applied.length, 1, 'the FontFace is added');
   assert.ok(cache.has('alagard-v1'), 'the font bytes are cached in IndexedDB');
 

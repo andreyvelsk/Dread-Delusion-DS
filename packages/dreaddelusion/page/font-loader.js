@@ -7,7 +7,11 @@
   const FALLBACK = "Georgia, serif";
   // The asset file that holds the TMP font. The path depends on the game build, so a few known
   // locations are tried in order; the scan itself is offset-independent.
-  const ASSET_PATHS = ["windows_content/resources.assets", "resources.assets"];
+  const ASSET_PATHS = [
+    "windows_content/Dread Delusion_Data/resources.assets",
+    "windows_content/resources.assets",
+    "resources.assets",
+  ];
   const DB_NAME = "dd-companion-fonts";
   const DB_STORE = "fonts";
   const DB_KEY = "alagard-v1";
@@ -98,6 +102,7 @@
         if (res.ok) return new Uint8Array(await res.arrayBuffer());
       } catch (e) { /* try the next known location */ }
     }
+    console.warn("[font-loader] Alagard asset not found in the game files");
     return null;
   }
 

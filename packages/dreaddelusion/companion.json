@@ -25,9 +25,7 @@
       "WINEDLLOVERRIDES": "winhttp=n,b",
       "DOTNET_TieredCompilation": "0",
       "DOTNET_gcConcurrent": "0",
-      "DOTNET_PROCESSOR_COUNT": "2",
-      "FEX_SMCCHECKS": "mtrack",
-      "FEX_MULTIBLOCK": "0"
+      "DOTNET_PROCESSOR_COUNT": "2"
     }
   },
   "permissions": ["commands", "game-files:read"]
