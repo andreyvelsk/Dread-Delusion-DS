@@ -90,8 +90,7 @@ python3 companion/tools/pack.py
 ```
 
 The optional workspace script (repository parent folder) `tools/release-companion.py --package-only` does the same steps and checks the
-archive, but its check of the manifest `id` currently expects `dreaddelusion` while `companion.json`
-has `dread-delusion-ds`, so it fails at packing. Until that is resolved, use `pack.py` directly.
+archive (manifest `id` `dread-delusion-ds`, file name `dread-delusion-ds-<version>.ddcompanion`).
 
 ## Device tools
 
