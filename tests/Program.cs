@@ -73,7 +73,8 @@ var slotsB = DreadDelusionCompanion.Domain.QuickSlotSnapshot.Create(new DreadDel
 var snapshotA = new DreadDelusionCompanion.Domain.ResourceSnapshot(true, new(10, 20), null, null, slotsA);
 var snapshotB = snapshotA with { QuickSlots = slotsB };
 Check(DreadDelusionCompanion.Domain.ResourceSnapshotComparer.StructuralEquals(snapshotA, snapshotB), "equal slot contents must compare equal regardless of array and version");
-Check(!DreadDelusionCompanion.Domain.ResourceSnapshotComparer.StructuralEquals(snapshotA, snapshotB with { Health = new(9, 20) }), "resource change missed");
+Check(DreadDelusionCompanion.Domain.ResourceSnapshotComparer.StructuralEquals(snapshotA, snapshotB with { Health = new(9, 20) }), "a health-only change must not require a publication");
+Check(DreadDelusionCompanion.Domain.ResourceSnapshotComparer.StructuralEquals(snapshotA, snapshotB with { Magic = new(3, 20), Stamina = new(1, 20) }), "a magic/stamina-only change must not require a publication");
 Check(!DreadDelusionCompanion.Domain.ResourceSnapshotComparer.StructuralEquals(snapshotA, snapshotB with { QuickSlots = slotsB with { ActiveIndex = 1 } }), "active slot change missed");
 Check(!DreadDelusionCompanion.Domain.ResourceSnapshotComparer.StructuralEquals(snapshotA, snapshotB with { QuickSlots = DreadDelusionCompanion.Domain.QuickSlotSnapshot.Create(new DreadDelusionCompanion.Domain.QuickSlotItem?[] { item with { Amount = 1 }, null, null, null, null, null }, 0, 99) }), "item change missed");
 Console.WriteLine("PASS: structural snapshot comparison");

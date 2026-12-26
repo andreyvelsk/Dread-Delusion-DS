@@ -133,7 +133,15 @@ internal sealed class CompanionRuntime
     }
     public void Publish(ResourceSnapshot snapshot)
     {
-        if (ResourceSnapshotComparer.StructuralEquals(snapshot, _last)) return;
+        if (ResourceSnapshotComparer.StructuralEquals(snapshot, _last))
+        {
+            // Slots (and play) are unchanged: nothing is serialized or sent. A resource-only
+            // change (health/magic/stamina) is still remembered so the next real change publishes
+            // the freshest values, but the published slot versions stay untouched.
+            if (_last != null && !ReferenceEquals(_last, snapshot))
+                _last = snapshot with { QuickSlots = _last.QuickSlots, SpellSlots = _last.SpellSlots };
+            return;
+        }
         if (_last == null || !ResourceSnapshotComparer.QuickSlotsEqual(snapshot.QuickSlots, _last.QuickSlots)) _version++;
         if (_last == null || !ResourceSnapshotComparer.SpellSlotsEqual(snapshot.SpellSlots, _last.SpellSlots)) _spellVersion++;
         snapshot = snapshot with

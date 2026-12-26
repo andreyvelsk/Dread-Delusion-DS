@@ -176,19 +176,19 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
     Check(firstSpells.GetProperty("slots")[0].GetProperty("name").GetString() == "Return Home", "the spell name must be published");
     long version = firstSpells.GetProperty("version").GetInt64();
 
-    // A change that does not touch the spells must not bump the spell version.
+    // Resource-only changes must not publish anything: the page ignores health/magic/stamina, so no
+    // dd_state may leave the runtime. The freshest resource value must instead travel with the next
+    // real spell change (and the spell version must stay untouched until then).
     runtime.Publish(spellSnapshot with { Health = new(9, 20) });
-    using var resourceChange = JsonDocument.Parse(await Line(reader));
-    Check(resourceChange.RootElement.GetProperty("spellSlots").GetProperty("version").GetInt64() == version,
-        "a resource change must not bump the spell version");
-
-    // A change to the spells must bump the spell version.
-    runtime.Publish(spellSnapshot with { SpellSlots = spellsB });
+    runtime.Publish(spellSnapshot with { Health = new(8, 20) });
+    runtime.Publish(spellSnapshot with { Health = new(8, 20), SpellSlots = spellsB });
     using var spellChange = JsonDocument.Parse(await Line(reader));
+    Check(spellChange.RootElement.GetProperty("spellSlots").GetProperty("activeIndex").GetInt32() == 1,
+        "resource-only changes must not be published; the next line is the real spell change");
     Check(spellChange.RootElement.GetProperty("spellSlots").GetProperty("version").GetInt64() == version + 1,
         "a spell change must bump the spell version");
-    Check(spellChange.RootElement.GetProperty("spellSlots").GetProperty("activeIndex").GetInt32() == 1,
-        "the changed active spell index must be published");
+    Check(spellChange.RootElement.GetProperty("resources").GetProperty("health").GetProperty("current").GetDouble() == 8,
+        "the freshest resource values must travel with the next real change");
 
     // The same snapshot must not be re-published. The read times out, so it is the last read here
     // (a timed-out read leaves the stream busy, so no further read may follow it).

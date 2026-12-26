@@ -2,18 +2,19 @@ namespace DreadDelusionCompanion.Domain;
 
 public static class ResourceSnapshotComparer
 {
+    /// <summary>
+    /// Whether the page-relevant state changed: play flag, quick slots and spell slots. The page
+    /// ignores health/magic/stamina (see docs/protocol.md and page/protocol.js), so a resource-only
+    /// change must not trigger a <c>dd_state</c> publication; the runtime keeps the fresh resource
+    /// values and they travel with the next real change.
+    /// </summary>
     public static bool StructuralEquals(ResourceSnapshot? left, ResourceSnapshot? right)
     {
         if (ReferenceEquals(left, right)) return true;
         if (left is null || right is null || left.Play != right.Play) return false;
-        return ValueEquals(left.Health, right.Health)
-            && ValueEquals(left.Magic, right.Magic)
-            && ValueEquals(left.Stamina, right.Stamina)
-            && QuickSlotsEqual(left.QuickSlots, right.QuickSlots)
+        return QuickSlotsEqual(left.QuickSlots, right.QuickSlots)
             && SpellSlotsEqual(left.SpellSlots, right.SpellSlots);
     }
-
-    private static bool ValueEquals(ResourceValue? left, ResourceValue? right) => left.Equals(right);
 
     public static bool QuickSlotsEqual(QuickSlotSnapshot left, QuickSlotSnapshot right)
     {
