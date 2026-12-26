@@ -8,7 +8,6 @@
 .DS_Store
 
 # Local game/build dependencies
-staging/
 gameFiles/
 
 # Logs and temporary files
@@ -22,3 +21,6 @@ dist/
 
 # Local DLL backups
 dll-backups/
+
+# --- Build dependencies (fetch-deps.py, interop-gen): regenerated, never committed ---
+.deps/
