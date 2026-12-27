@@ -21,12 +21,18 @@ Both parts communicate over a local TCP connection using JSON lines.
   and sent as a PNG data URL); the active slot is highlighted.
 - **Six spell slots**: slots above the "Casting" skill are locked (cross), empty ones show a
   placeholder, occupied ones show the spell icon; the active slot is highlighted.
-- **Map**: a separate tab with the in-game map — discovered areas, their relative layout,
-  location landmarks and the player position; areas are revealed gradually, as in the game.
-- **Quests**: a third tab mirroring the in-game quest journal — the active quests list (game
-  icon + title, in game order) on the left and the selected quest's title and current stage
-  description (with the game's red highlight markup) on the right; only active quests are shown.
-  The panel art, tab icon, quest icons and background textures come from the game.
+- **Journal sub-tabs**: the main journal tab (goblet) carries the game's sub-tab row under the
+  top tabs — **Active quests**, **Completed quests** and **Map** — placed and painted with the
+  game's own sprites (selected: `DarkPaperPanel_Highlight` without an outer frame; unselected:
+  `DarkPaperButton_Disabled`; icons `IconQuest` / `IconQuestComplete` / `IconMap`). The journal
+  content backing (paper panel / map) is layered above the sub-tab row and covers its lower edge,
+  as in the game. The journal opens on the Map sub-tab, as in the game (`Select`).
+- **Quests**: active and completed quest lists (game icon + title, in game order) on the left and
+  the selected quest's title and stage description (with the game's red highlight markup) on the
+  right. The panel art, tab icons, sub-tab icons and background textures come from the game.
+- **Map**: the third journal sub-tab with the in-game map — discovered areas, their relative
+  layout, location landmarks and the player position; areas are revealed gradually, as in the
+  game.
 - **Item use by touch (two steps)**: the first tap on a card sends `quick_select` (the slot
   becomes current), the second tap on the active card sends `quick_use`; the plugin validates the
   state and invokes the game action on the main thread.
@@ -204,11 +210,12 @@ One message is one JSON line. The first line of the connection is the token.
 {"v":1,"type":"map_state","open":["hallowMid","hallowEast"],"player":{"south":0.5618,"west":0.5012},"hasCompass":1}
 ```
 
-**Game → page** — active quest journal (replace the whole list on change and after reconnect):
+**Game → page** — quest journal (active and completed lists, replaced on change and after reconnect):
 
 ```json
 {"v":1,"type":"quest_state","available":true,"reason":null,
- "quests":[{"id":"mainQuest","title":"…","description":"…<#FF251A>…</color>…","icon":"data:image/png;base64,…"}]}
+ "quests":[{"id":"mainQuest","title":"…","description":"…<#FF251A>…</color>…","icon":"data:image/png;base64,…"}],
+ "completed":[]}
 ```
 
 Full description: [`docs/protocol.md`](docs/protocol.md), map — [`docs/map.md`](docs/map.md),
@@ -310,9 +317,10 @@ shipped in the package.
 - The `quick_use` command uses the **current** active slot: if the requested item is not active,
   the plugin switches the slot via `DelusionEquipment.SwitchItem` and verifies the result. The
   `quick_select` command makes the slot current without using the item (the first tap on a card).
-- The Quests tab shows only **active** quests (`Task.isComplete == false`), in the game's list
-  order, with the current stage description and the game's quest icon. Completed quests are not
-  listed.
+- The Quests journal shows active quests (`Task.isComplete == false`) and completed quests
+  (`Task.isComplete == true`) in the game's list order on their respective sub-tabs, with the
+  current stage description and the game's quest icon. The journal sub-tabs mirror the game:
+  Active quests, Completed quests, Map (the default sub-tab, as when the journal opens).
 - Icons are limited to 128×128 pixels; larger sprites are not sent.
 - Map sprites larger than the transport line limit are downscaled; the map shows discovered
   regions, location landmarks and the player position.

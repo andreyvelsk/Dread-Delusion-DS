@@ -45,7 +45,7 @@
   });
   window.DDView.render({ status: "waiting", quickSlots: null });
   window.DDInventoryView.render({ status: "waiting", quickSlots: null, spellSlots: null, cards: null }, use, select, spellSelect);
-  window.DDQuestView.render({ available: false, reason: "", quests: [] }, null);
+  window.DDQuestView.render({ available: false, reason: "", quests: [], completed: [] }, null);
   // The game's own font is read from the game files at runtime; when it lands, redraw the map so
   // its canvas label uses it too (the DOM texts pick it up through the CSS variable).
   if (window.DDFont) window.DDFont.load().then(function () { window.DDMapView.render(latest.map); });

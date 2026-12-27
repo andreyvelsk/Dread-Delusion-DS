@@ -101,7 +101,7 @@ static class ReaderTests
         Check(Texture2D.Reads == beforeJournal, "includeAssets:false must not extract journal assets");
         var journal = journalReader.ReadJournal(stats);
         Check(journal != null && journal.FrameWidth == 413, "includeAssets:true must extract the journal assets");
-        Check(Texture2D.Reads == beforeJournal + 4, "the journal frame, two tabs and fallback quests icon must be extracted normally afterwards");
+        Check(Texture2D.Reads == beforeJournal + 3, "the journal frame and two top tabs must be extracted normally afterwards");
 
         // --- cards: no extraction, and the cache is untouched for a later read ---
         var cell = new GameObject { name = "itemSlot_1", activeSelf = true };
@@ -296,7 +296,7 @@ static class ReaderTests
         var first = reader.ReadJournal(stats);
         Check(first != null && first.FrameWidth == 413, "journal must be read");
         int reads = Texture2D.Reads;
-        Check(reads == before + 4, "journal must extract the frame, two tabs and fallback quests icon once");
+        Check(reads == before + 3, "journal must extract the frame and two top tabs once");
 
         // Region not loaded: Read must not drop the journal asset cache.
         DelusionRegions.instance.currentMasterRegion = 0;
@@ -308,7 +308,7 @@ static class ReaderTests
         // A real context change (new DelusionStats instance) must re-extract.
         var other = new DelusionStats { Id = 8, characterStats = new CharacterStats() };
         reader.ReadJournal(other);
-        Check(Texture2D.Reads == reads + 4, "context change must re-extract journal assets");
+        Check(Texture2D.Reads == reads + 3, "context change must re-extract journal assets");
 
         DelusionCharPanels.instance = null;
     }

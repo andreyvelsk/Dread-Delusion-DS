@@ -31,13 +31,13 @@
     // Journal UI assets (frame + tab icons) are likewise merged from independent messages: the
     // layout (frame aspect ratio + tab ids + localized section captions) and one message per
     // sprite, in any order. Empty caption strings mean "no data, use the English fallback".
-    const journal = { frameWidth: 0, frameHeight: 0, tabs: [], sprites: {}, labels: { spells: "", usables: "" } };
+    const journal = { frameWidth: 0, frameHeight: 0, tabs: [], subtabs: [], sprites: {}, labels: { spells: "", usables: "" } };
     // Card UI sprites (the slot background) are likewise merged from independent messages: the
     // layout (card_assets) and one message per sprite (card_asset), in any order.
     const cards = { sprites: {} };
     // Active quests of the in-game journal: the list and description snapshot, replaced as a whole
     // whenever the game's active quests change.
-    const quests = { available: false, reason: "", quests: [] };
+    const quests = { available: false, reason: "", quests: [], completed: [] };
     let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards, quests: quests };
     function publish(status, quickSlots, spellSlots, reason) {
       state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards, quests: quests };
@@ -77,6 +77,7 @@
         if (typeof group.frameWidth === "number") journal.frameWidth = group.frameWidth;
         if (typeof group.frameHeight === "number") journal.frameHeight = group.frameHeight;
         if (Array.isArray(group.tabs)) journal.tabs = group.tabs;
+        if (Array.isArray(group.subtabs)) journal.subtabs = group.subtabs;
         if (group.sprites && typeof group.sprites === "object") journal.sprites = group.sprites;
         if (group.labels && typeof group.labels === "object") {
           journal.labels = {
@@ -103,7 +104,7 @@
         groups.map = { width: map.width, height: map.height, regions: map.regions, sprites: map.sprites, landmarks: map.landmarks, landmarkSprites: map.landmarkSprites, background: map.background, playerIcon: map.playerIcon };
       }
       if (groupsPresent.journal) {
-        groups.journal = { frameWidth: journal.frameWidth, frameHeight: journal.frameHeight, tabs: journal.tabs, sprites: journal.sprites, labels: journal.labels };
+        groups.journal = { frameWidth: journal.frameWidth, frameHeight: journal.frameHeight, tabs: journal.tabs, subtabs: journal.subtabs, sprites: journal.sprites, labels: journal.labels };
       }
       if (groupsPresent.cards) {
         groups.cards = { sprites: cards.sprites };
@@ -188,6 +189,7 @@
         if (msg.kind === "journal_assets") {
           noteCacheKey(msg.cacheKey);
           journal.frameWidth = msg.frameWidth; journal.frameHeight = msg.frameHeight; journal.tabs = msg.tabs;
+          journal.subtabs = Array.isArray(msg.subtabs) ? msg.subtabs : [];
           if (msg.labels && typeof msg.labels === "object") {
             journal.labels = {
               spells: typeof msg.labels.spells === "string" ? msg.labels.spells : "",
@@ -205,6 +207,7 @@
           quests.available = msg.available;
           quests.reason = msg.reason || "";
           quests.quests = msg.quests || [];
+          quests.completed = msg.completed || [];
           republish(); return;
         }
         if (msg.kind === "status") {

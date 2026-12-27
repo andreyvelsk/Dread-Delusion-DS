@@ -119,10 +119,10 @@ JS-drawn cross.
 
 [`QuestSnapshotProvider.Read`](../src/game-adapter/QuestSnapshotProvider.cs:17) (called through
 [`DreadDelusionV1Reader.ReadQuests`](../src/game-adapter/DreadDelusionV1Reader.cs) from the same
-`SlowUpdate` hook) reads the active quests from the game's journal:
+`SlowUpdate` hook) reads the active and completed quests from the game's journal:
 
-- `DelusionTasks.instance.playerTasks.taskDataList` (`List<Task>`), filtered by
-  `!task.isComplete`, preserving the list order;
+- `DelusionTasks.instance.playerTasks.taskDataList` (`List<Task>`), split by `task.isComplete`
+  into the active and completed lists, preserving the game's list order in each;
 - `task.taskID`, `task.taskTitle` and `task.activeStage?.stageDescription` (raw text with TMP
   markup, e.g. `<#FF251A>…</color>` and `<br>`);
 - the icon via `DelusionItemDatabase.instance.ReturnSprite(task.taskSpriteID)` (sprites from
@@ -131,10 +131,11 @@ JS-drawn cross.
 - a missing task list gives `QuestSnapshot.Unavailable("quest data unavailable")`; an empty active
   list is still an available snapshot with zero quests.
 
-The static quest-page art — the third tab `IconQuest` (`quests`) and the decor sprites `panel`
-(`DarkPaperPanel`), `side-panel` (`Side-Journal-Panel`), `title-bar` (`DarkPaperButton`),
-`highlight` (`DarkPaperHighlight`), `row` (`DarkPaperButton_Disabled`) — is extracted once with
-the journal frame by [`JournalSpriteProvider`](../src/game-adapter/JournalSpriteProvider.cs).
+The static journal art — the sub-tab icons `IconQuest` (`subtab-active`), `IconQuestComplete`
+(`subtab-completed`), `IconMap` (`subtab-map`) and the decor sprites `panel` (`DarkPaperPanel`),
+`side-panel` (`Side-Journal-Panel`), `title-bar` (`DarkPaperButton`), `highlight`
+(`DarkPaperHighlight`), `row` (`DarkPaperButton_Disabled`), `subtab-highlight` (`DarkPaperPanel_Highlight`) — is extracted once with the journal frame by
+[`JournalSpriteProvider`](../src/game-adapter/JournalSpriteProvider.cs).
 
 ## Map
 

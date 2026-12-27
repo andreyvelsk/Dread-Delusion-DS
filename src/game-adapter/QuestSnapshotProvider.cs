@@ -4,10 +4,11 @@ using DreadDelusionCompanion.Domain;
 namespace DreadDelusionCompanion.GameAdapter;
 
 /// <summary>
-/// Reads the active (incomplete) quests from the game's journal list
-/// (<c>DelusionTasks.instance.playerTasks.taskDataList</c>), preserving the game's list order.
-/// Each quest icon is resolved through <c>DelusionItemDatabase.instance.ReturnSprite(taskSpriteID)</c>
-/// and encoded as a PNG data URL, cached by sprite reference for the current game context.
+/// Reads the active (incomplete) and completed quests from the game's journal list
+/// (<c>DelusionTasks.instance.playerTasks.taskDataList</c>), preserving the game's list order in
+/// each list. Each quest icon is resolved through
+/// <c>DelusionItemDatabase.instance.ReturnSprite(taskSpriteID)</c> and encoded as a PNG data URL,
+/// cached by sprite reference for the current game context.
 /// </summary>
 internal sealed class QuestSnapshotProvider
 {
@@ -27,18 +28,21 @@ internal sealed class QuestSnapshotProvider
             var list = playerTasks?.taskDataList;
             if (list == null) return QuestSnapshot.Unavailable("quest data unavailable");
             var quests = new List<QuestItem>();
+            var completed = new List<QuestItem>();
             int count = list.Count;
             for (int i = 0; i < count; i++)
             {
                 var task = list[i];
-                if (task == null || task.isComplete) continue;
+                if (task == null) continue;
                 string id = task.taskID ?? "";
                 string title = task.taskTitle ?? "";
                 string description = task.activeStage?.stageDescription ?? "";
                 string icon = ResolveIcon(task.taskSpriteID);
-                quests.Add(new QuestItem(id, title, description, icon));
+                var item = new QuestItem(id, title, description, icon);
+                if (task.isComplete) completed.Add(item);
+                else quests.Add(item);
             }
-            return new QuestSnapshot(true, quests);
+            return new QuestSnapshot(true, quests, null, completed);
         }
         catch (Exception)
         {

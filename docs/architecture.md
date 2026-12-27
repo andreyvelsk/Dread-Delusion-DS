@@ -122,7 +122,7 @@ details: [`map.md`](map.md).
 DelusionStats.SlowUpdate (Unity main thread)
   └─ Harmony postfix → CompanionPlugin.OnStats
        └─ DreadDelusionV1Reader.ReadQuests
-            ├─ DelusionTasks.playerTasks.taskDataList → !Task.isComplete, in list order
+            ├─ DelusionTasks.playerTasks.taskDataList → split by Task.isComplete, preserving order
             ├─ Task.taskID / taskTitle / activeStage.stageDescription
             └─ QuestSnapshotProvider → DelusionItemDatabase.ReturnSprite(taskSpriteID) → PNG cache
        └─ CompanionRuntime.PublishQuests
@@ -132,9 +132,10 @@ Page
   └─ DDProtocol.parseQuestState → DDStore.state.quests → DDQuestView.render (list + detail)
 ```
 
-The quest journal is re-sent after a reconnect. The static quest-page art (the third tab icon
-`IconQuest` and decor sprites `DarkPaperPanel`, `Side-Journal-Panel`, `DarkPaperButton`,
-`DarkPaperHighlight`, `DarkPaperButton_Disabled`) travels in the cached journal asset group.
+The quest journal is re-sent after a reconnect. The static journal art (the sub-tab icons
+`IconQuest`, `IconQuestComplete`, `IconMap` and the decor sprites `DarkPaperPanel`,
+`Side-Journal-Panel`, `DarkPaperButton`, `DarkPaperHighlight`, `DarkPaperButton_Disabled`,
+`DarkPaperPanel_Highlight`) travels in the cached journal asset group.
 
 ### Command execution (page → game)
 

@@ -276,11 +276,19 @@ internal sealed class CompanionRuntime
             total += tabMessage.Length;
             _transport.Send(tabMessage);
         }
+        var sentIds = new HashSet<string>(StringComparer.Ordinal) { "frame" };
+        foreach (var tab in snapshot.Tabs) sentIds.Add(tab.Id);
+        var subTabs = snapshot.SubTabs ?? Array.Empty<JournalTabAsset>();
+        foreach (var subTab in subTabs)
+        {
+            if (subTab == null || string.IsNullOrEmpty(subTab.Id) || !sentIds.Add(subTab.Id)) continue;
+            var subTabMessage = StateSerializer.SerializeJournalAsset(subTab.Id, subTab.Icon);
+            total += subTabMessage.Length;
+            _transport.Send(subTabMessage);
+        }
         var decor = snapshot.Decor ?? Array.Empty<JournalTabAsset>();
         if (decor.Count > 0)
         {
-            var sentIds = new HashSet<string>(StringComparer.Ordinal) { "frame" };
-            foreach (var tab in snapshot.Tabs) sentIds.Add(tab.Id);
             foreach (var asset in decor)
             {
                 if (asset == null || string.IsNullOrEmpty(asset.Id) || !sentIds.Add(asset.Id)) continue;
@@ -289,7 +297,7 @@ internal sealed class CompanionRuntime
                 _transport.Send(decorMessage);
             }
         }
-        Log?.Invoke($"[JOURNALSEND] journal_assets frame={snapshot.FrameWidth}x{snapshot.FrameHeight} tabs={snapshot.Tabs.Count} total={total} epoch={epoch}");
+        Log?.Invoke($"[JOURNALSEND] journal_assets frame={snapshot.FrameWidth}x{snapshot.FrameHeight} tabs={snapshot.Tabs.Count} subtabs={subTabs.Count} total={total} epoch={epoch}");
     }
 
     /// <summary>

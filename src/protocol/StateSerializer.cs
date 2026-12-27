@@ -165,6 +165,7 @@ internal static class StateSerializer
         cacheKey = cacheKey ?? "",
         frameWidth = snapshot.FrameWidth, frameHeight = snapshot.FrameHeight,
         tabs = snapshot.Tabs.Select(tab => new { id = tab.Id }).ToArray(),
+        subtabs = (snapshot.SubTabs ?? Array.Empty<JournalTabAsset>()).Select(tab => new { id = tab.Id }).ToArray(),
         labels = new { spells = labels?.Spells ?? "", usables = labels?.Usables ?? "" }
     });
 
@@ -188,6 +189,15 @@ internal static class StateSerializer
         reason = snapshot.Reason,
         quests = snapshot.Available
             ? snapshot.Quests.Select(quest => new
+            {
+                id = quest.Id,
+                title = quest.Title,
+                description = quest.Description,
+                icon = quest.Icon
+            }).ToArray()
+            : Array.Empty<object>(),
+        completed = snapshot.Available
+            ? (snapshot.Completed ?? Array.Empty<QuestItem>()).Select(quest => new
             {
                 id = quest.Id,
                 title = quest.Title,

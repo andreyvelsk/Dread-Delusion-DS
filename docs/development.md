@@ -118,7 +118,7 @@ points at it with `url`, `sha256` and `size`. `companion/dist/` is git-ignored.
 | Icon cache | `dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release` | Sprite identity, texture/rectangle changes, retry after an error, clearing, cache limit |
 | Map | `dotnet run --project companion/tests/MapTests.csproj -c Release` | Layout, resampler, size limit, comparison, serialization, provider |
 | Map cache | `dotnet run --project companion/tests/ReaderTests.csproj -c Release` | The map sprite cache survives an unloaded region; a context change resets it; `includeAssets:false` does not extract sprites but reads the dynamics |
-| Journal | `dotnet run --project companion/tests/JournalTests.csproj -c Release` | Frame and tab icon extraction, cache, `journal_assets`/`journal_asset` serialization |
+| Journal | `dotnet run --project companion/tests/JournalTests.csproj -c Release` | Frame, top tab and journal sub-tab icon/decor extraction, cache, `journal_assets`/`journal_asset` serialization |
 | Map and journal reconnect | `dotnet run --project companion/tests/RuntimeTests.csproj -c Release` | `map_assets`/`map_state` and `journal_assets`/`journal_asset` are sent once and re-sent after a reconnect; parsing of `assets_hello`, `AssetCache.Key`, `cacheKey` in the serializers |
 | Asset handshake | `dotnet run --project companion/tests/AssetHandshakeTests.csproj -c Release` | On a real socket: key match/mismatch, partial `have`, grace 0 and 300 ms, reconnect |
 | Page | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Protocol parsing, store, DOM rendering, incremental update, icons, map |

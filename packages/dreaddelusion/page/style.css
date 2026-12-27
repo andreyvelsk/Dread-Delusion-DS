@@ -100,11 +100,57 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   transition: filter .12s ease;
 }
 .journal-tab[data-tab="resources"] { left: 17.68%; width: 16.71%; }
-.journal-tab[data-tab="map"] { left: 34.87%; width: 16.95%; }
-.journal-tab[data-tab="quests"] { left: 52.30%; width: 17.19%; }
+.journal-tab[data-tab="journal"] { left: 34.87%; width: 16.95%; }
 .journal-tab-icon { display: block; width: 100%; height: 100%; object-fit: fill; }
 /* Active tab: brighter (as in the game). */
 .journal-tab.on { filter: brightness(1.12) saturate(1.1); }
+
+/* Journal sub-tabs: the three icons (active quests, completed quests, map) that sit under the top
+   tabs inside the Quests main tab, mirroring the game's SubCat_Tabs_Top/Bot. Positions are frame
+   percentages measured from the game layout (413x336 frame): each tab is 58.96x41.09 px selected
+   (top 15.45%) and 58.96x26.67 px unselected (top 19.74%), all sharing the bottom edge at 27.68%;
+   the three columns start at 14.69%, 29.77% and 44.86%. The selected tab uses the game's
+   DarkPaperPanel_Highlight background (no outer frame), the others
+   DarkPaperButton_Disabled; the icons are IconQuest / IconQuestComplete / IconMap. The row is
+   layered below the content backing (paper panel / map), which covers the lower edge of the tabs
+   as in the game. */
+.journal-subtabs { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.journal-subtabs[hidden] { display: none; }
+.journal-subtab {
+  position: absolute;
+  top: 19.74%;
+  width: 14.28%;
+  height: 7.94%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.journal-subtab[data-subtab="active-quests"] { left: 14.69%; }
+.journal-subtab[data-subtab="completed-quests"] { left: 29.77%; }
+.journal-subtab[data-subtab="map"] { left: 44.86%; }
+.journal-subtab-bg {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.journal-subtab-icon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42.4%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  filter: brightness(0.88);
+}
+.journal-subtab.on { top: 15.45%; height: 12.23%; }
+.journal-subtab.on .journal-subtab-icon { top: 53.7%; filter: brightness(1.05); }
 
 /* Content inside the frame's centre (measured: 320x224 at (56,72) in a 413x336 frame). The frame
    is taller than its body, so when the WebView is shorter than the frame (the DroidDeck header
@@ -117,10 +163,15 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   top: 21.43%;
   width: 76.7%;
   bottom: calc(var(--frame-h) / var(--body-w) * 100vw - min(0.881 * var(--frame-h) / var(--body-w) * 100vw, 100vh - 2vh));
+  z-index: 3;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
+/* The journal main tab's content sits below the sub-tab row (the game's map/quest panel spans
+   frame y 88.2..295.5 instead of the full opening starting at 72); its backing layer is above the
+   sub-tabs and covers their lower edge. */
+.journal.subtabs-open .journal-content { top: 26.24%; }
 .journal-content .tab { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .tab[hidden] { display: none; }
 

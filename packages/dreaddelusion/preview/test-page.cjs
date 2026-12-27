@@ -18,7 +18,7 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error', 'ready', 'ready', 'ready', 'ready'];
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready'];
 lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); });
 assert.equal(latest.quests.available, true, 'sample ends on an active quest snapshot');
 assert.equal(latest.quests.quests.length, 2);
@@ -240,9 +240,16 @@ const deselectDraws = drawCalls.filter(c => c[0] === 'drawImage');
 assert.ok(deselectDraws.length >= 1, 'landmarks still drawn after deselect');
 assert.equal(deselectDraws[0][4], 150, 'deselected landmark back to normal size');
 assert.ok(!drawCalls.find(c => c[0] === 'fillText'), 'label hidden after deselect');
-// --- journal: protocol validation, store merging, frame + tab rendering, tab switching ---
-const journalAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}]};
-assert.equal(DDProtocol.parse(JSON.stringify(journalAssets)).kind, 'journal_assets');
+// --- journal: protocol validation, store merging, frame + tab/subtab rendering, tab switching ---
+const journalAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],subtabs:[{id:'subtab-active'},{id:'subtab-completed'},{id:'subtab-map'}]};
+const parsedJournalAssets = DDProtocol.parse(JSON.stringify(journalAssets));
+assert.equal(parsedJournalAssets.kind, 'journal_assets');
+assert.equal(parsedJournalAssets.subtabs.length, 3);
+assert.equal(parsedJournalAssets.subtabs[0].id, 'subtab-active');
+// Older plugins omit subtabs: the layout still parses with an empty subtab list.
+assert.deepEqual(Array.from(DDProtocol.parse(JSON.stringify({v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'}]})).subtabs), []);
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'}],subtabs:[{id:''}]})).kind, 'error');
+assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'}],subtabs:{}})).kind, 'error');
 const journalFrame = {v:1,type:'journal_asset',id:'frame',icon:'data:image/png;base64,iVBORw0KGgo='};
 assert.equal(DDProtocol.parse(JSON.stringify(journalFrame)).kind, 'journal_asset');
 assert.equal(DDProtocol.parse(JSON.stringify({v:1,type:'journal_asset',id:'x',icon:'https://example.com/x.png'})).kind, 'error');
@@ -257,34 +264,99 @@ journalStore.message(JSON.stringify(journalAssets));
 assert.equal(latest.journal.frameWidth, 413);
 assert.equal(latest.journal.frameHeight, 336);
 assert.equal(latest.journal.tabs.length, 2);
+assert.equal(latest.journal.subtabs.length, 3);
+assert.equal(latest.journal.subtabs[2].id, 'subtab-map');
 assert.equal(latest.journal.sprites.inventory, 'data:image/png;base64,iVBORw0KGgo=');
 // Rendering: the frame becomes the container background, the tab icons land in the buttons and the
-// default (resources) tab is highlighted. A tab switch moves the highlight and the visible panel.
+// default (resources) tab is highlighted. Only the journal main tab shows the sub-tab row; its
+// default sub-tab is the map, and switching sub-tabs moves the highlight and visible panel.
 function fakeImg() { const o = { _src: null, getAttribute(n) { return n === 'src' ? o._src : null; } }; Object.defineProperty(o, 'src', { get() { return o._src; }, set(v) { o._src = v; } }); return o; }
-function fakeTabButton(tab, icon) { const img = fakeImg(); const cls = new Set(); return { dataset: { tab, icon }, querySelector: sel => sel === '.journal-tab-icon' ? img : null, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); } }, addEventListener() {}, _img: img, _cls: cls }; }
-const journalEl = { style: {} };
+function fakeNode() { const cls = new Set(); return { style: {}, _cls: cls, classList: { toggle(n, on) { if (on) cls.add(n); else cls.delete(n); }, contains(n) { return cls.has(n); } } }; }
+function fakeTabButton(tab, icon) { const img = fakeImg(); const cls = new Set(); return { dataset: { tab, icon }, querySelector: sel => sel === '.journal-tab-icon' ? img : null, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains(n) { return cls.has(n); } }, addEventListener() {}, _img: img, _cls: cls }; }
+function fakeSubTabButton(subtab, icon) { const img = fakeImg(); const bg = fakeNode(); const fill = fakeNode(); const cls = new Set(); return { dataset: { subtab, icon }, querySelector: sel => sel === '.journal-subtab-icon' ? img : sel === '.journal-subtab-bg' ? bg : sel === '.journal-subtab-fill' ? fill : null, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains(n) { return cls.has(n); } }, addEventListener() {}, _img: img, _bg: bg, _fill: fill, _cls: cls }; }
+const journalEl = fakeNode();
 const tabResources = fakeTabButton('resources', 'inventory');
-const tabMap = fakeTabButton('map', 'quest');
+const tabJournal = fakeTabButton('journal', 'quest');
+const subtabActive = fakeSubTabButton('active-quests', 'subtab-active');
+const subtabCompleted = fakeSubTabButton('completed-quests', 'subtab-completed');
+const subtabMap = fakeSubTabButton('map', 'subtab-map');
 const panelResources = { id: 'resources', hidden: false };
 const panelMap = { id: 'map', hidden: true };
+const panelQuests = { id: 'quests', hidden: true };
+const subtabBar = { id: 'journal-subtabs', hidden: true };
+const journalElements = { journal: journalEl, resources: panelResources, map: panelMap, quests: panelQuests, 'journal-subtabs': subtabBar };
 const prevGetById = context.document.getElementById;
-context.document.getElementById = id => id === 'journal' ? journalEl : prevGetById(id);
-context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabResources, tabMap] : [panelResources, panelMap];
+const prevQuerySelectorAll = context.document.querySelectorAll;
+context.document.getElementById = id => journalElements[id] || prevGetById(id);
+context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabResources, tabJournal] : sel === '.journal-subtab' ? [subtabActive, subtabCompleted, subtabMap] : prevQuerySelectorAll(sel);
 const journalIcon = 'data:image/png;base64,iVBORw0KGgo=';
-DDJournalView.render({frameWidth: 413, frameHeight: 336, sprites: {frame: journalIcon, inventory: journalIcon, quest: journalIcon}});
+const subtabActiveIcon = 'data:image/png;base64,U1VB';
+const subtabCompletedIcon = 'data:image/png;base64,U1VD';
+const subtabMapIcon = 'data:image/png;base64,U1VN';
+const subtabSelectedBg = 'data:image/png;base64,U0VMRUQ=';
+const subtabRowBg = 'data:image/png;base64,Uk9X';
+const subtabHighlightBg = 'data:image/png;base64,SExJR0g=';
+DDJournalView.render({
+  frameWidth: 413, frameHeight: 336,
+  sprites: {
+    frame: journalIcon, inventory: journalIcon, quest: journalIcon,
+    'subtab-active': subtabActiveIcon, 'subtab-completed': subtabCompletedIcon, 'subtab-map': subtabMapIcon,
+    'subtab-selected': subtabSelectedBg, 'subtab-highlight': subtabHighlightBg, row: subtabRowBg
+  }
+});
 assert.equal(journalEl.style.backgroundImage, "url('" + journalIcon + "')");
 assert.equal(tabResources._img.src, journalIcon);
-assert.equal(tabMap._img.src, journalIcon);
+assert.equal(tabJournal._img.src, journalIcon);
+assert.equal(subtabActive._img.src, subtabActiveIcon);
+assert.equal(subtabCompleted._img.src, subtabCompletedIcon);
+assert.equal(subtabMap._img.src, subtabMapIcon);
 assert.ok(tabResources._cls.has('on'), 'resources tab active by default');
-assert.ok(!tabMap._cls.has('on'), 'map tab inactive by default');
-DDJournalView.showTab('map');
-assert.ok(tabMap._cls.has('on'), 'map tab active after switch');
+assert.ok(!tabJournal._cls.has('on'), 'journal tab inactive by default');
+assert.equal(subtabBar.hidden, true, 'sub-tab row hidden on the resources tab');
+assert.equal(panelMap.hidden, true, 'map panel hidden by default');
+assert.equal(panelQuests.hidden, true, 'quests panel hidden by default');
+DDJournalView.showTab('journal');
+assert.ok(tabJournal._cls.has('on'), 'journal tab active after switch');
 assert.ok(!tabResources._cls.has('on'), 'resources tab inactive after switch');
-assert.equal(panelMap.hidden, false);
+assert.ok(journalEl.classList.contains('subtabs-open'), 'journal tab shifts the content below the sub-tab row');
+assert.equal(subtabBar.hidden, false, 'sub-tab row visible on the journal tab');
+assert.equal(panelMap.hidden, false, 'default sub-tab is the map (as when the journal opens in game)');
+assert.equal(panelQuests.hidden, true);
 assert.equal(panelResources.hidden, true);
+assert.ok(subtabMap._cls.has('on'), 'map sub-tab active by default');
+assert.ok(!subtabActive._cls.has('on'), 'active quests sub-tab inactive by default');
+assert.equal(subtabMap._bg.style.backgroundImage, "url('" + subtabHighlightBg + "')", 'selected sub-tab uses DarkPaperPanel_Highlight without an outer frame');
+assert.equal(subtabActive._bg.style.backgroundImage, "url('" + subtabRowBg + "')", 'unselected sub-tab uses DarkPaperButton_Disabled');
+DDJournalView.showSubTab('active-quests');
+assert.ok(subtabActive._cls.has('on'), 'active quests sub-tab highlighted');
+assert.ok(!subtabMap._cls.has('on'), 'map sub-tab unhighlighted');
+assert.equal(panelMap.hidden, true, 'map panel hidden on the active quests sub-tab');
+assert.equal(panelQuests.hidden, false, 'quests panel visible on the active quests sub-tab');
+assert.equal(subtabActive._bg.style.backgroundImage, "url('" + subtabHighlightBg + "')");
+assert.equal(subtabMap._bg.style.backgroundImage, "url('" + subtabRowBg + "')");
+DDJournalView.showSubTab('completed-quests');
+assert.ok(subtabCompleted._cls.has('on'));
+assert.equal(panelQuests.hidden, false);
+DDJournalView.showTab('resources');
+assert.ok(tabResources._cls.has('on'));
+assert.equal(subtabBar.hidden, true, 'sub-tab row hidden when leaving the journal tab');
+assert.equal(panelMap.hidden, true);
+assert.equal(panelQuests.hidden, true);
+assert.equal(panelResources.hidden, false);
+assert.ok(!journalEl.classList.contains('subtabs-open'), 'resources tab uses the full content opening');
+// CSS layering: the content backing (paper panel / map) is above the sub-tab row so it covers the
+// tabs' lower edge, and the selected sub-tab has no outer testPanel frame.
+const journalCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
+const contentZ = /\.journal-content\s*\{[^}]*z-index:\s*(\d+)/.exec(journalCss);
+const subtabsZ = /\.journal-subtabs\s*\{[^}]*z-index:\s*(\d+)/.exec(journalCss);
+assert.ok(contentZ && subtabsZ && Number(contentZ[1]) > Number(subtabsZ[1]), 'content backing must be above the sub-tab row');
+assert.ok(!/\.journal-subtab-fill/.test(journalCss), 'no extra active sub-tab frame layer');
+assert.ok(!/\.journal-subtab-bg\s*\{[^}]*border/.test(journalCss), 'sub-tab background must not add a border');
+// Return to the active quests list for the quest-view tests below.
+DDJournalView.showSubTab('active-quests');
 // Localized section captions: the plugin's labels are merged into the journal and rendered into
 // #spell-caption / #item-caption; empty strings fall back to the English constants.
-const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],labels:{spells:'Spells',usables:'Usables'}};
+const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],subtabs:[],labels:{spells:'Spells',usables:'Usables'}};
 const labelsStore = DDStore.create(s => { latest = s; });
 labelsStore.bridgeStatus('connected');
 labelsStore.message(JSON.stringify(labelsAssets));
@@ -301,6 +373,8 @@ DDJournalView.render({frameWidth:413,frameHeight:336,sprites:{},labels:{spells:'
 assert.equal(spellCaption.textContent, 'Spells');
 assert.equal(itemCaption.textContent, 'Usables');
 context.document.getElementById = prevGetById2;
+context.document.getElementById = prevGetById;
+context.document.querySelectorAll = prevQuerySelectorAll;
 // --- design tokens: the canvas reads CSS custom properties (style.css :root) and caches them ---
 // Earlier renders ran without getComputedStyle, so the token helper used its fallbacks (which are
 // not cached). Once the stylesheet is readable, the canvas picks up the live token values.
@@ -577,6 +651,9 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
       { id: 'q1', title: '<#FF251A>First</color>', description: 'Line<br>Next', icon: questIconA },
       { id: 'q2', title: 'Second', description: 'Plain' },
       { id: 'q3', title: 'Third', description: '', icon: '' }
+    ],
+    completed: [
+      { id: 'c1', title: 'Done', description: 'Finished', icon: questIconA }
     ]
   };
   const parsedQuests = DDProtocol.parse(JSON.stringify(activeQuestMessage));
@@ -591,16 +668,23 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.equal(parsedQuests.quests[1].icon, '', 'missing icon is normalized to empty string');
   assert.equal(parsedQuests.quests[2].icon, '', 'empty icon is accepted');
   assert.equal(parsedQuests.quests[2].description, '');
+  assert.equal(parsedQuests.completed.length, 1);
+  assert.equal(parsedQuests.completed[0].id, 'c1');
+  assert.equal(parsedQuests.completed[0].title, 'Done');
+  // Older plugins omit `completed`: normalize it to an empty list.
+  assert.deepEqual(Array.from(DDProtocol.parse(JSON.stringify({ v: 1, type: 'quest_state', available: true, quests: [] })).completed), []);
   // An unavailable snapshot carries a reason and no quests, even if a quests array was sent.
   const parsedUnavailable = DDProtocol.parse(JSON.stringify({ v: 1, type: 'quest_state', available: false, reason: 'Quest journal unavailable', quests: [{ id: 'ignored' }] }));
   assert.equal(parsedUnavailable.kind, 'quest_state');
   assert.equal(parsedUnavailable.available, false);
   assert.equal(parsedUnavailable.reason, 'Quest journal unavailable');
   assert.equal(parsedUnavailable.quests.length, 0);
+  assert.equal(parsedUnavailable.completed.length, 0);
   const parsedUnavailableNoReason = DDProtocol.parse(JSON.stringify({ v: 1, type: 'quest_state', available: false }));
   assert.equal(parsedUnavailableNoReason.kind, 'quest_state');
   assert.equal(parsedUnavailableNoReason.reason, '');
   assert.equal(parsedUnavailableNoReason.quests.length, 0);
+  assert.equal(parsedUnavailableNoReason.completed.length, 0);
   // Invalid quest_state messages are protocol errors (strict parser).
   const questParse = overrides => DDProtocol.parse(JSON.stringify(Object.assign({ v: 1, type: 'quest_state', available: true, quests: [] }, overrides)));
   assert.equal(questParse({}).kind, 'quest_state', 'an available empty quest list is valid');
@@ -620,6 +704,11 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: 'd', icon: 'data:image/jpeg;base64,AAAA' }] }).kind, 'error');
   assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: 'd', icon: 'data:image/png;base64,' }] }).kind, 'error');
   assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: 'd', icon: 'data:image/png;base64,' + 'A'.repeat(900001) }] }).kind, 'error');
+  assert.equal(questParse({ completed: {} }).kind, 'error');
+  assert.equal(questParse({ completed: [null] }).kind, 'error');
+  assert.equal(questParse({ completed: [{ id: '', title: 't', description: 'd' }] }).kind, 'error');
+  assert.equal(questParse({ completed: [{ id: 'c', title: 1, description: 'd' }] }).kind, 'error');
+  assert.equal(questParse({ completed: [{ id: 'c', title: 't', description: 'd', icon: 'https://example.com/c.png' }] }).kind, 'error');
   // Store: quests start unavailable, quest_state replaces the snapshot as a whole, it is carried
   // through status/bridgeStatus/hydrate, does not disturb other state and is not an asset group.
   const questStore = DDStore.create(s => { latest = s; });
@@ -629,6 +718,7 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.equal(latest.quests.available, false);
   assert.equal(latest.quests.reason, '');
   assert.equal(latest.quests.quests.length, 0);
+  assert.equal(latest.quests.completed.length, 0);
   const basicQuick = { available: true, version: 1, activeIndex: 0, slots: [null, null, null, null, null, null] };
   questStore.message(JSON.stringify({ v: 1, type: 'dd_state', seq: 1, play: true, quickSlots: basicQuick }));
   questStore.message(JSON.stringify({ v: 1, type: 'map_assets', width: 4500, height: 4500, regions: [] }));
@@ -642,6 +732,8 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.equal(latest.quests.available, true);
   assert.equal(latest.quests.reason, '');
   assert.equal(latest.quests.quests.length, 3);
+  assert.equal(latest.quests.completed.length, 1, 'completed quests are stored alongside active quests');
+  assert.equal(latest.quests.completed[0].id, 'c1');
   assert.equal(latest.quests.quests[0].title, '<#FF251A>First</color>');
   assert.equal(latest.quests.quests[1].icon, '');
   assert.equal(questAssetsCalls, 0, 'quest_state is not a cached static asset');
@@ -655,9 +747,11 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   const questSnapshot = questStore.assetsSnapshot();
   assert.ok(!('quests' in questSnapshot.groups), 'quests are not persisted as static assets');
   assert.ok(!Array.from(questStore.cacheHave()).includes('quests'));
-  questStore.message(JSON.stringify({ v: 1, type: 'quest_state', available: true, quests: [{ id: 'only', title: 'Only', description: 'One' }] }));
+  questStore.message(JSON.stringify({ v: 1, type: 'quest_state', available: true, quests: [{ id: 'only', title: 'Only', description: 'One' }], completed: [{ id: 'done', title: 'Done', description: 'All done' }] }));
   assert.equal(latest.quests.quests.length, 1, 'a new quest_state replaces the previous list');
   assert.equal(latest.quests.quests[0].id, 'only');
+  assert.equal(latest.quests.completed.length, 1, 'a new quest_state replaces the completed list too');
+  assert.equal(latest.quests.completed[0].id, 'done');
   questStore.message(JSON.stringify({ v: 1, type: 'dd_status', status: 'ready' }));
   assert.equal(latest.status, 'ready');
   assert.equal(latest.quests.quests[0].id, 'only');
@@ -894,6 +988,29 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.equal(questDetailTitle.textContent, 'Third', 'removed selection falls back to the first quest');
   assert.equal(questDetailDesc.children.length, 1);
   assert.equal(questDetailDesc.children[0].textContent, '');
+  // Completed sub-tab: shows the completed list and its own selection; switching back restores
+  // the active list. Empty completed list has its own message.
+  const completedQuestState = {
+    available: true, reason: '', quests: questsFixture,
+    completed: [
+      { id: 'c1', title: 'Done One', description: 'Finished <#FF251A>work</color>', icon: q1Icon },
+      { id: 'c2', title: 'Done Two', description: 'All done', icon: '' }
+    ]
+  };
+  DDQuestView.setSubTab('completed-quests');
+  DDQuestView.render(completedQuestState, questJournal);
+  assert.deepEqual(questList.children.map(row => row.dataset.questId), ['c1', 'c2'], 'completed list is shown on the completed sub-tab');
+  assert.equal(questList.children[0].className, 'quest-row on');
+  assert.equal(questDetailTitle.textContent, 'Done One');
+  assert.equal(questDetailDesc.children[1].className, 'quest-mark');
+  DDQuestView.render({ available: true, reason: '', quests: questsFixture, completed: [] }, questJournal);
+  assert.equal(questEmpty.hidden, false);
+  assert.equal(questEmpty.textContent, 'No completed quests');
+  assert.equal(questList.hidden, true);
+  assert.equal(questDetailPanel.hidden, true);
+  DDQuestView.setSubTab('active-quests');
+  DDQuestView.render(activeQuestState, questJournal);
+  assert.equal(questList.children.length, 3, 'active list returns after switching back');
   // Journal sprite changes update decor backgrounds, row backgrounds and the fallback icon.
   const updatedSprites = {
     panel: 'data:image/png;base64,UDI=',

@@ -102,12 +102,19 @@
       if (!isObject(tab) || typeof tab.id !== "string" || !tab.id) return { kind: "error" };
       tabs.push({ id: tab.id });
     }
+    const rawSubTabs = message.subtabs === undefined ? [] : message.subtabs;
+    if (!Array.isArray(rawSubTabs)) return { kind: "error" };
+    const subtabs = [];
+    for (const tab of rawSubTabs) {
+      if (!isObject(tab) || typeof tab.id !== "string" || !tab.id) return { kind: "error" };
+      subtabs.push({ id: tab.id });
+    }
     const rawLabels = isObject(message.labels) ? message.labels : {};
     const labels = {
       spells: typeof rawLabels.spells === "string" ? rawLabels.spells : "",
       usables: typeof rawLabels.usables === "string" ? rawLabels.usables : ""
     };
-    return { kind: "journal_assets", frameWidth: message.frameWidth, frameHeight: message.frameHeight, tabs: tabs, labels: labels, cacheKey: typeof message.cacheKey === "string" ? message.cacheKey : "" };
+    return { kind: "journal_assets", frameWidth: message.frameWidth, frameHeight: message.frameHeight, tabs: tabs, subtabs: subtabs, labels: labels, cacheKey: typeof message.cacheKey === "string" ? message.cacheKey : "" };
   }
 
   // journal_asset: one journal sprite's PNG data URL, keyed by id ("frame" or a tab id).
@@ -135,26 +142,34 @@
     return { kind: "card_asset", id: message.id, icon: message.icon };
   }
 
-  // quest_state: the active quests of the in-game journal. Unavailable snapshots carry a reason
-  // and no quests; available snapshots carry the ordered active quest list (id, title, description
-  // and a PNG icon data URL, empty when the icon sprite is unavailable).
-  function parseQuestState(message) {
-    if (typeof message.available !== "boolean") return { kind: "error" };
-    const reason = typeof message.reason === "string" ? message.reason : "";
-    if (!message.available) return { kind: "quest_state", available: false, reason: reason, quests: [] };
-    if (!Array.isArray(message.quests)) return { kind: "error" };
+  // quest_state: the active and completed quests of the in-game journal. Unavailable snapshots
+  // carry a reason and no quests; available snapshots carry both ordered lists (id, title,
+  // description and a PNG icon data URL, empty when the icon sprite is unavailable). The completed
+  // list is optional for older plugins (missing means empty).
+  function parseQuestList(raw) {
+    if (!Array.isArray(raw)) return null;
     const quests = [];
-    for (const quest of message.quests) {
-      if (!isObject(quest) || typeof quest.id !== "string" || !quest.id) return { kind: "error" };
-      if (typeof quest.title !== "string" || typeof quest.description !== "string") return { kind: "error" };
+    for (const quest of raw) {
+      if (!isObject(quest) || typeof quest.id !== "string" || !quest.id) return null;
+      if (typeof quest.title !== "string" || typeof quest.description !== "string") return null;
       let icon = "";
       if (typeof quest.icon === "string" && quest.icon) {
-        if (!isIcon(quest.icon)) return { kind: "error" };
+        if (!isIcon(quest.icon)) return null;
         icon = quest.icon;
       }
       quests.push({ id: quest.id, title: quest.title, description: quest.description, icon: icon });
     }
-    return { kind: "quest_state", available: true, reason: "", quests: quests };
+    return quests;
+  }
+  function parseQuestState(message) {
+    if (typeof message.available !== "boolean") return { kind: "error" };
+    const reason = typeof message.reason === "string" ? message.reason : "";
+    if (!message.available) return { kind: "quest_state", available: false, reason: reason, quests: [], completed: [] };
+    const quests = parseQuestList(message.quests);
+    if (!quests) return { kind: "error" };
+    const completed = message.completed === undefined ? [] : parseQuestList(message.completed);
+    if (!completed) return { kind: "error" };
+    return { kind: "quest_state", available: true, reason: "", quests: quests, completed: completed };
   }
 
   // spellSlots mirrors quickSlots: a fixed six-slot list of spell cards, the active slot, the number

@@ -1,23 +1,58 @@
 (function (root) {
   "use strict";
   // Journal view: the bottom screen is the game's journal. The gothic frame (Main-Journal-Panel) is
-  // the container background, the two tab icons sit in its top windows and the content (resources /
-  // map) fills the centre. The frame and tab sprites arrive at runtime from the plugin, so this view
-  // only paints them and switches the visible section; the layout is entirely in CSS.
+  // the container background, the top-row tab icons sit in its windows and the content (resources /
+  // journal) fills the centre. The journal main tab (goblet) carries the game's sub-tab row under
+  // the top tabs: active quests, completed quests and map. The frame and tab icons arrive at
+  // runtime from the plugin, so this view only paints them and switches the visible section; the
+  // layout is entirely in CSS.
   const DEFAULT_TAB = "resources";
+  const JOURNAL_TAB = "journal";
+  // The game opens the journal on the Map sub-tab (Select), so that is the initial sub-tab.
+  const DEFAULT_SUBTAB = "map";
   let activeTab = DEFAULT_TAB;
+  let activeSubTab = DEFAULT_SUBTAB;
+  let lastJournal = null;
   let bound = false;
 
   function tabs() { return document.querySelectorAll(".journal-tab"); }
-  function panels() { return document.querySelectorAll(".journal-content .tab"); }
+  function subtabButtons() { return document.querySelectorAll(".journal-subtab"); }
 
-  // Switch the visible section and highlight its tab. The map canvas has no size while its tab is
-  // hidden, so re-render it once it becomes visible (its view keeps the last map snapshot).
+  // Switch the journal sub-tab: highlight its button, show the matching panel (quests or map) and
+  // tell the quest view which list to draw. The map canvas has no size while hidden, so re-render
+  // it once it becomes visible.
+  function showSubTab(subtab) {
+    activeSubTab = subtab;
+    for (const button of subtabButtons()) button.classList.toggle("on", button.dataset.subtab === subtab);
+    const mapPanel = document.getElementById("map");
+    const questsPanel = document.getElementById("quests");
+    if (mapPanel) mapPanel.hidden = subtab !== "map";
+    if (questsPanel) questsPanel.hidden = subtab === "map";
+    if (root.DDQuestView && root.DDQuestView.setSubTab) root.DDQuestView.setSubTab(subtab);
+    if (lastJournal) render(lastJournal);
+    if (subtab === "map" && root.DDMapView) root.DDMapView.render();
+  }
+
+  // Switch the main tab and its visible section. Only the journal main tab shows the sub-tab row;
+  // the other top tab keeps the full content opening.
   function showTab(tab) {
     activeTab = tab;
+    const journalEl = document.getElementById("journal");
+    const isJournal = tab === JOURNAL_TAB;
+    if (journalEl && journalEl.classList) journalEl.classList.toggle("subtabs-open", isJournal);
     for (const button of tabs()) button.classList.toggle("on", button.dataset.tab === tab);
-    for (const panel of panels()) panel.hidden = panel.id !== tab;
-    if (tab === "map" && root.DDMapView) root.DDMapView.render();
+    const resources = document.getElementById("resources");
+    const mapPanel = document.getElementById("map");
+    const questsPanel = document.getElementById("quests");
+    if (resources) resources.hidden = tab !== "resources";
+    const bar = document.getElementById("journal-subtabs");
+    if (bar) bar.hidden = !isJournal;
+    if (!isJournal) {
+      if (mapPanel) mapPanel.hidden = true;
+      if (questsPanel) questsPanel.hidden = true;
+      return;
+    }
+    showSubTab(activeSubTab);
   }
 
   function bind() {
@@ -26,6 +61,9 @@
     for (const button of tabs()) {
       button.addEventListener("click", function () { showTab(button.dataset.tab); });
     }
+    for (const button of subtabButtons()) {
+      button.addEventListener("click", function () { showSubTab(button.dataset.subtab); });
+    }
   }
 
   // English fallbacks for the two section captions. The plugin sends the game's localized strings
@@ -33,19 +71,47 @@
   const FALLBACK_SPELLS = "Spells";
   const FALLBACK_USABLES = "Usables";
 
+  function setIcon(img, src) {
+    if (iconChanged(img, src)) img.src = src;
+  }
+  function iconChanged(img, src) {
+    return !!(img && src && img.getAttribute("src") !== src);
+  }
+  function setBackground(el, src) {
+    if (!el) return;
+    if ((el._journalBg || "") === (src || "")) return;
+    el._journalBg = src || "";
+    el.style.backgroundImage = src ? "url('" + src + "')" : "";
+  }
+
   function render(journal) {
     if (!journal) return;
+    lastJournal = journal;
     bind();
     const el = document.getElementById("journal");
     if (el) {
       const frame = journal.sprites && journal.sprites.frame;
       if (frame && el._frameSrc !== frame) { el._frameSrc = frame; el.style.backgroundImage = "url('" + frame + "')"; }
     }
+    const sprites = journal.sprites || {};
     for (const button of tabs()) {
-      const icon = journal.sprites && journal.sprites[button.dataset.icon];
+      const icon = sprites[button.dataset.icon];
       const img = button.querySelector(".journal-tab-icon");
-      if (icon && img && img.getAttribute("src") !== icon) img.src = icon;
+      if (iconChanged(img, icon)) setIcon(img, icon);
       button.classList.toggle("on", button.dataset.tab === activeTab);
+    }
+    // Journal sub-tab icons and backgrounds: the active tab uses DarkPaperPanel_Highlight, the
+    // others DarkPaperButton_Disabled; the icon sprites are IconQuest / IconQuestComplete / IconMap.
+    // The sub-tab row sits under the content backing (paper panel / map), so the panel covers its
+    // lower edge as in the game.
+    for (const button of subtabButtons()) {
+      const on = button.dataset.subtab === activeSubTab;
+      button.classList.toggle("on", on);
+      const icon = sprites[button.dataset.icon];
+      const img = button.querySelector(".journal-subtab-icon");
+      if (iconChanged(img, icon)) setIcon(img, icon);
+      const bg = button.querySelector(".journal-subtab-bg");
+      setBackground(bg, on ? sprites["subtab-highlight"] : sprites.row);
     }
     // Section captions: the game's localized strings, or the English fallback when absent.
     const labels = journal.labels || {};
@@ -55,5 +121,5 @@
     if (itemCaption) itemCaption.textContent = labels.usables || FALLBACK_USABLES;
   }
 
-  root.DDJournalView = { render: render, showTab: showTab };
+  root.DDJournalView = { render: render, showTab: showTab, showSubTab: showSubTab };
 })(window);

@@ -18,8 +18,17 @@ namespace DreadDelusionCompanion.GameAdapter;
 internal sealed class JournalSpriteProvider
 {
     // The game's top-row tabs, keyed by the page's tab id: 1 = Equipment (sword -> resources),
-    // 3 = Quests (goblet -> map). The two companion tabs map onto these two sprites.
+    // 3 = Quests (goblet -> journal). The journal main tab carries the sub-tabs below.
     private static readonly (int Index, string Id)[] TabMap = { (1, "inventory"), (3, "quest") };
+
+    // The journal sub-tab icons, in the game's order: Active quests (tab 1), Completed quests
+    // (tab 2) and Map (tab 3). They are resolved from the item sprite database by sprite name.
+    private static readonly (string Id, string SpriteName)[] SubTabMap =
+    {
+        ("subtab-active", "IconQuest"),
+        ("subtab-completed", "IconQuestComplete"),
+        ("subtab-map", "IconMap")
+    };
 
     // Quest-tab / journal decor sprites resolved from the game's art, keyed by the page's asset id.
     private static readonly (string Id, string SpriteName)[] DecorMap =
@@ -28,7 +37,8 @@ internal sealed class JournalSpriteProvider
         ("side-panel", "Side-Journal-Panel"),
         ("title-bar", "DarkPaperButton"),
         ("highlight", "DarkPaperHighlight"),
-        ("row", "DarkPaperButton_Disabled")
+        ("row", "DarkPaperButton_Disabled"),
+        ("subtab-highlight", "DarkPaperPanel_Highlight")
     };
 
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for confirming extraction.</summary>
@@ -60,15 +70,17 @@ internal sealed class JournalSpriteProvider
                 tabs.Add(new JournalTabAsset(id, icon));
             }
             if (tabs.Count == 0) return null;
-            // Third tab: the quest journal icon from the item sprite database, falling back to the
-            // game's Character neutral top-row tab when the IconQuest sprite is unavailable.
-            var questIcon = ReadDatabaseSprite("IconQuest");
-            if (questIcon == null && buttons != null && buttons.Length > 2) questIcon = ReadButton(buttons[2]);
-            if (questIcon != null) tabs.Add(new JournalTabAsset("quests", questIcon));
+            // Journal sub-tabs: the active quests, completed quests and map icons, in game order.
+            var subTabs = new List<JournalTabAsset>();
+            foreach (var (id, spriteName) in SubTabMap)
+            {
+                var icon = ReadDatabaseSprite(spriteName);
+                if (icon != null) subTabs.Add(new JournalTabAsset(id, icon));
+            }
             var decor = ReadDecor(panels);
-            _assets = new JournalSnapshot(frame, frameWidth, frameHeight, tabs, decor);
+            _assets = new JournalSnapshot(frame, frameWidth, frameHeight, tabs, decor, subTabs);
             _contextId = contextId;
-            Log?.Invoke($"[JOURNALASSET] frame={frameWidth}x{frameHeight} tabs=[{string.Join(",", tabs.ConvertAll(tab => tab.Id))}] decor=[{string.Join(",", decor.ConvertAll(asset => asset.Id))}]");
+            Log?.Invoke($"[JOURNALASSET] frame={frameWidth}x{frameHeight} tabs=[{string.Join(",", tabs.ConvertAll(tab => tab.Id))}] subtabs=[{string.Join(",", subTabs.ConvertAll(tab => tab.Id))}] decor=[{string.Join(",", decor.ConvertAll(asset => asset.Id))}]");
             return _assets;
         }
         catch { return null; }

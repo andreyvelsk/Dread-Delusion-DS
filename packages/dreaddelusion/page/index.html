@@ -20,12 +20,18 @@
 </head>
 <body>
   <!-- The bottom screen is the game's journal: the gothic frame is the container background, the
-       tab icons sit in its top windows and the content (resources / map) fills the centre. The
-       frame and tab sprites are delivered at runtime by the plugin (journal_assets / journal_asset). -->
+       top-row tab icons sit in its windows and the content (resources / journal) fills the centre.
+       The journal main tab carries the game's sub-tab row (active quests, completed quests, map)
+       under the top tabs. The frame and tab sprites are delivered at runtime by the plugin
+       (journal_assets / journal_asset). -->
   <main id="journal" class="journal">
     <button type="button" class="journal-tab on" data-tab="resources" data-icon="inventory" aria-label="Inventory"><img class="journal-tab-icon" alt=""></button>
-    <button type="button" class="journal-tab" data-tab="map" data-icon="quest" aria-label="Map"><img class="journal-tab-icon" alt=""></button>
-    <button type="button" class="journal-tab" data-tab="quests" data-icon="quests" aria-label="Quests"><img class="journal-tab-icon" alt=""></button>
+    <button type="button" class="journal-tab" data-tab="journal" data-icon="quest" aria-label="Quests"><img class="journal-tab-icon" alt=""></button>
+    <div class="journal-subtabs" id="journal-subtabs" hidden>
+      <button type="button" class="journal-subtab" data-subtab="active-quests" data-icon="subtab-active" aria-label="Active quests"><span class="journal-subtab-bg"></span><img class="journal-subtab-icon" alt=""></button>
+      <button type="button" class="journal-subtab" data-subtab="completed-quests" data-icon="subtab-completed" aria-label="Completed quests"><span class="journal-subtab-bg"></span><img class="journal-subtab-icon" alt=""></button>
+      <button type="button" class="journal-subtab" data-subtab="map" data-icon="subtab-map" aria-label="Map"><span class="journal-subtab-bg"></span><img class="journal-subtab-icon" alt=""></button>
+    </div>
     <div class="journal-content">
       <section id="resources" class="tab">
         <div class="slot-section">

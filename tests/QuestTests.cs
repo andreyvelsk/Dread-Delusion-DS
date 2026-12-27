@@ -72,10 +72,15 @@ static class QuestTests
 
         Check(snapshot.Available, "active quest list must be available");
         Check(snapshot.Reason == null, "available snapshot must have no reason");
-        Check(snapshot.Quests.Count == 4, "completed tasks must be filtered out and order must be preserved");
+        Check(snapshot.Quests.Count == 4, "active tasks must be kept in game order");
         Check(snapshot.Quests[0].Id == "q3" && snapshot.Quests[1].Id == "q1"
             && snapshot.Quests[2].Id == "q2" && snapshot.Quests[3].Id == "q4",
             "quests must keep the game's taskDataList order (not sortNum)");
+        Check(snapshot.Completed != null && snapshot.Completed.Count == 1 && snapshot.Completed[0].Id == "done",
+            "completed tasks must be returned in their own list in taskDataList order");
+        Check(snapshot.Completed[0].Title == "Completed" && snapshot.Completed[0].Description == "Find the bell tower",
+            "completed quest title and description must be read");
+        Check(snapshot.Completed[0].Icon == snapshot.Quests[0].Icon, "completed and active quests share the cached icon");
         Check(snapshot.Quests[0].Title == "Third" && snapshot.Quests[1].Title == "First",
             "quest titles must be read");
         Check(snapshot.Quests[0].Description == "Find the bell tower", "active stage description must be read");
@@ -95,9 +100,11 @@ static class QuestTests
         var empty = provider.Read(new DelusionStats { Id = 1 });
         Check(empty.Available, "empty active list must still be available");
         Check(empty.Quests.Count == 0, "empty active list must have zero quests");
+        Check(empty.Completed != null && empty.Completed.Count == 0, "empty active list must have zero completed quests");
         Check(empty.Reason == null, "empty active list must have no reason");
 
-        // A list containing only completed tasks is also available with zero quests.
+        // A list containing only completed tasks is available with zero active quests and the
+        // completed task in the completed list.
         DelusionTasks.instance = new DelusionTasks
         {
             playerTasks = new TaskData
@@ -110,7 +117,10 @@ static class QuestTests
         };
         var allComplete = provider.Read(new DelusionStats { Id = 1 });
         Check(allComplete.Available && allComplete.Quests.Count == 0,
-            "an all-completed list must be available with zero quests");
+            "an all-completed list must be available with zero active quests");
+        Check(allComplete.Completed != null && allComplete.Completed.Count == 1
+            && allComplete.Completed[0].Id == "done-only",
+            "an all-completed list must return the completed quests");
 
         ResetStubs();
     }
@@ -126,6 +136,7 @@ static class QuestTests
         var missingInstance = provider.Read(stats);
         Check(!missingInstance.Available, "missing DelusionTasks instance must be unavailable");
         Check(missingInstance.Quests.Count == 0, "unavailable snapshot must have no quests");
+        Check(missingInstance.Completed != null && missingInstance.Completed.Count == 0, "unavailable snapshot must have no completed quests");
         Check(!string.IsNullOrEmpty(missingInstance.Reason), "unavailable snapshot must include a reason");
         Check(missingInstance.Reason == "quest data unavailable", "missing tasks reason must be reported");
 
@@ -150,6 +161,8 @@ static class QuestTests
         var unavailable = QuestSnapshot.Unavailable("custom");
         Check(!unavailable.Available && unavailable.Quests.Count == 0 && unavailable.Reason == "custom",
             "QuestSnapshot.Unavailable must carry the reason with an empty quest list");
+        Check(unavailable.Completed != null && unavailable.Completed.Count == 0,
+            "QuestSnapshot.Unavailable must have an empty completed quest list");
 
         ResetStubs();
     }
@@ -332,6 +345,12 @@ static class QuestTests
             "quest description difference must differ");
         Check(!QuestSnapshotComparer.StructuralEquals(a, a with { Quests = new[] { quest with { Icon = "data:image/png;base64,OTHER" } } }),
             "quest icon difference must differ");
+        Check(!QuestSnapshotComparer.StructuralEquals(a, a with { Completed = new[] { quest } }),
+            "completed quest difference must differ");
+        Check(QuestSnapshotComparer.StructuralEquals(
+            new QuestSnapshot(true, Array.Empty<QuestItem>(), null, new[] { quest }),
+            new QuestSnapshot(true, Array.Empty<QuestItem>(), null, new[] { new QuestItem("q1", "Title", "Description", "data:image/png;base64,ICON") })),
+            "equal completed quests must compare equal");
         var two = new QuestSnapshot(true, new[]
         {
             new QuestItem("q1", "One", "D1", "I1"),
@@ -359,6 +378,9 @@ static class QuestTests
         {
             new QuestItem("q2", "Second", "Desc B", "data:image/png;base64,BB"),
             new QuestItem("q1", "First", "Desc A", "")
+        }, null, new[]
+        {
+            new QuestItem("c1", "Done", "Desc C", "data:image/png;base64,CC")
         });
         using (var doc = JsonDocument.Parse(StateSerializer.SerializeQuestState(available)))
         {
@@ -378,7 +400,18 @@ static class QuestTests
             Check(quests[1].GetProperty("title").GetString() == "First", "second title must be serialized");
             Check(quests[1].GetProperty("description").GetString() == "Desc A", "second description must be serialized");
             Check(quests[1].GetProperty("icon").GetString() == "", "empty icon must be serialized as empty string");
+            var completed = root.GetProperty("completed");
+            Check(completed.GetArrayLength() == 1, "available snapshot must serialize the completed quests");
+            Check(completed[0].GetProperty("id").GetString() == "c1", "completed quest id must be serialized");
+            Check(completed[0].GetProperty("title").GetString() == "Done", "completed title must be serialized");
+            Check(completed[0].GetProperty("description").GetString() == "Desc C", "completed description must be serialized");
+            Check(completed[0].GetProperty("icon").GetString() == "data:image/png;base64,CC", "completed icon must be serialized");
         }
+
+        var noCompleted = new QuestSnapshot(true, new[] { new QuestItem("q1", "First", "Desc A", "") });
+        using (var doc = JsonDocument.Parse(StateSerializer.SerializeQuestState(noCompleted)))
+            Check(doc.RootElement.GetProperty("completed").GetArrayLength() == 0,
+                "missing completed list must serialize as completed []");
 
         var unavailable = QuestSnapshot.Unavailable("quest data unavailable");
         using (var doc = JsonDocument.Parse(StateSerializer.SerializeQuestState(unavailable)))
@@ -389,6 +422,7 @@ static class QuestTests
             Check(!root.GetProperty("available").GetBoolean(), "unavailable available must be false");
             Check(root.GetProperty("reason").GetString() == "quest data unavailable", "reason must be serialized");
             Check(root.GetProperty("quests").GetArrayLength() == 0, "unavailable must serialize quests []");
+            Check(root.GetProperty("completed").GetArrayLength() == 0, "unavailable must serialize completed []");
         }
 
         // Even if a caller supplies quests on an unavailable snapshot, the wire form must keep quests [].
@@ -398,6 +432,7 @@ static class QuestTests
             var root = doc.RootElement;
             Check(!root.GetProperty("available").GetBoolean(), "inconsistent snapshot must remain unavailable");
             Check(root.GetProperty("quests").GetArrayLength() == 0, "unavailable snapshot must always serialize quests []");
+            Check(root.GetProperty("completed").GetArrayLength() == 0, "unavailable snapshot must always serialize completed []");
             Check(root.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.Null,
                 "unavailable snapshot with null reason must serialize reason as JSON null");
         }

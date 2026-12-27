@@ -1,16 +1,21 @@
 (function (root) {
   "use strict";
-  // Quest journal view: the third tab mirrors the in-game quest page. The left panel lists the
-  // active quests (icon + title, in the game's order) and the right panel shows the selected
-  // quest's title and description. The data arrives as quest_state (active quests only); static
-  // game paper sprite arrives in the journal asset group ("panel"). The title and description sit
-  // directly on the common panel background (no title-bar or description frame asset). The active
-  // quest is marked by a red background behind its icon (as in the game); new elements add no CSS
-  // borders/frames. Until the sprite lands the CSS tokens show through.
+  // Quest journal view: the journal's active/completed sub-tabs mirror the in-game quest pages. The
+  // left panel lists the quests for the current sub-tab (icon + title, in the game's order) and the
+  // right panel shows the selected quest's title and description. The data arrives as quest_state
+  // (active quests and completed quests); static game paper sprite arrives in the journal asset
+  // group ("panel"). The title and description sit directly on the common panel background (no
+  // title-bar or description frame asset). The selected quest is marked by a red background behind
+  // its icon (as in the game); new elements add no CSS borders/frames. Until the sprite lands the
+  // CSS tokens show through.
   const HIGHLIGHT_COLOR = "FF251A";
+  const EMPTY_ACTIVE = "No active quests";
+  const EMPTY_COMPLETED = "No completed quests";
+  const UNAVAILABLE = "Quest journal unavailable";
   let state = null;
   let journal = null;
-  let selectedId = null;
+  let subTab = "active";
+  const selected = { active: null, completed: null };
   let listSignature = null;
 
   // The game's descriptions use a tiny TMP subset: <br>, <#RRGGBB>...</color> (also
@@ -111,20 +116,22 @@
     const available = !!(state && state.available);
     const items = available && Array.isArray(quests) ? quests : [];
     if (items.length === 0) {
-      if (available) empty.textContent = "No active quests";
-      else empty.textContent = (state && state.reason) ? String(state.reason) : "Quest journal unavailable";
+      if (available) empty.textContent = subTab === "completed" ? EMPTY_COMPLETED : EMPTY_ACTIVE;
+      else empty.textContent = (state && state.reason) ? String(state.reason) : UNAVAILABLE;
       empty.hidden = false;
       list.hidden = true;
       list.replaceChildren();
       listSignature = null;
-      selectedId = null;
+      selected[subTab] = null;
       renderDetail(null);
       return;
     }
     empty.hidden = true;
     list.hidden = false;
-    if (!items.some(function (quest) { return quest.id === selectedId; })) selectedId = items[0].id;
+    if (!items.some(function (quest) { return quest.id === selected[subTab]; })) selected[subTab] = items[0].id;
+    const selectedId = selected[subTab];
     const signature = JSON.stringify({
+      subTab: subTab,
       available: available,
       selected: selectedId,
       quests: items.map(function (quest) { return [quest.id, quest.title, quest.description, quest.icon]; })
@@ -142,7 +149,7 @@
         row.setAttribute("aria-selected", active ? "true" : "false");
         const iconBox = document.createElement("span");
         iconBox.className = "quest-row-icon-box";
-        const iconSrc = quest.icon || sprites.quests || "";
+        const iconSrc = quest.icon || sprites["subtab-active"] || sprites.quests || "";
         if (iconSrc) {
           const icon = document.createElement("img");
           icon.className = "quest-row-icon" + (quest.icon ? "" : " fallback");
@@ -156,15 +163,16 @@
         label.textContent = plainText(quest.title);
         row.append(label);
         row.onclick = function () {
-          if (selectedId === quest.id) return;
-          selectedId = quest.id;
+          if (selected[subTab] === quest.id) return;
+          selected[subTab] = quest.id;
           render(state, journal);
         };
         list.append(row);
       }
     }
-    const selected = items.find(function (quest) { return quest.id === selectedId; }) || items[0];
-    renderDetail(selected);
+    const selectedIdNow = selected[subTab];
+    const selectedQuest = items.find(function (quest) { return quest.id === selectedIdNow; }) || items[0];
+    renderDetail(selectedQuest);
   }
 
   function render(nextState, nextJournal) {
@@ -173,8 +181,23 @@
     const sprites = (journal && journal.sprites) || {};
     setBackground(document.getElementById("quest-list-panel"), sprites.panel);
     setBackground(document.getElementById("quest-detail-panel"), sprites.panel);
-    renderList(state && state.quests ? state.quests : [], sprites);
+    const list = state && subTab === "completed" ? (state.completed || []) : (state && state.quests ? state.quests : []);
+    renderList(list, sprites);
   }
 
-  root.DDQuestView = { render: render, parseMarkup: parseMarkup, plainText: plainText };
+  // Switch between the active and completed quest lists (called by the journal sub-tabs).
+  function setSubTab(name) {
+    const next = name === "completed-quests" ? "completed" : "active";
+    if (next === subTab) return;
+    subTab = next;
+    if (state) render(state, journal);
+  }
+
+  root.DDQuestView = {
+    render: render,
+    setSubTab: setSubTab,
+    parseMarkup: parseMarkup,
+    plainText: plainText,
+    currentSubTab: function () { return subTab; }
+  };
 })(window);

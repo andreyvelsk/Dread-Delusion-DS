@@ -20,8 +20,13 @@
 {broken json
 {"v":2,"type":"dd_state","seq":6,"play":true,"resources":{}}
 {"v":1,"type":"map_background","icon":"data:image/png;base64,iVBORw0KGgo="}
-{"v":1,"type":"journal_assets","frameWidth":413,"frameHeight":336,"tabs":[{"id":"inventory"},{"id":"quest"}],"labels":{"spells":"Spells","usables":"Usables"}}
+{"v":1,"type":"journal_assets","frameWidth":413,"frameHeight":336,"tabs":[{"id":"inventory"},{"id":"quest"}],"labels":{"spells":"Spells","usables":"Usables"},"subtabs":[{"id":"subtab-active"},{"id":"subtab-completed"},{"id":"subtab-map"}]}
 {"v":1,"type":"dd_state","seq":6,"play":true,"resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}},"quickSlots":{"available":true,"version":6,"activeIndex":0,"slots":[null,null,null,null,null,null]}}
 {"v":1,"type":"quest_state","available":false,"reason":"Quest journal unavailable"}
-{"v":1,"type":"quest_state","available":true,"quests":[]}
-{"v":1,"type":"quest_state","available":true,"quests":[{"id":"quest_belltower","title":"The Belltower","description":"Climb the <#FF251A>Belltower</color> and speak with <color=#D8C37A>the Keeper</color>.<br>Report back to the guild.","icon":"data:image/png;base64,iVBORw0KGgo="},{"id":"quest_ferryman","title":"A Ferryman's Debt","description":"Find the ferryman at the <#FF251A>docks</color>.","icon":""}]}
+{"v":1,"type":"quest_state","available":true,"quests":[],"completed":[]}
+{"v":1,"type":"quest_state","available":true,"quests":[{"id":"quest_belltower","title":"The Belltower","description":"Climb the <#FF251A>Belltower</color> and speak with <color=#D8C37A>the Keeper</color>.<br>Report back to the guild.","icon":"data:image/png;base64,iVBORw0KGgo="},{"id":"quest_ferryman","title":"A Ferryman's Debt","description":"Find the ferryman at the <#FF251A>docks</color>.","icon":""}],"completed":[]}
+{"v":1,"type":"journal_asset","id":"subtab-active","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"journal_asset","id":"subtab-completed","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"journal_asset","id":"subtab-map","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"journal_asset","id":"subtab-highlight","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"journal_asset","id":"row","icon":"data:image/png;base64,iVBORw0KGgo="}

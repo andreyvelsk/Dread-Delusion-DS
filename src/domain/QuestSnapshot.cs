@@ -7,11 +7,16 @@ namespace DreadDelusionCompanion.Domain;
 public sealed record QuestItem(string Id, string Title, string Description, string Icon);
 
 /// <summary>
-/// Active quest log snapshot: the incomplete quests in the game's journal order. When the quest
-/// data cannot be read (<see cref="Available"/> is false) the quest list is empty and
-/// <see cref="Reason"/> explains why.
+/// Quest journal snapshot: the incomplete (active) quests and the completed quests, each list in
+/// the game's journal order. When the quest data cannot be read (<see cref="Available"/> is false)
+/// both lists are empty and <see cref="Reason"/> explains why.
 /// </summary>
-public sealed record QuestSnapshot(bool Available, IReadOnlyList<QuestItem> Quests, string? Reason = null)
+public sealed record QuestSnapshot(
+    bool Available,
+    IReadOnlyList<QuestItem> Quests,
+    string? Reason = null,
+    IReadOnlyList<QuestItem>? Completed = null)
 {
-    public static QuestSnapshot Unavailable(string? reason = null) => new(false, Array.Empty<QuestItem>(), reason);
+    public static QuestSnapshot Unavailable(string? reason = null) =>
+        new(false, Array.Empty<QuestItem>(), reason, Array.Empty<QuestItem>());
 }
