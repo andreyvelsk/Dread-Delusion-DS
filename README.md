@@ -38,7 +38,8 @@ Both parts communicate over a local TCP connection using JSON lines.
   textures come from the game.
 - **Map**: the third journal sub-tab with the in-game map — discovered areas, their relative
   layout, location landmarks and the player position; areas are revealed gradually, as in the
-  game.
+  game, and the ragged map edge is the game's `DarkPaperPanel` (`Map_MASK`) alpha used as a CSS
+  mask with the map background alpha as fallback.
 - **Item use by touch (two steps)**: the first tap on a card sends `quick_select` (the slot
   becomes current), the second tap on the active card sends `quick_use`; the plugin validates the
   state and invokes the game action on the main thread.

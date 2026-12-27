@@ -217,19 +217,44 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 .item-card-amount { position: absolute; right: 2px; bottom: 1px; padding: 0 4px; color: var(--text); background: var(--panel); font-size: 18px; font-family: var(--ui-font); line-height: 1.2; }
 
 /* Map tab: the canvas fills the whole content area (no frame border) and the parchment texture is
-   drawn on it (map_background). The map is clipped to the frame's inner opening — a rounded
-   rectangle — so its edges repeat the frame's outline instead of leaving square corners over the
-   rounded opening; the --map-bg token shows through where the parchment sprite is unavailable. */
+   drawn on it (map_background). In game Map_MASK (mapPanel, parent of Map_Full) uses the
+   DarkPaperPanel sprite as a Unity Mask, so the map's ragged/worn edge is that sprite's PNG alpha.
+   map-view.js applies the same alpha as a CSS mask on #map-box (-webkit-mask-image/mask-image set
+   at runtime from the journal "panel" sprite, with map_incomplete as fallback), stretched over the
+   viewport so the torn contour works at any size/aspect; the dark paper sprite also backs the map
+   canvas. The rounded frame-opening clip stays as the fallback when no mask sprite is available and
+   --map-bg shows through without a background. Both -webkit- and standard mask properties are set
+   for the Chromium 109 WebView. */
 #map { position: relative; }
 #map-box {
   position: absolute;
   inset: 0;
-  background: var(--map-bg);
+  background-color: var(--map-bg);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   overflow: hidden;
   touch-action: none;
   /* The frame scales uniformly with the viewport width (1 frame px = 100vw / body-w), so the
      opening's corner radius is expressed in vw to stay aligned with the frame at any scale. */
   border-radius: calc(var(--frame-radius) / var(--body-w) * 100vw);
+  /* The mask image is set inline when the panel/background sprite is available; alpha is the mask
+     source and the sprite is stretched across the box so all four torn edges stay visible. */
+  -webkit-mask-image: none;
+  mask-image: none;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+/* Masked (ragged panel/background alpha): the torn contour replaces the rounded frame clip and the
+   dark game paper (journal panel sprite or --panel) sits behind the map canvas. */
+#map-box.map-masked {
+  border-radius: 0;
+  background-color: var(--panel);
 }
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 /* The status line overlays the map (white-on-dark, like the map label) instead of taking height. */

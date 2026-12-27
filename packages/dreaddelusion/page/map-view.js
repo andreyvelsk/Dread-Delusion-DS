@@ -33,6 +33,11 @@
   // Whether the active landmark's name label is shown. Cleared immediately on deselect so the label
   // disappears at once (the sprite still animates back to its normal size).
   let labelOn = false;
+  // The game's DarkPaperPanel sprite (journal asset "panel", the Map_MASK graphic). Its alpha is the
+  // ragged map-edge mask and the dark paper behind the map, mirroring Map_MASK over Map_Full.
+  let panelSprite = "";
+  // The source currently applied as the #map-box CSS mask ("" = no mask, rounded fallback clip).
+  let maskSrc = "";
   const pointers = new Map();
   let bound = false;
 
@@ -71,10 +76,51 @@
     entry = { img: img, src: src, ready: false };
     // Register before assigning src: a cached image can fire onload synchronously.
     images[id] = entry;
-    img.onload = function () { entry.ready = true; draw(); };
-    img.onerror = function () { entry.ready = false; };
+    img.onload = function () {
+      entry.ready = true;
+      if (id === "mapbg") syncMask();
+      draw();
+    };
+    img.onerror = function () {
+      entry.ready = false;
+      if (id === "mapbg") syncMask();
+    };
     img.src = src;
     return entry;
+  }
+
+  // The game clips Map_Full with Map_MASK (DelusionCharPanels.mapPanel), an Image with the
+  // DarkPaperPanel sprite: the sprite's PNG alpha is the ragged/worn edge of the map, and the dark
+  // paper is the backing behind it. The journal panel sprite arrives via DDMapView.setPanelSprite
+  // from journal-view.js; the map background (map_incomplete) is the fallback mask if the panel is
+  // unavailable. Without either, the mask is cleared and #map-box keeps its rounded rectangle clip.
+  function syncMask() {
+    if (!box) return;
+    let src = panelSprite;
+    if (!src && map && map.background) {
+      const bg = images.mapbg;
+      if (bg && bg.src === map.background && bg.ready) src = map.background;
+    }
+    if (src === maskSrc) return;
+    maskSrc = src;
+    const value = src ? "url('" + src + "')" : "";
+    // Both the prefixed and standard properties are set: Chromium 109 (the WebView) still needs
+    // -webkit-mask-image, newer browsers use the standard one.
+    if (box.style) {
+      box.style.maskImage = value;
+      box.style.webkitMaskImage = value;
+      // The panel sprite doubles as the dark paper backing behind the map canvas when it is the mask.
+      box.style.backgroundImage = src && src === panelSprite ? value : "";
+    }
+    if (box.classList) box.classList.toggle("map-masked", !!src);
+  }
+
+  // Called by journal-view.js with the journal asset "panel" (DarkPaperPanel, the Map_MASK graphic).
+  function setPanelSprite(src) {
+    const next = typeof src === "string" ? src : "";
+    if (next === panelSprite) return;
+    panelSprite = next;
+    syncMask();
   }
 
   function resize() {
@@ -400,6 +446,8 @@
       canvas = el;
       ctx = canvas.getContext("2d");
       box = canvas.parentElement;
+      // A new map box starts unmasked; syncMask re-applies the current panel/background mask to it.
+      maskSrc = "";
       bound = false;
       bind();
     }
@@ -413,8 +461,9 @@
     }
     resize();
     clampPan();
+    syncMask();
     draw();
   }
 
-  root.DDMapView = { render: render };
+  root.DDMapView = { render: render, setPanelSprite: setPanelSprite };
 })(window);

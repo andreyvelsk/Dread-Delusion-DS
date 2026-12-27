@@ -189,10 +189,13 @@ in order.
 
 The page assembles the chunks into `map.background` and draws the background on the canvas in the
 container coordinates `(0, 0, width, height)` **under** the region sprites, so it pans and scales
-together with the map. If the sprite is unavailable (older game version), the message is not sent
-and a colour fallback from the `--map-bg` token is shown. For compatibility, the legacy form with a
-single `icon` field is also accepted. The background is part of the static assets, so it
-participates in the `AssetsEqual` comparison.
+together with the map. The page also uses the background's PNG alpha as a fallback ragged-edge mask
+on the map viewport when the journal `panel` sprite (`DarkPaperPanel`, the in-game `Map_MASK`
+graphic) is unavailable; while the journal panel is available its alpha is the primary mask. If
+neither sprite is available (older game version), the message is not sent and a rounded colour
+fallback from the `--map-bg` token is shown. For compatibility, the legacy form with a single
+`icon` field is also accepted. The background is part of the static assets, so it participates in
+the `AssetsEqual` comparison.
 
 ### `map_landmarks` — location landmark layout (game → page, once)
 

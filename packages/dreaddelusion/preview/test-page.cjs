@@ -131,7 +131,17 @@ const mapScale = () => containerTransform()[1];
 const screenPoint = (x, y) => { const t = containerTransform(); return { x: t[5] + x * t[1], y: t[6] + y * t[1] }; };
 const mapStatus = {textContent: '', style: {}};
 const mapListeners = {};
-const mapCanvas = {width: 0, height: 0, parentElement: {clientWidth: 400, clientHeight: 300}, addEventListener(type, fn) { mapListeners[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: 0}), getContext: () => (mapCtx = mapCtx || makeCtx())};
+const mapBoxClasses = new Set();
+const mapBox = {
+  clientWidth: 400, clientHeight: 300, style: {},
+  classList: {
+    add(n) { mapBoxClasses.add(n); },
+    remove(n) { mapBoxClasses.delete(n); },
+    toggle(n, on) { if (on) mapBoxClasses.add(n); else mapBoxClasses.delete(n); },
+    contains(n) { return mapBoxClasses.has(n); }
+  }
+};
+const mapCanvas = {width: 0, height: 0, parentElement: mapBox, addEventListener(type, fn) { mapListeners[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: 0}), getContext: () => (mapCtx = mapCtx || makeCtx())};
 context.document.getElementById = id => id === 'map-canvas' ? mapCanvas : id === 'map-status' ? mapStatus : id === 'item-cards' ? itemCards : id === 'spell-cards' ? spellCards : slots;
 DDMapView.render(latest.map);
 const drawImage = drawCalls.find(c => c[0] === 'drawImage');
@@ -307,6 +317,10 @@ DDJournalView.render({
 });
 assert.equal(journalEl.style.backgroundImage, "url('" + journalIcon + "')");
 assert.equal(panelResources.style.backgroundImage, "url('" + resourcesPanelBg + "')", 'resources tab uses the same paper panel sprite as the quest panels');
+assert.equal(mapBox.style.maskImage, "url('" + resourcesPanelBg + "')", 'journal panel sprite masks the map (game Map_MASK alpha)');
+assert.equal(mapBox.style.webkitMaskImage, "url('" + resourcesPanelBg + "')", 'prefixed mask for Chromium 109');
+assert.equal(mapBox.style.backgroundImage, "url('" + resourcesPanelBg + "')", 'DarkPaperPanel backs the masked map');
+assert.ok(mapBoxClasses.has('map-masked'), 'journal panel sprite enables the torn-edge mask');
 assert.equal(tabResources._img.src, journalIcon);
 assert.equal(tabJournal._img.src, journalIcon);
 assert.equal(subtabActive._img.src, subtabActiveIcon);
@@ -377,6 +391,8 @@ assert.equal(itemCaption.textContent, 'Usables');
 DDJournalView.render({frameWidth:413,frameHeight:336,sprites:{},labels:{spells:'',usables:''}});
 assert.equal(spellCaption.textContent, 'Spells');
 assert.equal(itemCaption.textContent, 'Usables');
+assert.equal(mapBox.style.maskImage, '', 'missing journal panel clears the map mask');
+assert.ok(!mapBoxClasses.has('map-masked'), 'missing journal panel restores the rounded fallback clip');
 context.document.getElementById = prevGetById2;
 context.document.getElementById = prevGetById;
 context.document.querySelectorAll = prevQuerySelectorAll;
@@ -407,6 +423,49 @@ const bgDraw = drawCalls.find(c => c[0] === 'drawImage');
 assert.ok(bgDraw, 'map background drawn');
 assert.equal(bgDraw[2], 0); assert.equal(bgDraw[3], 0);
 assert.equal(bgDraw[4], 4500); assert.equal(bgDraw[5], 4500);
+// --- map ragged-edge mask: game Map_MASK (DarkPaperPanel, journal "panel") alpha as CSS mask ---
+// The map box is masked with the panel sprite's PNG alpha (preferred), falling back to the map
+// background alpha, then to the previous rounded rectangle. Browser mask support is the CSS
+// mask-image family; Chromium 109 uses the -webkit- prefixed properties set at runtime.
+const mapCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
+assert.match(mapCss, /#map-box\s*\{[^}]*-webkit-mask-image:\s*none/, 'mask image starts disabled (fallback)');
+assert.match(mapCss, /#map-box\s*\{[^}]*[^-]mask-image:\s*none/, 'standard mask image starts disabled');
+assert.match(mapCss, /#map-box\s*\{[^}]*-webkit-mask-size:\s*100%\s+100%/, 'mask stretched across the viewport (-webkit)');
+assert.match(mapCss, /#map-box\s*\{[^}]*[^-]mask-size:\s*100%\s+100%/, 'mask stretched across the viewport');
+assert.match(mapCss, /#map-box\s*\{[^}]*-webkit-mask-repeat:\s*no-repeat/, 'mask does not repeat (-webkit)');
+assert.match(mapCss, /#map-box\s*\{[^}]*[^-]mask-repeat:\s*no-repeat/, 'mask does not repeat');
+assert.match(mapCss, /#map-box\s*\{[^}]*mask-mode:\s*alpha/, 'mask uses the sprite alpha channel');
+assert.match(mapCss, /#map-box\.map-masked\s*\{[^}]*border-radius:\s*0/, 'ragged mask replaces the rounded clip');
+assert.match(mapCss, /#map-box\.map-masked\s*\{[^}]*background-color:\s*var\(--panel\)/, 'dark paper backing behind the mask');
+// Without the journal panel, the map background alpha is the fallback mask.
+DDMapView.setPanelSprite('');
+const mapWithBg = {width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[],landmarkSprites:{},openLandmarks:[],player:null,hasCompass:0,background:mapBackground.icon};
+DDMapView.render(mapWithBg);
+assert.equal(mapBox.style.maskImage, "url('" + mapBackground.icon + "')", 'fallback mask uses the map background alpha');
+assert.equal(mapBox.style.webkitMaskImage, "url('" + mapBackground.icon + "')");
+assert.equal(mapBox.style.backgroundImage, '', 'no dark paper panel image without the journal sprite');
+assert.ok(mapBoxClasses.has('map-masked'));
+// The journal panel sprite (Map_MASK) takes precedence over the map background and also backs the map.
+const panelMask = 'data:image/png;base64,UEFORUw=';
+DDMapView.setPanelSprite(panelMask);
+assert.equal(mapBox.style.maskImage, "url('" + panelMask + "')", 'panel alpha is the primary ragged mask');
+assert.equal(mapBox.style.webkitMaskImage, "url('" + panelMask + "')");
+assert.equal(mapBox.style.backgroundImage, "url('" + panelMask + "')", 'DarkPaperPanel backing set from the panel sprite');
+assert.ok(mapBoxClasses.has('map-masked'));
+// The mask survives a repeated render of the same snapshot and a hidden-tab re-render (no args).
+DDMapView.render(mapWithBg);
+DDMapView.render();
+assert.equal(mapBox.style.maskImage, "url('" + panelMask + "')", 'mask survives re-render and tab switch');
+// Dropping the panel falls back to the map background alpha.
+DDMapView.setPanelSprite('');
+assert.equal(mapBox.style.maskImage, "url('" + mapBackground.icon + "')");
+assert.equal(mapBox.style.backgroundImage, '');
+// Without either sprite the mask is cleared and the rounded rectangular fallback returns.
+DDMapView.render({width:4500,height:4500,regions:[],sprites:{},open:[],landmarks:[],landmarkSprites:{},openLandmarks:[],player:null,hasCompass:0});
+assert.equal(mapBox.style.maskImage, '', 'mask cleared without a panel or background sprite');
+assert.equal(mapBox.style.webkitMaskImage, '', 'prefixed mask cleared without a panel or background sprite');
+assert.equal(mapBox.style.backgroundImage, '');
+assert.ok(!mapBoxClasses.has('map-masked'), 'rounded rectangular fallback when no mask is available');
 // --- player marker: the game's sprite replaces the fallback circle ---
 const playerIcon = {v:1,type:'map_player_icon',icon:'data:image/png;base64,iVBORw0KGgo=',w:50,h:50};
 assert.equal(DDProtocol.parse(JSON.stringify(playerIcon)).kind, 'map_player_icon');

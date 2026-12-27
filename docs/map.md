@@ -17,6 +17,7 @@ available via `DelusionBooks.instance.mapUI` (not `null` even when the journal i
 |---|---|
 | `mapFullTransform` (`Map_Full`) | Map container, `sizeDelta = (4500, 4500)` |
 | `Image` on `Map_Full` | Map background sprite `map_incomplete` (terracotta parchment with torn edges) |
+| `mapPanel` (`Map_MASK`) | Map mask/backing container, parent of `Map_Full` (`Map_Full < Map_MASK < MainPanel`); its `Image` uses `DarkPaperPanel` (150×150, journal asset `panel`) — the dark paper mask graphic |
 | 17 region `GameObject`s | `hallowMid/West/East/South`, `endlessNorth/Mid/South`, `clockworkNorth/Mid/South`, `endgameNE/NW/SE/SW`, `pwyllNorth/East/West` |
 | Region `Image` | Region sprite (`sprite`/`texture`/`textureRect`) |
 | Region `activeSelf` | Whether the region is open (visible on the map) |
@@ -47,6 +48,11 @@ Facts established by the probe build:
   (`container.InverseTransformPoint`), not from the region's `anchoredPosition`.
 - `hasCompass` and `GetPlayerMapPos` are valid **only after the map has been opened for the first
   time in the session**; before that they are `0`.
+- **Ragged map edge** — in the hierarchy `Map_Full < Map_MASK < MainPanel`, `Map_MASK` is
+  `DelusionCharPanels.mapPanel`; its `Image` uses `DarkPaperPanel` (150×150, Tiled) and acts as a
+  Unity mask over `Map_Full` (its alpha clips the map), with the dark paper as the backing. This is
+  the source of the ragged map contour in game, not `map_incomplete`'s own torn edge; the sprite is
+  already delivered to the page as journal asset `panel`.
 
 ## Location landmarks
 
@@ -263,10 +269,20 @@ canvas has zero size.
 
 [`DDMapView`](../packages/dreaddelusion/page/map-view.js:1) draws the map on a canvas:
 
-- the map container (`#map-box`) occupies the **entire area** of the tab content with a rectangle
-  without cropping — the torn edges are removed, so the whole map is visible inside the frame; the
-  status line is shown only on an error ("Map unavailable") and is hidden entirely when there is no
-  message (so as not to leave a dark strip at the bottom);
+- the map container (`#map-box`) occupies the **entire area** of the tab content; its ragged edge
+  reproduces the in-game `Map_MASK` silhouette: the alpha of the game's `DarkPaperPanel` sprite
+  (journal asset `panel`, forwarded by `DDJournalView` via `DDMapView.setPanelSprite`) is applied
+  as a CSS mask on `#map-box` (`-webkit-mask-image` / `mask-image` set at runtime, stretched with
+  `mask-size: 100% 100%`, `mask-repeat: no-repeat`, `mask-mode: alpha`; both prefixed and standard
+  properties are set for the Chromium 109 WebView). The mask is fixed to the viewport, works at any
+  viewport size/aspect, survives re-renders and tab switches, and disables the fallback
+  `border-radius` clip (`#map-box.map-masked`). The same panel sprite also backs the map canvas
+  (dark paper visible through the torn edge); while masked the backing colour is `--panel`. If the
+  journal panel sprite is unavailable, the map background's alpha (`map_incomplete`) is used as a
+  fallback mask; if neither is available, the mask is cleared and the previous rounded rectangular
+  map with the `--map-bg` fallback colour is shown. The status line is shown only on an error
+  ("Map unavailable") and is hidden entirely when there is no message (so as not to leave a dark
+  strip at the bottom);
 - the map background (`map_background`, sprite `map_incomplete`) is drawn in the container
   coordinates `(0, 0, width, height)` **under** the regions, so it pans and scales together with
   the map; the background arrives at full resolution, split into chunks (see "Size limits"); if the
@@ -373,7 +389,7 @@ The total original of all 17 sprites is ~15 MB Base64, so:
 | [`MapTests`](../tests/MapTests.cs:1) | Layout, resampler, size limit, comparison (including the background), serialization (including chunked `map_background` — a chunk fits the line limit and is reassembled, `map_landmarks`/`map_landmark`), provider (including the background) |
 | [`ReaderTests`](../tests/ReaderTests.cs:1) | The map sprite/landmark cache survives an unloaded region; a context change resets it |
 | [`RuntimeTests`](../tests/RuntimeTests.cs:1) | `map_assets`/`map_background`/`map_landmarks` and `map_state` are re-sent after a reconnect |
-| [`test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs:1) | Parsing of `map_*` (including the background, landmarks and player marker), store order-independence, rendering (background, sprite stretched to the region rectangle, landmarks, player marker sprite instead of the fallback circle), tap → zoom + caption |
+| [`test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs:1) | Parsing of `map_*` (including the background, landmarks and player marker), store order-independence, rendering (background, sprite stretched to the region rectangle, landmarks, player marker sprite instead of the fallback circle, ragged `#map-box` mask from the journal panel / background / rounded fallback), tap → zoom + caption |
 
 ## Limitations
 
@@ -387,6 +403,9 @@ The total original of all 17 sprites is ~15 MB Base64, so:
 - `areaList`/`landmarkList`/active regions are empty on the verified save and are not used.
 - Zoom/pan were not verified on the device by injecting multi-touch gestures (`adb shell input`
   cannot pinch); the transform math is covered by the offline test.
+- The ragged mask relies on CSS masking (`-webkit-mask-image` for Chromium 109, plus the standard
+  `mask-image`); if the mask sprite cannot be decoded, the page falls back to the rounded
+  rectangular map.
 - Location landmarks are sent (see the "Location landmarks" section); the source is the children of
   `landmarkParent`, the ID is `titleKey`, the name is `DelusionTextFiles.GetText` with a fallback
   table. On the verified save 14 of 47 landmarks are open.
