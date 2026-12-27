@@ -75,8 +75,9 @@ Both parts communicate over a local TCP connection using JSON lines.
   state and invokes the game action on the main thread.
 - **Spell selection by touch (one step)**: a tap on a spell card sends `spell_select` (the slot
   becomes the current spell quick slot).
-- **Game font**: the page reads the UI font (Alagard LT) from the game files at runtime and caches
-  it.
+- **Game font**: the page reads the UI font (Alagard LT) from the game files at runtime, merges
+  its touching scanline rectangles into clean glyph contours (so no thin antialiasing seam crosses
+  the letters) and caches the repaired font.
 - **Command feedback**: the result (`ok`/`rejected`) is returned to the page.
 - **Auto-reconnect**: on a disconnect the connection is restored and the last snapshot is replayed.
 - **Token authentication**: the first line of the connection is a secret from the environment.
