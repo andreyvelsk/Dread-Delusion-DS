@@ -1,6 +1,23 @@
 :root {
   color-scheme: dark;
+  /* Typography scale: sizes and all size-dependent parameters are named by step (sm, md, lg),
+     never by component role. The in-game journal uses Alagard LT with pure white text on the dark
+     paper; before the game font loads, the fallback serif keeps the same scale with looser leading.
+     Every text rule below and the map canvas read only these tokens. */
   --ui-font: Georgia, serif;
+  --font-weight-normal: 400;
+  --font-size-sm: clamp(12px, 1.4vw, 18px);
+  --font-size-md: clamp(16px, 1.7vw, 28px);
+  --font-size-lg: clamp(15px, 2.6vw, 42px);
+  --line-height-sm: 1.25;
+  --line-height-md: 1.35;
+  --line-height-lg: 1.2;
+  --letter-spacing-sm: .14em;
+  --letter-spacing-md: normal;
+  --letter-spacing-lg: normal;
+  --text-transform-sm: uppercase;
+  --text-transform-md: none;
+  --text-transform-lg: none;
   /* Design tokens: the single source of colour for the page. Every rule below uses only var(--token);
      the canvas (map-view.js) reads the same tokens through getComputedStyle, so the map matches the
      design system. */
@@ -19,9 +36,10 @@
   /* Accent */
   --gold: #c9a24a;
   --gold-hi: #e6c063;
-  /* Text */
-  --text: #f0e6d2;
-  --text-dim: #a89880;
+  /* Text: the in-game journal text is pure white; the dim token is neutral, for companion
+     status/empty text only (never warm tinted). */
+  --text: #ffffff;
+  --text-dim: rgba(255, 255, 255, 0.72);
   --danger: #e2a690;
   /* Tabs (stained glass) */
   --glass: #6e1616;
@@ -57,12 +75,23 @@
      its edges follow the frame instead of poking square corners into the rounded opening. */
   --frame-radius: 10;
   font-family: var(--ui-font);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-md);
+  letter-spacing: var(--letter-spacing-md);
+  text-transform: var(--text-transform-md);
   background: var(--bg);
   color: var(--text);
 }
 /* The game's own UI font (Alagard LT) is applied only after font-loader.js reads it from the game
-   files; until then every text uses the fallback stack above. */
-html.game-font { --ui-font: "Alagard", Georgia, serif; }
+   files; until then every text uses the fallback stack above. Alagard has tall glyph metrics and the
+   game's TMP journal packs lines tightly, so the leading tightens with the real font; the fallback
+   serif keeps the roomier line heights. */
+html.game-font {
+  --ui-font: "Alagard", Georgia, serif;
+  --line-height-sm: 1;
+  --line-height-md: .95;
+  --line-height-lg: .95;
+}
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(ellipse at top, var(--bg-glow), var(--bg) 70%); }
@@ -197,7 +226,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   overflow: hidden;
 }
 .slot-section { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
-.slot-caption { margin: 0 2% 7px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
+.slot-caption { margin: 0 2% 7px; color: var(--text); font-family: var(--ui-font); font-size: var(--font-size-sm); font-weight: var(--font-weight-normal); line-height: var(--line-height-sm); letter-spacing: var(--letter-spacing-sm); text-transform: var(--text-transform-sm); }
 #spell-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 0; padding: 0 2%; }
 #item-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 0; padding: 0 2%; }
 .item-card { position: relative; aspect-ratio: 1; padding: 0; border: 0; background-color: var(--panel-2); background-size: 100% 100%; background-repeat: no-repeat; box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
@@ -226,7 +255,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 /* Locked spell cell cross (card_asset "spell-locked" = the game's EmblemCross, or the drawn
    fallback). Sits above the .item-card.locked dim overlay; its size/opacity are set inline. */
 .item-card-cross { object-fit: contain; }
-.item-card-amount { position: absolute; z-index: 1; right: 2px; bottom: 1px; padding: 0 4px; color: var(--text); background: var(--panel); font-size: 18px; font-family: var(--ui-font); line-height: 1.2; }
+.item-card-amount { position: absolute; z-index: 1; right: 2px; bottom: 1px; padding: 0 4px; color: var(--text); background: var(--panel); font-family: var(--ui-font); font-size: var(--font-size-md); font-weight: var(--font-weight-normal); line-height: var(--line-height-md); letter-spacing: var(--letter-spacing-md); }
 
 /* Map tab: the canvas fills the whole content area (no frame border) and the parchment texture is
    drawn on it (map_background). In game Map_MASK (mapPanel, parent of Map_Full) uses the
@@ -270,7 +299,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 }
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 /* The status line overlays the map (white-on-dark, like the map label) instead of taking height. */
-#map-status { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px 10px; color: var(--text); background: var(--panel); font-size: 13px; font-family: var(--ui-font); }
+#map-status { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px 10px; color: var(--text); background: var(--panel); font-family: var(--ui-font); font-size: var(--font-size-sm); font-weight: var(--font-weight-normal); line-height: var(--line-height-sm); letter-spacing: var(--letter-spacing-md); }
 
 /* Quest journal tab: two panels — the active quest list on the left and the selected quest's
    description on the right — mirroring the game's quest page. Both panels use the single common
@@ -313,6 +342,9 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   background: none;
   color: var(--text);
   font-family: var(--ui-font);
+  font-weight: var(--font-weight-normal);
+  letter-spacing: var(--letter-spacing-md);
+  text-transform: var(--text-transform-md);
   text-align: left;
   cursor: pointer;
 }
@@ -330,8 +362,10 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 .quest-row-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: clamp(11px, 1.65vw, 27px);
-  line-height: 1.15;
+  font-family: var(--ui-font);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-sm);
   overflow-wrap: anywhere;
 }
 .quest-detail-title {
@@ -340,9 +374,11 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   padding: 0 2%;
   color: var(--text);
   font-family: var(--ui-font);
-  font-size: clamp(15px, 2.6vw, 42px);
-  font-weight: normal;
-  line-height: 1.15;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-lg);
+  letter-spacing: var(--letter-spacing-lg);
+  text-transform: var(--text-transform-lg);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -356,8 +392,10 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   padding: 4.5% 4% 4.5% 2.5%;
   color: var(--text);
   font-family: var(--ui-font);
-  font-size: clamp(16px, 1.7vw, 28px);
-  line-height: 1.32;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-md);
+  letter-spacing: var(--letter-spacing-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -367,7 +405,10 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   padding: 10%;
   color: var(--text-dim);
   font-family: var(--ui-font);
-  font-size: clamp(11px, 1.4vw, 22px);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-sm);
+  letter-spacing: var(--letter-spacing-md);
   text-align: center;
 }
 .quest-empty[hidden],

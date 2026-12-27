@@ -1210,4 +1210,40 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.equal(questDetailDesc.children[0].textContent, 'Completed desc 5');
   context.document = previousDocument;
 }
-console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, quests, command_result rollback, DOM rendering, map background, player marker and design token tests passed');
+// --- typography tokens: every text style comes from the :root typography variables and the text
+// colour matches the in-game journal (pure white on the dark paper).
+const pageCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
+const typographyTokens = [
+  '--ui-font', '--font-weight-normal',
+  '--font-size-sm', '--font-size-md', '--font-size-lg',
+  '--line-height-sm', '--line-height-md', '--line-height-lg',
+  '--letter-spacing-sm', '--letter-spacing-md', '--letter-spacing-lg',
+  '--text-transform-sm', '--text-transform-md', '--text-transform-lg',
+  '--text', '--text-dim', '--quest-mark'
+];
+const rootBlock = /:root\s*\{([\s\S]*?)\}/.exec(pageCss);
+assert.ok(rootBlock, ':root token block exists');
+for (const name of typographyTokens) {
+  assert.ok(new RegExp(name.replace(/-/g, '\\-') + ':\\s*[^;]+;').test(rootBlock[1]), name + ' is defined in :root');
+}
+assert.match(rootBlock[1], /--text:\s*#ffffff/, 'journal text token is pure white like the in-game journal');
+assert.match(rootBlock[1], /--text-dim:\s*rgba\(255,\s*255,\s*255,/, 'secondary text token is neutral, not warm tinted');
+assert.ok(!/--(?:font-size|line-height|letter-spacing|text-transform)-(?:caption|amount|status|map-label|row|title|body|empty)\b/.test(pageCss), 'typography tokens are named by scale step, not by component role');
+const componentCss = pageCss.replace(/:root\s*\{[\s\S]*?\}/, '').replace(/html\.game-font\s*\{[\s\S]*?\}/, '');
+for (const prop of ['font-size', 'line-height', 'font-family', 'font-weight', 'letter-spacing']) {
+  const re = new RegExp('(?:^|[;{\\s])' + prop + ':\\s*([^;}]+)', 'g');
+  let match;
+  while ((match = re.exec(componentCss))) {
+    assert.match(match[1].trim(), /^var\(--/, prop + ' must use a typography token: ' + match[0]);
+  }
+}
+const colorRe = /(?:^|[;{\s])color:\s*([^;}]+)/g;
+let colorMatch;
+while ((colorMatch = colorRe.exec(componentCss))) {
+  assert.match(colorMatch[1].trim(), /^var\(--/, 'text color must use a token: ' + colorMatch[0]);
+}
+const mapJs = fs.readFileSync(path.join(page, 'map-view.js'), 'utf8');
+assert.match(mapJs, /token\("--font-size-sm"/, 'map label font size comes from the size-scale token');
+assert.match(mapJs, /token\("--font-weight-normal"/, 'map label weight comes from the typography token');
+assert.match(mapJs, /token\("--map-popup-text"/, 'map label colour comes from the map text token');
+console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, quests, command_result rollback, DOM rendering, map background, player marker, design and typography token tests passed');

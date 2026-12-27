@@ -289,7 +289,12 @@
           const sy = originY + cy * s;
           const r = Math.max(active.w, active.h) * s * activeScale / 2 + 2;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.font = "14px " + ((root.DDFont && root.DDFont.family()) || "sans-serif");
+          // The canvas cannot use CSS text properties directly: read the typography tokens from
+          // style.css (same source as the DOM text) so the label matches the journal typography.
+          const labelSize = token("--font-size-sm", "12px");
+          const labelWeight = token("--font-weight-normal", "400");
+          const labelFamily = (root.DDFont && root.DDFont.family()) || token("--ui-font", "Georgia, serif");
+          ctx.font = labelWeight + " " + labelSize + " " + labelFamily;
           ctx.textBaseline = "middle";
           const padX = 6, th = 22;
           const tw = ctx.measureText(name).width + padX * 2;
