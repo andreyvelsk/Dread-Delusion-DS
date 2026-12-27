@@ -127,14 +127,14 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   border: 0;
   background: none;
   cursor: pointer;
-  filter: brightness(0.72) saturate(0.85);
-  transition: filter .12s ease;
 }
 .journal-tab[data-tab="resources"] { left: 17.68%; width: 16.71%; }
 .journal-tab[data-tab="journal"] { left: 34.87%; width: 16.95%; }
 .journal-tab-icon { display: block; width: 100%; height: 100%; object-fit: fill; }
-/* Active tab: brighter (as in the game). */
-.journal-tab.on { filter: brightness(1.12) saturate(1.1); }
+/* Active tab: journal-view.js swaps to the game's separate active sprite ("* selected"), so no
+   CSS tint is applied. Only when an older plugin has no active sprite does the neutral icon get a
+   brightness fallback so the current tab stays recognizable. */
+.journal-tab.on.active-fallback { filter: brightness(1.12) saturate(1.1); }
 
 /* Journal sub-tabs: the three icons (active quests, completed quests, map) that sit under the top
    tabs inside the Quests main tab, mirroring the game's SubCat_Tabs_Top/Bot. Positions are frame

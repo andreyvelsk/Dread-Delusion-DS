@@ -275,9 +275,17 @@ internal sealed class CompanionRuntime
             var tabMessage = StateSerializer.SerializeJournalAsset(tab.Id, tab.Icon);
             total += tabMessage.Length;
             _transport.Send(tabMessage);
+            if (string.IsNullOrEmpty(tab.ActiveIcon)) continue;
+            var activeMessage = StateSerializer.SerializeJournalAsset(tab.ActiveId, tab.ActiveIcon);
+            total += activeMessage.Length;
+            _transport.Send(activeMessage);
         }
         var sentIds = new HashSet<string>(StringComparer.Ordinal) { "frame" };
-        foreach (var tab in snapshot.Tabs) sentIds.Add(tab.Id);
+        foreach (var tab in snapshot.Tabs)
+        {
+            sentIds.Add(tab.Id);
+            if (!string.IsNullOrEmpty(tab.ActiveIcon)) sentIds.Add(tab.ActiveId);
+        }
         var subTabs = snapshot.SubTabs ?? Array.Empty<JournalTabAsset>();
         foreach (var subTab in subTabs)
         {

@@ -376,7 +376,7 @@ Built in [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializ
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | string | Sprite identifier: `frame`, a top tab id (`inventory`, `quest`), a journal sub-tab id (`subtab-active`, `subtab-completed`, `subtab-map`), or a journal decor id (`panel`, `side-panel`, `title-bar`, `highlight`, `row`, `subtab-highlight`) |
+| `id` | string | Sprite identifier: `frame`, a top tab id (`inventory`, `quest`), the active-tab variant `<tab-id>-active` (`inventory-active`, `quest-active`), a journal sub-tab id (`subtab-active`, `subtab-completed`, `subtab-map`), or a journal decor id (`panel`, `side-panel`, `title-bar`, `highlight`, `row`, `subtab-highlight`); the active-tab variants are optional for older plugins |
 | `icon` | string | PNG data URL of the sprite, ≤ 900 000 Base64 characters |
 
 ### `quest_state` — quest journal (game → page, on change and after a reconnect)

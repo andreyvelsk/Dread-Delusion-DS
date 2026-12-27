@@ -133,7 +133,8 @@ JS-drawn cross.
 - a missing task list gives `QuestSnapshot.Unavailable("quest data unavailable")`; an empty active
   list is still an available snapshot with zero quests.
 
-The static journal art — the sub-tab icons `IconQuest` (`subtab-active`), `IconQuestComplete`
+The static journal art — the tab sprites (neutral `* neutral` and active `* selected` for the top
+buttons), the sub-tab icons `IconQuest` (`subtab-active`), `IconQuestComplete`
 (`subtab-completed`), `IconMap` (`subtab-map`) and the decor sprites `panel` (`DarkPaperPanel`),
 `side-panel` (`Side-Journal-Panel`), `title-bar` (`DarkPaperButton`), `highlight`
 (`DarkPaperHighlight`), `row` (`DarkPaperButton_Disabled`), `subtab-highlight` (`DarkPaperPanel_Highlight`) — is extracted once with the journal frame by

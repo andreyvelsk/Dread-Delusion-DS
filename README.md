@@ -29,7 +29,9 @@ Both parts communicate over a local TCP connection using JSON lines.
 - **Journal sub-tabs**: the main journal tab (goblet) carries the game's sub-tab row under the
   top tabs — **Active quests**, **Completed quests** and **Map** — placed and painted with the
   game's own sprites (selected: `DarkPaperPanel_Highlight` without an outer frame; unselected:
-  `DarkPaperButton_Disabled`; icons `IconQuest` / `IconQuestComplete` / `IconMap`). The journal
+  `DarkPaperButton_Disabled`; icons `IconQuest` / `IconQuestComplete` / `IconMap`). The top tabs
+  use the game's neutral (`* neutral`) sprites, and the current tab swaps to the game's separate
+  active (`* selected`) sprite, matching the top screen exactly. The journal
   content backing (paper panel / map) is layered above the sub-tab row and covers its lower edge,
   as in the game. The journal opens on the Map sub-tab, as in the game (`Select`).
 - **Quests**: active and completed quest lists (game icon + title, in game order) on the left and

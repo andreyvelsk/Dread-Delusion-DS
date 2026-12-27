@@ -18,6 +18,20 @@
   function tabs() { return document.querySelectorAll(".journal-tab"); }
   function subtabButtons() { return document.querySelectorAll(".journal-subtab"); }
 
+  // Each top tab has a neutral sprite ("inventory", "quest") and, when the game provides one, a
+  // separate active sprite ("inventory-active", "quest-active" — the game's "* selected" art shown
+  // on the current tab). Paint the matching sprite for the tab state; if the active sprite is
+  // missing (older plugin) keep the neutral sprite and let CSS apply a brightness fallback.
+  function applyTabButton(button, sprites, on) {
+    button.classList.toggle("on", on);
+    const base = sprites[button.dataset.icon];
+    const active = sprites[button.dataset.icon + "-active"];
+    const icon = on && active ? active : base;
+    const img = button.querySelector(".journal-tab-icon");
+    if (iconChanged(img, icon)) setIcon(img, icon);
+    button.classList.toggle("active-fallback", !!on && !active);
+  }
+
   // Switch the journal sub-tab: highlight its button, show the matching panel (quests or map) and
   // tell the quest view which list to draw. The map canvas has no size while hidden, so re-render
   // it once it becomes visible.
@@ -40,7 +54,8 @@
     const journalEl = document.getElementById("journal");
     const isJournal = tab === JOURNAL_TAB;
     if (journalEl && journalEl.classList) journalEl.classList.toggle("subtabs-open", isJournal);
-    for (const button of tabs()) button.classList.toggle("on", button.dataset.tab === tab);
+    const sprites = lastJournal && lastJournal.sprites ? lastJournal.sprites : {};
+    for (const button of tabs()) applyTabButton(button, sprites, button.dataset.tab === tab);
     const resources = document.getElementById("resources");
     const mapPanel = document.getElementById("map");
     const questsPanel = document.getElementById("quests");
@@ -103,10 +118,7 @@
     // keeps it as the primary mask, falling back to map_incomplete or the rounded rectangle.
     if (root.DDMapView && root.DDMapView.setPanelSprite) root.DDMapView.setPanelSprite(sprites.panel);
     for (const button of tabs()) {
-      const icon = sprites[button.dataset.icon];
-      const img = button.querySelector(".journal-tab-icon");
-      if (iconChanged(img, icon)) setIcon(img, icon);
-      button.classList.toggle("on", button.dataset.tab === activeTab);
+      applyTabButton(button, sprites, button.dataset.tab === activeTab);
     }
     // Journal sub-tab icons and backgrounds: the active tab uses DarkPaperPanel_Highlight, the
     // others DarkPaperButton_Disabled; the icon sprites are IconQuest / IconQuestComplete / IconMap.

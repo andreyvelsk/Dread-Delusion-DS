@@ -89,9 +89,9 @@ static class ReaderTests
             mainTabButtons = new[]
             {
                 JournalButton("Inventory neutral", 66, 32, 2),
-                JournalButton("Equip neutral", 66, 32, 3),
+                JournalButton("Equip neutral", 66, 32, 3, 6),
                 JournalButton("Character neutral", 66, 32, 4),
-                JournalButton("Quests neutral", 66, 32, 5)
+                JournalButton("Quests neutral", 66, 32, 5, 7)
             }
         };
         DelusionCharPanels.instance = panels;
@@ -101,7 +101,7 @@ static class ReaderTests
         Check(Texture2D.Reads == beforeJournal, "includeAssets:false must not extract journal assets");
         var journal = journalReader.ReadJournal(stats);
         Check(journal != null && journal.FrameWidth == 413, "includeAssets:true must extract the journal assets");
-        Check(Texture2D.Reads == beforeJournal + 3, "the journal frame and two top tabs must be extracted normally afterwards");
+        Check(Texture2D.Reads == beforeJournal + 5, "the journal frame, two top tabs and two active tabs must be extracted normally afterwards");
 
         // --- cards: no extraction, and the cache is untouched for a later read ---
         var cell = new GameObject { name = "itemSlot_1", activeSelf = true };
@@ -282,9 +282,9 @@ static class ReaderTests
             mainTabButtons = new[]
             {
                 JournalButton("Inventory neutral", 66, 32, 2),
-                JournalButton("Equip neutral", 66, 32, 3),
+                JournalButton("Equip neutral", 66, 32, 3, 6),
                 JournalButton("Character neutral", 66, 32, 4),
-                JournalButton("Quests neutral", 66, 32, 5)
+                JournalButton("Quests neutral", 66, 32, 5, 7)
             }
         };
         DelusionCharPanels.instance = panels;
@@ -296,7 +296,7 @@ static class ReaderTests
         var first = reader.ReadJournal(stats);
         Check(first != null && first.FrameWidth == 413, "journal must be read");
         int reads = Texture2D.Reads;
-        Check(reads == before + 3, "journal must extract the frame and two top tabs once");
+        Check(reads == before + 5, "journal must extract the frame, two top tabs and two active tabs once");
 
         // Region not loaded: Read must not drop the journal asset cache.
         DelusionRegions.instance.currentMasterRegion = 0;
@@ -308,7 +308,7 @@ static class ReaderTests
         // A real context change (new DelusionStats instance) must re-extract.
         var other = new DelusionStats { Id = 8, characterStats = new CharacterStats() };
         reader.ReadJournal(other);
-        Check(Texture2D.Reads == reads + 3, "context change must re-extract journal assets");
+        Check(Texture2D.Reads == reads + 5, "context change must re-extract journal assets");
 
         DelusionCharPanels.instance = null;
     }
@@ -322,7 +322,7 @@ static class ReaderTests
         return go;
     }
 
-    private static Button JournalButton(string name, int width, int height, int id)
+    private static Button JournalButton(string name, int width, int height, int id, int? activeId = null)
     {
         var go = new GameObject { name = name, activeSelf = true };
         var button = new Button();
@@ -331,6 +331,13 @@ static class ReaderTests
         image.sprite = new Sprite { name = name, Id = id, texture = new Texture { Id = id + 100, width = width, height = height }, textureRect = new Rect(0, 0, width, height) };
         go.Add(image);
         button.targetGraphic = image;
+        if (activeId is int active)
+        {
+            button.spriteState = new Button.SpriteState
+            {
+                disabledSprite = new Sprite { name = name.Replace(" neutral", " selected"), Id = active, texture = new Texture { Id = active + 100, width = width, height = height }, textureRect = new Rect(0, 0, width, height) }
+            };
+        }
         return button;
     }
 

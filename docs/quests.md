@@ -47,9 +47,10 @@ The live probe (`tools/quest-probe/`) verified:
   sprite reference.
 - **Sub-tab icons** — `ReturnSprite("IconQuest")` (active quests), `ReturnSprite("IconQuestComplete")`
   (completed quests) and `ReturnSprite("IconMap")` (map), all from `ICONS_25pix` (25×25).
-- **Journal/quest art** — the top tab uses the goblet (`Quests neutral`); the sub-tab row uses
-  `DarkPaperPanel_Highlight` (selected) and `DarkPaperButton_Disabled` (unselected), and the quest
-  page decor comes from the journal hierarchy: `DarkPaperPanel` (paper panel),
+- **Journal/quest art** — the top tab uses the goblet (`Quests neutral`, and `Quests selected` when
+  active); the sub-tab row uses `DarkPaperPanel_Highlight` (selected) and `DarkPaperButton_Disabled`
+  (unselected), and the quest page decor comes from the journal hierarchy: `DarkPaperPanel` (paper
+  panel),
   `Side-Journal-Panel` (side sheet), `DarkPaperButton` (title bar), `DarkPaperHighlight`
   (body/active row).
 

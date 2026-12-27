@@ -250,13 +250,14 @@ Console.WriteLine("PASS: *_assets serializers carry the cacheKey and default it 
 var decorJournal = new JournalSnapshot("data:image/png;base64,FRAME", 413, 336,
     new[]
     {
-        new JournalTabAsset("inventory", "data:image/png;base64,BAG"),
-        new JournalTabAsset("quest", "data:image/png;base64,GOBLET")
+        new JournalTabAsset("inventory", "data:image/png;base64,BAG", "data:image/png;base64,BAG_ACTIVE"),
+        new JournalTabAsset("quest", "data:image/png;base64,GOBLET", "data:image/png;base64,GOBLET_ACTIVE")
     },
     new[]
     {
         new JournalTabAsset("frame", "data:image/png;base64,DUPE_FRAME"),
         new JournalTabAsset("inventory", "data:image/png;base64,DUPE_TAB"),
+        new JournalTabAsset("inventory-active", "data:image/png;base64,DUPE_ACTIVE_TAB"),
         new JournalTabAsset("subtab-active", "data:image/png;base64,DUPE_SUBTAB"),
         new JournalTabAsset("panel", "data:image/png;base64,PANEL"),
         new JournalTabAsset("side-panel", "data:image/png;base64,SIDEPANEL"),
@@ -272,12 +273,12 @@ var decorJournal = new JournalSnapshot("data:image/png;base64,FRAME", 413, 336,
         new JournalTabAsset("subtab-completed", "data:image/png;base64,SUBTABCOMPLETED"),
         new JournalTabAsset("subtab-map", "data:image/png;base64,SUBTABMAP")
     });
-const string expectedDecorIds = "frame,inventory,quest,subtab-active,subtab-completed,subtab-map,panel,side-panel,title-bar,highlight,row,subtab-highlight";
+const string expectedDecorIds = "frame,inventory,inventory-active,quest,quest-active,subtab-active,subtab-completed,subtab-map,panel,side-panel,title-bar,highlight,row,subtab-highlight";
 async Task<string> ReadDecorIdsAndCheck(StreamReader rd)
 {
     var ids = new List<string>();
     var types = new List<string>();
-    for (int i = 0; i < 13; i++)
+    for (int i = 0; i < 15; i++)
     {
         using var doc = JsonDocument.Parse(await Line(rd));
         types.Add(doc.RootElement.GetProperty("type").GetString()!);
@@ -294,11 +295,11 @@ async Task<string> ReadDecorIdsAndCheck(StreamReader rd)
             Check(doc.RootElement.GetProperty("type").GetString() == "journal_asset", "sprite messages must be journal_asset");
         }
     }
-    Check(types.Count(t => t == "journal_asset") == 12, "frame + 2 tabs + 3 sub-tabs + 6 decor sprites must be sent");
-    Check(ids.Count == 12 && ids.Distinct().Count() == 12, "journal_asset ids must not contain duplicates");
+    Check(types.Count(t => t == "journal_asset") == 14, "frame + 2 tabs + 2 active tabs + 3 sub-tabs + 6 decor sprites must be sent");
+    Check(ids.Count == 14 && ids.Distinct().Count() == 14, "journal_asset ids must not contain duplicates");
     Check(string.Join(",", ids) == expectedDecorIds, "decor assets must follow the tabs with duplicates skipped");
-    Check(ids.SequenceEqual(new[] { "frame", "inventory", "quest", "subtab-active", "subtab-completed", "subtab-map", "panel", "side-panel", "title-bar", "highlight", "row", "subtab-highlight" }),
-        "journal ids must be frame, tabs, sub-tab icons, then decor");
+    Check(ids.SequenceEqual(new[] { "frame", "inventory", "inventory-active", "quest", "quest-active", "subtab-active", "subtab-completed", "subtab-map", "panel", "side-panel", "title-bar", "highlight", "row", "subtab-highlight" }),
+        "journal ids must be frame, tabs, active tabs, sub-tab icons, then decor");
     return string.Join(",", ids);
 }
 using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))

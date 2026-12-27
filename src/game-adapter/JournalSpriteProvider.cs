@@ -11,7 +11,10 @@ namespace DreadDelusionCompanion.GameAdapter;
 /// <para>
 /// The frame is <c>Main-Journal-Panel</c> (413x336) on the <c>mainPanel</c> image; the tab icons are
 /// the game's top-row tab sprites <c>mainTabButtons[1]</c> (Equipment, sword) and
-/// <c>mainTabButtons[3]</c> (Quests, goblet). The art is static for a given game context, so the
+/// <c>mainTabButtons[3]</c> (Quests, goblet). Each button's normal <see cref="Image"/> sprite is the
+/// neutral art (<c>* neutral</c>); the active tab is non-interactable and the game's Button
+/// SpriteSwap shows the selected art (<c>* selected</c>) from <c>disabledSprite</c> (the same sprite
+/// is also set as <c>selectedSprite</c>). The art is static for a given game context, so the
 /// sprites are extracted once and cached; unlike the map there is no dynamic state.
 /// </para>
 /// </summary>
@@ -67,7 +70,8 @@ internal sealed class JournalSpriteProvider
                 if (buttons == null || index < 0 || index >= buttons.Length) continue;
                 var icon = ReadButton(buttons[index]);
                 if (icon == null) continue;
-                tabs.Add(new JournalTabAsset(id, icon));
+                var activeIcon = ReadActiveButton(buttons[index]);
+                tabs.Add(new JournalTabAsset(id, icon, activeIcon));
             }
             if (tabs.Count == 0) return null;
             // Journal sub-tabs: the active quests, completed quests and map icons, in game order.
@@ -80,7 +84,7 @@ internal sealed class JournalSpriteProvider
             var decor = ReadDecor(panels);
             _assets = new JournalSnapshot(frame, frameWidth, frameHeight, tabs, decor, subTabs);
             _contextId = contextId;
-            Log?.Invoke($"[JOURNALASSET] frame={frameWidth}x{frameHeight} tabs=[{string.Join(",", tabs.ConvertAll(tab => tab.Id))}] subtabs=[{string.Join(",", subTabs.ConvertAll(tab => tab.Id))}] decor=[{string.Join(",", decor.ConvertAll(asset => asset.Id))}]");
+            Log?.Invoke($"[JOURNALASSET] frame={frameWidth}x{frameHeight} tabs=[{string.Join(",", tabs.ConvertAll(tab => tab.Id))}] active=[{string.Join(",", tabs.FindAll(tab => !string.IsNullOrEmpty(tab.ActiveIcon)).ConvertAll(tab => tab.ActiveId))}] subtabs=[{string.Join(",", subTabs.ConvertAll(tab => tab.Id))}] decor=[{string.Join(",", decor.ConvertAll(asset => asset.Id))}]");
             return _assets;
         }
         catch { return null; }
@@ -162,6 +166,24 @@ internal sealed class JournalSpriteProvider
             var image = button.targetGraphic as Image;
             if (image == null) image = button.gameObject.GetComponent<Image>();
             return image == null ? null : ReadSprite(image.sprite, out _, out _);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Reads the active-tab sprite from the button's SpriteSwap state: the game makes the current
+    /// tab non-interactable, so the shown sprite is <c>disabledSprite</c> (<c>* selected</c>; the same
+    /// sprite is also assigned to <c>selectedSprite</c>). Falls back to <c>selectedSprite</c> and
+    /// returns <c>null</c> when the game only has the neutral tab art.
+    /// </summary>
+    private static string? ReadActiveButton(Button? button)
+    {
+        try
+        {
+            if (button == null) return null;
+            var state = button.spriteState;
+            return ReadSprite(state.disabledSprite, out _, out _)
+                ?? ReadSprite(state.selectedSprite, out _, out _);
         }
         catch { return null; }
     }

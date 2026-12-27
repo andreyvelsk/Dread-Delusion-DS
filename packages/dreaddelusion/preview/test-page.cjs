@@ -300,6 +300,8 @@ const prevQuerySelectorAll = context.document.querySelectorAll;
 context.document.getElementById = id => journalElements[id] || prevGetById(id);
 context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabResources, tabJournal] : sel === '.journal-subtab' ? [subtabActive, subtabCompleted, subtabMap] : prevQuerySelectorAll(sel);
 const journalIcon = 'data:image/png;base64,iVBORw0KGgo=';
+const activeInventoryIcon = 'data:image/png;base64,QUNUSVZF';
+const activeQuestIcon = 'data:image/png;base64,QUNRVUVTVA==';
 const resourcesPanelBg = 'data:image/png;base64,UEFORUw=';
 const subtabActiveIcon = 'data:image/png;base64,U1VB';
 const subtabCompletedIcon = 'data:image/png;base64,U1VD';
@@ -310,7 +312,8 @@ const subtabHighlightBg = 'data:image/png;base64,SExJR0g=';
 DDJournalView.render({
   frameWidth: 413, frameHeight: 336,
   sprites: {
-    frame: journalIcon, inventory: journalIcon, quest: journalIcon, panel: resourcesPanelBg,
+    frame: journalIcon, inventory: journalIcon, quest: journalIcon,
+    'inventory-active': activeInventoryIcon, 'quest-active': activeQuestIcon, panel: resourcesPanelBg,
     'subtab-active': subtabActiveIcon, 'subtab-completed': subtabCompletedIcon, 'subtab-map': subtabMapIcon,
     'subtab-selected': subtabSelectedBg, 'subtab-highlight': subtabHighlightBg, row: subtabRowBg
   }
@@ -321,8 +324,9 @@ assert.equal(mapBox.style.maskImage, "url('" + resourcesPanelBg + "')", 'journal
 assert.equal(mapBox.style.webkitMaskImage, "url('" + resourcesPanelBg + "')", 'prefixed mask for Chromium 109');
 assert.equal(mapBox.style.backgroundImage, "url('" + resourcesPanelBg + "')", 'DarkPaperPanel backs the masked map');
 assert.ok(mapBoxClasses.has('map-masked'), 'journal panel sprite enables the torn-edge mask');
-assert.equal(tabResources._img.src, journalIcon);
-assert.equal(tabJournal._img.src, journalIcon);
+assert.equal(tabResources._img.src, activeInventoryIcon, 'active tab uses the game active sprite');
+assert.equal(tabJournal._img.src, journalIcon, 'inactive tab uses the neutral sprite');
+assert.ok(!tabResources._cls.has('active-fallback'), 'active sprite needs no CSS brightness fallback');
 assert.equal(subtabActive._img.src, subtabActiveIcon);
 assert.equal(subtabCompleted._img.src, subtabCompletedIcon);
 assert.equal(subtabMap._img.src, subtabMapIcon);
@@ -333,6 +337,8 @@ assert.equal(panelMap.hidden, true, 'map panel hidden by default');
 assert.equal(panelQuests.hidden, true, 'quests panel hidden by default');
 DDJournalView.showTab('journal');
 assert.ok(tabJournal._cls.has('on'), 'journal tab active after switch');
+assert.equal(tabJournal._img.src, activeQuestIcon, 'switching tabs swaps to the active sprite');
+assert.equal(tabResources._img.src, journalIcon, 'the previously active tab returns to the neutral sprite');
 assert.ok(!tabResources._cls.has('on'), 'resources tab inactive after switch');
 assert.ok(journalEl.classList.contains('subtabs-open'), 'journal tab shifts the content below the sub-tab row');
 assert.equal(subtabBar.hidden, false, 'sub-tab row visible on the journal tab');
@@ -360,6 +366,15 @@ assert.equal(panelMap.hidden, true);
 assert.equal(panelQuests.hidden, true);
 assert.equal(panelResources.hidden, false);
 assert.ok(!journalEl.classList.contains('subtabs-open'), 'resources tab uses the full content opening');
+assert.equal(tabResources._img.src, activeInventoryIcon);
+assert.equal(tabJournal._img.src, journalIcon);
+// Older plugins without active sprites fall back to the neutral sprite with a CSS brightness mark.
+DDJournalView.render({
+  frameWidth: 413, frameHeight: 336,
+  sprites: { frame: journalIcon, inventory: journalIcon, quest: journalIcon, panel: resourcesPanelBg }
+});
+assert.equal(tabResources._img.src, journalIcon);
+assert.ok(tabResources._cls.has('active-fallback'), 'missing active sprite uses the CSS fallback');
 // CSS layering: the content backing (paper panel / map) is above the sub-tab row so it covers the
 // tabs' lower edge, and the selected sub-tab has no outer testPanel frame.
 const journalCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');

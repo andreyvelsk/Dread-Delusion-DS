@@ -1,11 +1,20 @@
 namespace DreadDelusionCompanion.Domain;
 
 /// <summary>
-/// One journal tab: a stable <see cref="Id"/> and the PNG data URL of its icon sprite. The id is
+/// One journal tab: a stable <see cref="Id"/> and the PNG data URLs of its icon sprites. The id is
 /// the page's own tab key (e.g. <c>inventory</c>, <c>quest</c>), used to match the sprite with the
-/// tab button; the icon is the game's <c>* neutral</c> sprite (bag / goblet).
+/// tab button; <see cref="Icon"/> is the game's neutral (<c>* neutral</c>) sprite and
+/// <see cref="ActiveIcon"/> its active (<c>* selected</c>) sprite, null when the game has no
+/// separate active art (the page then falls back to the neutral sprite).
 /// </summary>
-public sealed record JournalTabAsset(string Id, string Icon);
+public sealed record JournalTabAsset(string Id, string Icon, string? ActiveIcon = null)
+{
+    /// <summary>Suffix of the <c>journal_asset</c> id carrying the active-tab sprite.</summary>
+    public const string ActiveSuffix = "-active";
+
+    /// <summary>The <c>journal_asset</c> id of this tab's active sprite (e.g. <c>inventory-active</c>).</summary>
+    public string ActiveId => Id + ActiveSuffix;
+}
 
 /// <summary>
 /// Static journal UI assets: the gothic frame sprite (<c>Main-Journal-Panel</c>, 413x336) plus the
