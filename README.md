@@ -33,7 +33,9 @@ Both parts communicate over a local TCP connection using JSON lines.
   as in the game. The journal opens on the Map sub-tab, as in the game (`Select`).
 - **Quests**: active and completed quest lists (game icon + title, in game order) on the left and
   the selected quest's title and stage description (with the game's red highlight markup) on the
-  right. The panel art, tab icons, sub-tab icons and background textures come from the game.
+  right. Tapping a quest updates the highlight and description in place without rebuilding the
+  list or jumping its scroll position. The panel art, tab icons, sub-tab icons and background
+  textures come from the game.
 - **Map**: the third journal sub-tab with the in-game map — discovered areas, their relative
   layout, location landmarks and the player position; areas are revealed gradually, as in the
   game.

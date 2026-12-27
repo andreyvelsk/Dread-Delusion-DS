@@ -1080,6 +1080,69 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.ok(!/\.quest-row\.on\s*\{[^}]*border/.test(questCss), 'active quest must not be highlighted by a border');
   assert.ok(!/\.quest-detail-panel\s*\{[^}]*border/.test(questCss), 'right panel must not add a css border');
   assert.ok(!/\.quest-detail-desc\s*\{[^}]*background/.test(questCss), 'quest description must have no background of its own')
+  // Regression: selecting a quest updates only the row highlight/aria and the detail panel; the
+  // rows are not rebuilt and the list's manual scroll position is preserved (active and completed).
+  // A data refresh on the same sub-tab keeps the scroll too, while switching sub-tabs starts at top.
+  let questScrollTop = 0;
+  const questScrollWrites = [];
+  Object.defineProperty(questList, 'scrollTop', {
+    configurable: true,
+    get() { return questScrollTop; },
+    set(value) { questScrollWrites.push(value); questScrollTop = value; }
+  });
+  const manyActive = [];
+  const manyCompleted = [];
+  for (let i = 0; i < 30; i++) {
+    manyActive.push({ id: 'a' + i, title: 'Active ' + i, description: 'Active desc ' + i, icon: '' });
+    manyCompleted.push({ id: 'c' + i, title: 'Completed ' + i, description: 'Completed desc ' + i, icon: '' });
+  }
+  const manyQuestsState = { available: true, reason: '', quests: manyActive, completed: manyCompleted };
+  DDQuestView.setSubTab('active-quests');
+  DDQuestView.render(manyQuestsState, questJournal);
+  const manyActiveRows = questList.children.slice();
+  assert.equal(manyActiveRows.length, 30);
+  questScrollTop = 240;
+  questScrollWrites.length = 0;
+  manyActiveRows[10].onclick();
+  assert.equal(questList.children.length, 30);
+  assert.ok(questList.children.every((row, index) => row === manyActiveRows[index]), 'active list selection must not rebuild rows');
+  assert.equal(questScrollTop, 240, 'active list selection preserves scroll position');
+  assert.deepEqual(questScrollWrites, [], 'active list selection does not touch scrollTop');
+  assert.equal(questList.children[10].className, 'quest-row on');
+  assert.equal(questList.children[10].getAttribute('aria-selected'), 'true');
+  assert.equal(questList.children[0].className, 'quest-row');
+  assert.equal(questList.children[0].getAttribute('aria-selected'), 'false');
+  assert.equal(questDetailTitle.textContent, 'Active 10');
+  assert.equal(questDetailDesc.children[0].textContent, 'Active desc 10');
+  // Row pointer-down default (focus) is suppressed so tapping a row cannot scroll it into view.
+  let questMouseDefaultPrevented = false;
+  questList.children[10].onmousedown({ preventDefault() { questMouseDefaultPrevented = true; } });
+  assert.equal(questMouseDefaultPrevented, true, 'row mousedown prevents browser focus scrolling');
+  // Same sub-tab data refresh rebuilds rows but restores the manual scroll position.
+  const refreshedActive = manyActive.map(quest => Object.assign({}, quest));
+  refreshedActive[0].description = 'Updated desc';
+  DDQuestView.render({ available: true, reason: '', quests: refreshedActive, completed: manyCompleted }, questJournal);
+  assert.equal(questList.children.length, 30);
+  assert.notEqual(questList.children[0], manyActiveRows[0], 'changed quest data rebuilds the rows');
+  assert.equal(questScrollTop, 240, 'same-list data refresh preserves scroll position');
+  // Completed list: selection likewise updates in place and preserves its own scroll position.
+  DDQuestView.setSubTab('completed-quests');
+  assert.equal(questScrollTop, 0, 'switching sub-tabs starts the new list at the top');
+  const manyCompletedRows = questList.children.slice();
+  assert.equal(manyCompletedRows.length, 30);
+  questScrollTop = 180;
+  questScrollWrites.length = 0;
+  manyCompletedRows[5].onclick();
+  assert.equal(questList.children.length, 30);
+  assert.ok(questList.children.every((row, index) => row === manyCompletedRows[index]), 'completed list selection must not rebuild rows');
+  assert.equal(questScrollTop, 180, 'completed list selection preserves scroll position');
+  assert.deepEqual(questScrollWrites, [], 'completed list selection does not touch scrollTop');
+  assert.equal(questList.children[5].className, 'quest-row on');
+  assert.equal(questList.children[5].getAttribute('aria-selected'), 'true');
+  assert.equal(questList.children[0].className, 'quest-row');
+  assert.equal(questList.children[0].getAttribute('aria-selected'), 'false');
+  assert.equal(questDetailTitle.textContent, 'Completed 5');
+  assert.equal(questDetailDesc.children[0].textContent, 'Completed desc 5');
   context.document = previousDocument;
 }
 console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, quests, command_result rollback, DOM rendering, map background, player marker and design token tests passed');

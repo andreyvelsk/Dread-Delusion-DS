@@ -93,7 +93,12 @@ active quest UI texts/images, and exports the relevant sprites next to `LogOutpu
   completed list and detail, handles selection (defaults to the first quest per sub-tab, keeps
   each sub-tab's selection while the quest remains), parses the game's TMP subset safely into
   text spans/line breaks, and applies the common game paper sprite from `journal.sprites`
-  (`panel`) to both panels; CSS tokens are the fallback. The active quest is highlighted only by
+  (`panel`) to both panels; CSS tokens are the fallback. Selecting a quest updates only the
+  selected row highlight/`aria-selected` and the detail panel in place — the rows are not
+  rebuilt and the list's manual scroll position is preserved on both sub-tabs (row pointer-down
+  default focus is suppressed so tapping cannot scroll a row into view). Rows are rebuilt only
+  when the list data/titles/icons or sub-tab changes; same-sub-tab refreshes restore the scroll
+  position, and a sub-tab switch starts at the top. The active quest is highlighted only by
   the red background behind its icon (`--quest-select: #48151a`, sampled from the game); no CSS
   borders/frames are added to the new elements, the right panel uses the common paper texture (no
   `Side-Journal-Panel` frame asset), and the description has no background/frame of its own (no
@@ -116,4 +121,5 @@ active quest UI texts/images, and exports the relevant sprites next to `LogOutpu
 - Page: [`preview/test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs) — `quest_state`
   validation (including `completed`), store replacement, markup parser/renderer, active/completed
   selection, empty/unavailable states, journal sub-tab layout/rendering/switching and decor
-  backgrounds.
+  backgrounds, plus selection scroll preservation (no list rebuild/scroll jump on row taps for
+  active and completed lists, and scroll kept across same-list refreshes).

@@ -17,6 +17,8 @@
   let subTab = "active";
   const selected = { active: null, completed: null };
   let listSignature = null;
+  let listSubTab = null;
+  let listSelected = null;
 
   // The game's descriptions use a tiny TMP subset: <br>, <#RRGGBB>...</color> (also
   // <color=#RRGGBB>) and the highlighted colour. Parse into text runs and line breaks; unknown tags
@@ -109,6 +111,17 @@
     }
   }
 
+  // Selection is just the row highlight/aria state; the row nodes stay in place so the list keeps
+  // its manual scroll position (rebuilding the rows on a tap made the list jump).
+  function applySelection(list, selectedId) {
+    for (let i = 0; i < list.children.length; i++) {
+      const row = list.children[i];
+      const active = row.dataset.questId === selectedId;
+      row.className = "quest-row" + (active ? " on" : "");
+      row.setAttribute("aria-selected", active ? "true" : "false");
+    }
+  }
+
   function renderList(quests, sprites) {
     const list = document.getElementById("quest-list");
     const empty = document.getElementById("quest-empty");
@@ -122,6 +135,8 @@
       list.hidden = true;
       list.replaceChildren();
       listSignature = null;
+      listSubTab = null;
+      listSelected = null;
       selected[subTab] = null;
       renderDetail(null);
       return;
@@ -130,14 +145,17 @@
     list.hidden = false;
     if (!items.some(function (quest) { return quest.id === selected[subTab]; })) selected[subTab] = items[0].id;
     const selectedId = selected[subTab];
+    const fallbackIcon = sprites["subtab-active"] || sprites.quests || "";
     const signature = JSON.stringify({
       subTab: subTab,
       available: available,
-      selected: selectedId,
+      fallbackIcon: fallbackIcon,
       quests: items.map(function (quest) { return [quest.id, quest.title, quest.description, quest.icon]; })
     });
     if (signature !== listSignature) {
       listSignature = signature;
+      const previousSubTab = listSubTab;
+      const previousScroll = list.scrollTop || 0;
       list.replaceChildren();
       for (const quest of items) {
         const active = quest.id === selectedId;
@@ -149,7 +167,7 @@
         row.setAttribute("aria-selected", active ? "true" : "false");
         const iconBox = document.createElement("span");
         iconBox.className = "quest-row-icon-box";
-        const iconSrc = quest.icon || sprites["subtab-active"] || sprites.quests || "";
+        const iconSrc = quest.icon || fallbackIcon;
         if (iconSrc) {
           const icon = document.createElement("img");
           icon.className = "quest-row-icon" + (quest.icon ? "" : " fallback");
@@ -162,6 +180,9 @@
         label.className = "quest-row-title";
         label.textContent = plainText(quest.title);
         row.append(label);
+        // Keep the tapped button from taking focus (the browser can scroll a focused row into
+        // view); click still selects and touch panning still scrolls the list.
+        row.onmousedown = function (event) { if (event && event.preventDefault) event.preventDefault(); };
         row.onclick = function () {
           if (selected[subTab] === quest.id) return;
           selected[subTab] = quest.id;
@@ -169,6 +190,15 @@
         };
         list.append(row);
       }
+      listSubTab = subTab;
+      listSelected = selectedId;
+      // Preserve the manual scroll across data refreshes of the same list; a sub-tab switch
+      // starts its list at the top.
+      const nextScroll = previousSubTab === subTab ? previousScroll : 0;
+      if ((list.scrollTop || 0) !== nextScroll) list.scrollTop = nextScroll;
+    } else if (listSelected !== selectedId) {
+      applySelection(list, selectedId);
+      listSelected = selectedId;
     }
     const selectedIdNow = selected[subTab];
     const selectedQuest = items.find(function (quest) { return quest.id === selectedIdNow; }) || items[0];
