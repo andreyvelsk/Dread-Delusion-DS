@@ -2,11 +2,12 @@
   "use strict";
   // Inventory view: the first tab shows two rows of six square cards — the spell quick slots
   // (#spell-cards) above the equipment quick slots (#item-cards). Each card has three states: empty
-  // (the game's placeholder), with an item, and active (the game's current quick slot). The three
-  // static UI sprites arrive at runtime (card_assets / card_asset): "slot" (the cell background),
-  // "slot-active" (the highlight for the game's current quick slot) and "placeholder" (the
-  // empty-cell icon). Until they arrive the card falls back to the design tokens (--panel-2 fill +
-  // --line outline) so the grid looks the same either way.
+  // (the game's placeholder), with an item, and active (the game's current quick slot). The static
+  // UI sprites arrive at runtime (card_assets / card_asset): "slot" (the cell background) and
+  // "placeholder" (the empty-cell icon). The active card is marked with the same red background as
+  // the selected quest (CSS --quest-select); the game's "slot-active" sprite is still sent for
+  // compatibility but no longer rendered. Until the sprites arrive the card falls back to the
+  // design tokens (--panel-2 fill + --line outline) so the grid looks the same either way.
   //
   // Interaction is two-step: the first tap on a non-active card makes it the active slot
   // (quick_select, a game effect); a tap on the already-active card uses the item (quick_use). The
@@ -50,18 +51,17 @@
     const sprites = state.cards && state.cards.sprites ? state.cards.sprites : {};
     return {
       slot: sprites.slot || null,
-      active: sprites["slot-active"] || null,
       placeholder: sprites.placeholder || null,
       spellPlaceholder: sprites["spell-placeholder"] || null,
       spellLocked: sprites["spell-locked"] || null
     };
   }
 
-  // The slot background is the game's own art; the active card uses the highlighted variant. Without
-  // a sprite the CSS tokens show through.
+  // The slot background is the game's own "slot" art. Active cards get the CSS red highlight
+  // (--quest-select, as the selected quest), so they keep no inline background image.
   function applySlotBackground(card, active, sprites) {
-    const background = active ? (sprites.active || sprites.slot) : sprites.slot;
-    if (background) card.style.backgroundImage = "url('" + background + "')";
+    if (active || !sprites.slot) return;
+    card.style.backgroundImage = "url('" + sprites.slot + "')";
   }
 
   function renderItems(state, onUse, onSelect) {
@@ -76,7 +76,7 @@
     const previous = container._cardState;
     const changed = !previous || !sameSlots(previous.quickSlots, quickSlots) || previous.onUse !== onUse || previous.onSelect !== onSelect
       || previous.selectedIndex !== selectedIndex
-      || previous.slotSprite !== sprites.slot || previous.activeSprite !== sprites.active || previous.placeholderSprite !== sprites.placeholder;
+      || previous.slotSprite !== sprites.slot || previous.placeholderSprite !== sprites.placeholder;
     if (!changed) return;
     container.replaceChildren();
     for (let i = 0; i < CARD_COUNT; i++) {
@@ -119,7 +119,7 @@
       }
       container.append(card);
     }
-    container._cardState = { quickSlots: quickSlots, onUse: onUse, onSelect: onSelect, selectedIndex: selectedIndex, slotSprite: sprites.slot, activeSprite: sprites.active, placeholderSprite: sprites.placeholder };
+    container._cardState = { quickSlots: quickSlots, onUse: onUse, onSelect: onSelect, selectedIndex: selectedIndex, slotSprite: sprites.slot, placeholderSprite: sprites.placeholder };
   }
 
   // Spell quick slots: the same six-cell row as the equipment cards, but slots above the character's
@@ -142,7 +142,7 @@
     const previous = container._spellCardState;
     const changed = !previous || !sameSlots(previous.spellSlots, spellSlots) || previous.availableCount !== availableCount
       || previous.gameActive !== gameActive || previous.onSpellSelect !== onSpellSelect || previous.selectedSpellIndex !== selectedSpellIndex
-      || previous.slotSprite !== sprites.slot || previous.activeSprite !== sprites.active || previous.placeholderSprite !== sprites.placeholder
+      || previous.slotSprite !== sprites.slot || previous.placeholderSprite !== sprites.placeholder
       || previous.spellPlaceholderSprite !== sprites.spellPlaceholder || previous.spellLockedSprite !== sprites.spellLocked;
     if (!changed) return;
     container.replaceChildren();
@@ -195,7 +195,7 @@
       }
       container.append(card);
     }
-    container._spellCardState = { spellSlots: spellSlots, availableCount: availableCount, gameActive: gameActive, onSpellSelect: onSpellSelect, selectedSpellIndex: selectedSpellIndex, slotSprite: sprites.slot, activeSprite: sprites.active, placeholderSprite: sprites.placeholder, spellPlaceholderSprite: sprites.spellPlaceholder, spellLockedSprite: sprites.spellLocked };
+    container._spellCardState = { spellSlots: spellSlots, availableCount: availableCount, gameActive: gameActive, onSpellSelect: onSpellSelect, selectedSpellIndex: selectedSpellIndex, slotSprite: sprites.slot, placeholderSprite: sprites.placeholder, spellPlaceholderSprite: sprites.spellPlaceholder, spellLockedSprite: sprites.spellLocked };
   }
 
   function render(state, onUse, onSelect, onSpellSelect) {

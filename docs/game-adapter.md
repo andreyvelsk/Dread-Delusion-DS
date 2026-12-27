@@ -105,8 +105,9 @@ is returned with a reason (every game field read is wrapped in `try/catch`).
 sprites of the equipment page (`equipmentPanel`) once per game context and caches them:
 
 - from the first `itemSlot_*` cell — the slot background (`slot` = `testButton`), the active-slot
-  highlight (`slot-active` = `testButton_Selected`) and the empty item-slot placeholder
-  (`placeholder` = `IconUsable`);
+  highlight (`slot-active` = `testButton_Selected`, still sent for compatibility but no longer
+  rendered by the page, whose active cards use the `--quest-select` red fill) and the empty
+  item-slot placeholder (`placeholder` = `IconUsable`);
 - from the spell grid (`Tab2_Spells` on the same page) — the empty available spell-slot
   placeholder (`spell-placeholder` = `IconSpells`) and the locked spell-slot cross
   (`spell-locked` = `EmblemCross`).

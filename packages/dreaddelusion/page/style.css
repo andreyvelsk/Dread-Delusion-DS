@@ -181,9 +181,10 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
    (journal asset "panel"), set inline by journal-view.js and stretched to the full opening; the
    rounded corners and clipping keep the texture inside the frame's inner opening, mirroring
    #map-box. The slot background sprite (card_asset "slot") is set inline as background-image; the
-   active card uses the highlighted variant ("slot-active"). Until they arrive the card falls back
-   to the --panel-2 fill + --line outline. The vertical distribution is owned by .slot-section
-   (variant D), so the rows no longer carry margin-top: auto. */
+   active card uses the same --quest-select red background as the selected quest (the game's
+   "slot-active" sprite is not rendered). Until they arrive the card falls back to the --panel-2
+   fill + --line outline. The vertical distribution is owned by .slot-section (variant D), so the
+   rows no longer carry margin-top: auto. */
 #resources {
   padding: 0 4%;
   background-color: var(--quest-panel);
@@ -198,6 +199,9 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 #item-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 0; padding: 0 2%; }
 .item-card { position: relative; aspect-ratio: 1; padding: 0; border: 0; background-color: var(--panel-2); background-size: 100% 100%; background-repeat: no-repeat; box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
 .item-card.empty { cursor: default; }
+/* Active card: the same flat red fill as the selected quest (--quest-select), with no outline or
+   slot sprite behind the icon. */
+.item-card.active { background-color: var(--quest-select); box-shadow: none; }
 /* Locked spell slot (i >= availableCount): the slot background is dimmed with the --dim token. The
    cross is drawn by the view (JS) as a child, so the dimming is a ::before overlay placed behind the
    card's content (the card becomes a stacking context) — the cross stays at full opacity. */

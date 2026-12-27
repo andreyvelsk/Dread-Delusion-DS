@@ -492,9 +492,11 @@ assert.ok(!/active/.test(itemCards.children[1].className), 'non-active card is n
 assert.ok(!itemCards.children[3].children.some(c => c.className === 'item-card-amount'), 'single non-stackable item has no badge');
 // Non-stackable item with amount > 1: badge shown.
 assert.equal(itemCards.children[4].children.find(c => c.className === 'item-card-amount').textContent, '3');
-// Background: the active card uses the highlighted sprite, the rest the plain slot sprite.
+// Background: non-active cards use the plain slot sprite; the active card keeps no inline sprite
+// (the CSS --quest-select red fill highlights it, not the game's "slot-active" sprite).
 assert.equal(itemCards.children[0].style.backgroundImage, "url('" + cardAsset.icon + "')");
-assert.equal(itemCards.children[2].style.backgroundImage, "url('" + activeAsset.icon + "')");
+assert.equal(itemCards.children[2].style.backgroundImage, undefined, 'active card must not set the slot-active sprite');
+assert.notEqual(itemCards.children[2].style.backgroundImage, "url('" + activeAsset.icon + "')");
 assert.equal(itemCards.children[1].style.backgroundImage, "url('" + cardAsset.icon + "')");
 // Incremental update: an unchanged state keeps the same nodes; a changed activeIndex re-renders.
 const cardNodes = itemCards.children.slice();
@@ -525,13 +527,18 @@ assert.ok(!/active/.test(itemCards.children[2].className), 'old active card is n
 itemCards.children[1].onclick();
 assert.equal(cardUsed.index, 1, 'second tap on the now-active card uses the item');
 assert.equal(cardUsed.item.instanceId, 'one');
+assert.equal(itemCards.children[1].style.backgroundImage, undefined, 'new active card drops the slot sprite');
+assert.equal(itemCards.children[2].style.backgroundImage, "url('" + cardAsset.icon + "')", 'old active card returns to the slot sprite');
 // Rollback: a rejected quick_select resets the optimistic highlight to the game's actual active slot.
 DDInventoryView.render(cardState, useSpy, selectSpy); // activeIndex is 2
 itemCards.children[1].onclick();
 assert.match(itemCards.children[1].className, /active/, 'optimistic highlight before rollback');
+assert.equal(itemCards.children[1].style.backgroundImage, undefined, 'optimistic active card has no slot sprite');
 DDInventoryView.rollbackSelection();
 assert.match(itemCards.children[2].className, /active/, 'rollback restores the game active slot');
 assert.ok(!/active/.test(itemCards.children[1].className), 'optimistic highlight cleared after rollback');
+assert.equal(itemCards.children[2].style.backgroundImage, undefined, 'rolled-back active card has no slot sprite');
+assert.equal(itemCards.children[1].style.backgroundImage, "url('" + cardAsset.icon + "')", 'rolled-back non-active card restores the slot sprite');
 // --- spell cards: protocol validation, six-card row, locked/empty/spell/active states ---
 const spellSlots = {available:true, version:1, activeIndex:1, availableCount:4, slots:[
   null,
@@ -586,11 +593,12 @@ assert.equal(spellCards.children.length, 6, 'exactly six spell cards');
 assert.match(spellCards.children[0].className, /empty/);
 assert.ok(!/locked/.test(spellCards.children[0].className), 'unlocked empty card is not locked');
 assert.ok(spellCards.children[0].children.some(c => c.className === 'item-card-placeholder' && c.src === placeholderAsset.icon), 'unlocked empty spell card shows the placeholder');
-// Active spell slot (index 1): icon, title, active background.
+// Active spell slot (index 1): icon, title, active class (no slot-active sprite; red CSS fill).
 assert.ok(spellCards.children[1].children.some(c => c.className === 'item-card-icon' && c.src === spellIcon), 'spell card shows the sprite');
 assert.equal(spellCards.children[1].title, 'Return Home');
 assert.match(spellCards.children[1].className, /active/);
-assert.equal(spellCards.children[1].style.backgroundImage, "url('" + activeAsset.icon + "')");
+assert.equal(spellCards.children[1].style.backgroundImage, undefined, 'active spell card must not set the slot-active sprite');
+assert.notEqual(spellCards.children[1].style.backgroundImage, "url('" + activeAsset.icon + "')");
 // Non-active spell slot (index 3): not marked, plain slot background.
 assert.equal(spellCards.children[3].title, 'Charm');
 assert.ok(!/active/.test(spellCards.children[3].className), 'non-active spell card is not marked');
@@ -622,6 +630,18 @@ assert.equal(spellSelected.item.instanceId, 'spell-two');
 assert.equal(spellSelected.version, 1);
 assert.match(spellCards.children[3].className, /active/, 'selected spell card is highlighted immediately');
 assert.ok(!/active/.test(spellCards.children[1].className), 'old active spell card is no longer highlighted');
+assert.equal(spellCards.children[3].style.backgroundImage, undefined, 'selected spell card has no slot sprite');
+assert.equal(spellCards.children[1].style.backgroundImage, "url('" + cardAsset.icon + "')", 'old active spell card gets the slot sprite back');
+// Active card highlight CSS: the same --quest-select red fill as the selected quest, no slot-active
+// inline sprite, and no hardcoded colour in the rule.
+const inventoryCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
+assert.match(inventoryCss, /--quest-select:\s*#48151a/);
+assert.match(inventoryCss, /\.item-card\.active\s*\{[^}]*background-color:\s*var\(--quest-select\)/, 'active cards use the --quest-select token');
+const activeCardRule = /\.item-card\.active\s*\{[^}]*\}/.exec(inventoryCss);
+assert.ok(activeCardRule, 'an .item-card.active CSS rule exists');
+assert.ok(!/#[0-9a-f]{3,8}\b/i.test(activeCardRule[0]), 'active card rule must not hardcode a colour');
+assert.ok(!/border\s*:/.test(activeCardRule[0]), 'active card is not highlighted by a border');
+assert.match(activeCardRule[0], /box-shadow:\s*none/, 'active card drops the inset outline like the selected quest');
 // --- command_result: the store surfaces the game's reply so the page can roll back an optimistic
 // highlight when a command is rejected ---
 const resultStore = DDStore.create(s => { latest = s; });
