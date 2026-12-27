@@ -41,9 +41,12 @@
     // Inventory -> Useables list: replaced as a whole whenever the game's inventory changes. Older
     // plugins never send inventory_state, so the default is the unavailable snapshot.
     const inventory = { available: false, reason: "", version: 0, items: [] };
-    let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards, quests: quests, inventory: inventory };
+    // Character -> stats page: three cards + eight stats, replaced as a whole on player_state.
+    // Older plugins never send player_state, so the default is the unavailable snapshot.
+    const player = { available: false, reason: "", version: 0, cards: [], stats: [] };
+    let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards, quests: quests, inventory: inventory, player: player };
     function publish(status, quickSlots, spellSlots, reason) {
-      state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards, quests: quests, inventory: inventory };
+      state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards, quests: quests, inventory: inventory, player: player };
       render(state);
     }
     function republish() { render(state); }
@@ -218,6 +221,14 @@
           inventory.reason = msg.reason || "";
           inventory.version = msg.version || 0;
           inventory.items = msg.items || [];
+          republish(); return;
+        }
+        if (msg.kind === "player_state") {
+          player.available = msg.available;
+          player.reason = msg.reason || "";
+          player.version = msg.version || 0;
+          player.cards = msg.cards || [];
+          player.stats = msg.stats || [];
           republish(); return;
         }
         if (msg.kind === "status") {

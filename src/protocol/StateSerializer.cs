@@ -234,6 +234,42 @@ internal static class StateSerializer
     });
 
     /// <summary>
+    /// Player Character stats state: availability, optional reason, version, the three top cards
+    /// (armour, weapon1, weapon2 in that order) and the eight skill stat rows in the game's visual
+    /// row-major order, each with localized name, raw description, integer value, <c>#RRGGBB</c>
+    /// colour and PNG icon data URL. Unavailable snapshots serialize both arrays as empty.
+    /// </summary>
+    public static string SerializePlayerState(PlayerSnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "player_state",
+        available = snapshot.Available,
+        reason = snapshot.Reason,
+        version = snapshot.Version,
+        cards = snapshot.Available && snapshot.Cards != null
+            ? snapshot.Cards.Select(item => new
+            {
+                id = item.Id,
+                name = item.Name,
+                description = item.Description,
+                value = item.Value,
+                color = item.Color,
+                icon = item.Icon
+            }).ToArray()
+            : Array.Empty<object>(),
+        stats = snapshot.Available && snapshot.Stats != null
+            ? snapshot.Stats.Select(item => new
+            {
+                id = item.Id,
+                name = item.Name,
+                description = item.Description,
+                value = item.Value,
+                color = item.Color,
+                icon = item.Icon
+            }).ToArray()
+            : Array.Empty<object>()
+    });
+
+    /// <summary>
     /// Static inventory-card layout: the ids of the card sprites (no sprites). Sent once when the
     /// card assets become available. The sprites follow as separate <c>card_asset</c> messages.
     /// </summary>

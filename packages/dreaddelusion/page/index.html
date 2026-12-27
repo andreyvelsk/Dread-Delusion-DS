@@ -16,19 +16,21 @@
   <script defer src="quest-view.js"></script>
   <script defer src="inventory-items-view.js"></script>
   <script defer src="journal-view.js"></script>
+  <script defer src="player-view.js"></script>
   <script defer src="bridge-client.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <!-- The bottom screen is the game's journal: the gothic frame is the container background, the
-       top-row tab icons sit in its windows and the content (inventory / resources / journal) fills
-       the centre. The journal main tab carries the game's sub-tab row (active quests, completed
-       quests, map) under the top tabs. The frame and tab sprites are delivered at runtime by the
-       plugin (journal_assets / journal_asset). -->
+       four top-row tab icons (Inventory / Resources / Player / Journal) sit in its windows and the
+       content fills the centre. The journal main tab carries the game's sub-tab row (active quests,
+       completed quests, map) under the top tabs. The frame and tab sprites are delivered at runtime
+       by the plugin (journal_assets / journal_asset). -->
   <main id="journal" class="journal">
     <button type="button" class="journal-tab on" data-tab="inventory" data-icon="backpack" aria-label="Inventory"><img class="journal-tab-icon" alt=""></button>
     <button type="button" class="journal-tab" data-tab="resources" data-icon="inventory" aria-label="Resources"><img class="journal-tab-icon" alt=""></button>
-    <button type="button" class="journal-tab" data-tab="journal" data-icon="quest" aria-label="Quests"><img class="journal-tab-icon" alt=""></button>
+    <button type="button" class="journal-tab" data-tab="player" data-icon="player" aria-label="Player"><img class="journal-tab-icon" alt=""></button>
+    <button type="button" class="journal-tab" data-tab="journal" data-icon="quest" aria-label="Journal"><img class="journal-tab-icon" alt=""></button>
     <div class="journal-subtabs" id="journal-subtabs" hidden>
       <button type="button" class="journal-subtab" data-subtab="active-quests" data-icon="subtab-active" aria-label="Active quests"><span class="journal-subtab-bg"></span><img class="journal-subtab-icon" alt=""></button>
       <button type="button" class="journal-subtab" data-subtab="completed-quests" data-icon="subtab-completed" aria-label="Completed quests"><span class="journal-subtab-bg"></span><img class="journal-subtab-icon" alt=""></button>
@@ -56,6 +58,22 @@
         <div class="slot-section">
           <p class="slot-caption" id="item-caption">Usables</p>
           <section id="item-cards" aria-label="Usables"></section>
+        </div>
+      </section>
+      <section id="player" class="tab" hidden>
+        <div class="player-layout">
+          <div class="player-list-panel" id="player-list-panel">
+            <div class="player-list" id="player-list">
+              <div class="player-cards" id="player-cards" role="listbox" aria-label="Character cards"></div>
+              <div class="player-stats" id="player-stats" role="listbox" aria-label="Character stats"></div>
+            </div>
+            <p class="player-empty" id="player-empty" hidden></p>
+          </div>
+          <div class="player-detail-panel" id="player-detail-panel" hidden>
+            <h2 class="player-detail-title" id="player-detail-title"></h2>
+            <img class="player-detail-icon" id="player-detail-icon" alt="">
+            <div class="player-detail-desc" id="player-detail-desc"></div>
+          </div>
         </div>
       </section>
       <section id="map" class="tab" hidden>

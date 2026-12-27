@@ -1,11 +1,11 @@
 (function (root) {
   "use strict";
   // Journal view: the bottom screen is the game's journal. The gothic frame (Main-Journal-Panel) is
-  // the container background, the top-row tab icons sit in its windows and the content (inventory /
-  // resources / journal) fills the centre. The journal main tab (goblet) carries the game's sub-tab
-  // row under the top tabs: active quests, completed quests and map. The frame and tab icons arrive
-  // at runtime from the plugin, so this view only paints them and switches the visible section; the
-  // layout is entirely in CSS.
+  // the container background, the top-row tab icons (inventory, resources, player, journal) sit in
+  // its windows and the content fills the centre. The journal main tab (goblet) carries the game's
+  // sub-tab row under the top tabs: active quests, completed quests and map. The frame and tab
+  // icons arrive at runtime from the plugin, so this view only paints them and switches the visible
+  // section; the layout is entirely in CSS.
   const DEFAULT_TAB = "inventory";
   const JOURNAL_TAB = "journal";
   // The game opens the journal on the Map sub-tab (Select), so that is the initial sub-tab.
@@ -48,7 +48,7 @@
   }
 
   // Switch the main tab and its visible section. Only the journal main tab shows the sub-tab row;
-  // the inventory and resources tabs keep the full content opening.
+  // the inventory, resources and player tabs keep the full content opening.
   function showTab(tab) {
     activeTab = tab;
     const journalEl = document.getElementById("journal");
@@ -58,10 +58,12 @@
     for (const button of tabs()) applyTabButton(button, sprites, button.dataset.tab === tab);
     const inventory = document.getElementById("inventory");
     const resources = document.getElementById("resources");
+    const playerPanel = document.getElementById("player");
     const mapPanel = document.getElementById("map");
     const questsPanel = document.getElementById("quests");
     if (inventory) inventory.hidden = tab !== "inventory";
     if (resources) resources.hidden = tab !== "resources";
+    if (playerPanel) playerPanel.hidden = tab !== "player";
     const bar = document.getElementById("journal-subtabs");
     if (bar) bar.hidden = !isJournal;
     if (!isJournal) {

@@ -211,6 +211,47 @@
     return { kind: "inventory_state", available: true, reason: "", version: message.version, items: items };
   }
 
+  // player_state: the Character -> stats page: three top cards (armour, weapon1, weapon2) and eight
+  // stat tiles (attack, defence, lockpick, agility, lore, casting, charm, barter). Unavailable
+  // snapshots carry an optional non-negative version (default 0) and a reason; available snapshots
+  // require version + the exact 3/8 shapes, per-item colour "#RRGGBB", safe integer values and PNG
+  // icons normalized to null when missing/invalid (like inventory_state).
+  const PLAYER_COLOR = /^#[0-9a-fA-F]{6}$/;
+  function parsePlayerItems(raw, expectedLength) {
+    if (!Array.isArray(raw) || raw.length !== expectedLength) return null;
+    const items = [];
+    for (const item of raw) {
+      if (!isObject(item)) return null;
+      if (typeof item.id !== "string" || !item.id) return null;
+      if (typeof item.name !== "string" || typeof item.description !== "string") return null;
+      if (!Number.isSafeInteger(item.value)) return null;
+      if (typeof item.color !== "string" || !PLAYER_COLOR.test(item.color)) return null;
+      items.push({
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        value: item.value,
+        color: item.color,
+        icon: isIcon(item.icon) ? item.icon : null
+      });
+    }
+    return items;
+  }
+  function parsePlayerState(message) {
+    if (typeof message.available !== "boolean") return { kind: "error" };
+    const reason = typeof message.reason === "string" ? message.reason : "";
+    if (!message.available) {
+      if (message.version !== undefined && (!Number.isSafeInteger(message.version) || message.version < 0)) return { kind: "error" };
+      return { kind: "player_state", available: false, reason: reason, version: message.version === undefined ? 0 : message.version, cards: [], stats: [] };
+    }
+    if (!Number.isSafeInteger(message.version) || message.version < 0) return { kind: "error" };
+    const cards = parsePlayerItems(message.cards, 3);
+    if (!cards) return { kind: "error" };
+    const stats = parsePlayerItems(message.stats, 8);
+    if (!stats) return { kind: "error" };
+    return { kind: "player_state", available: true, reason: "", version: message.version, cards: cards, stats: stats };
+  }
+
   // spellSlots mirrors quickSlots: a fixed six-slot list of spell cards, the active slot, the number
   // of available slots and a version. It is validated the same way; a missing field is treated as
   // "old game plugin" (an unavailable snapshot) so the page keeps working with older plugins.
@@ -251,6 +292,7 @@
     if (message.type === "card_asset") return parseCardAsset(message);
     if (message.type === "quest_state") return parseQuestState(message);
     if (message.type === "inventory_state") return parseInventoryState(message);
+    if (message.type === "player_state") return parsePlayerState(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };
     if (!message.play) return { kind: "state", seq: message.seq, play: false, quickSlots: null, spellSlots: null };

@@ -21,7 +21,7 @@ static class JournalTests
         Console.WriteLine("PASS: journal frame + tab sprite, card slot sprite, localized captions and serializer");
     }
 
-    // The frame (Main-Journal-Panel), the three top tab icons (mainTabButtons[0]/[1]/[3]), the
+    // The frame (Main-Journal-Panel), the four top tab icons (mainTabButtons[0]/[1]/[2]/[3]), the
     // three journal sub-tab icons (DelusionItemDatabase IconQuest/IconQuestComplete/IconMap) and
     // the six journal decor sprites are extracted once and cached; Clear invalidates the cache.
     private static void Provider()
@@ -44,7 +44,7 @@ static class JournalTests
             {
                 MakeButton("Inventory neutral", 66, 32, 2, 16),
                 MakeButton("Equip neutral", 66, 32, 3, 6),
-                MakeButton("Character neutral", 66, 32, 4),
+                MakeButton("Character neutral", 66, 32, 4, 7),
                 MakeButton("Quests neutral", 66, 32, 5, 8)
             }
         };
@@ -60,18 +60,21 @@ static class JournalTests
         Check(snapshot != null, "provider must return a snapshot");
         Check(snapshot!.FrameWidth == 413 && snapshot.FrameHeight == 336, "frame size must be 413x336");
         Check(snapshot.Frame.StartsWith("data:image/png;base64,"), "frame must be a PNG data URL");
-        Check(snapshot.Tabs.Count == 3, "three top tabs must be extracted");
-        Check(snapshot.Tabs[0].Id == "backpack" && snapshot.Tabs[1].Id == "inventory" && snapshot.Tabs[2].Id == "quest",
-            "top tab ids must be backpack/inventory/quest");
+        Check(snapshot.Tabs.Count == 4, "four top tabs must be extracted");
+        Check(snapshot.Tabs[0].Id == "backpack" && snapshot.Tabs[1].Id == "inventory"
+            && snapshot.Tabs[2].Id == "player" && snapshot.Tabs[3].Id == "quest",
+            "top tab ids must be backpack/inventory/player/quest");
         Check(snapshot.Tabs[0].Icon.StartsWith("data:image/png;base64,")
             && snapshot.Tabs[1].Icon.StartsWith("data:image/png;base64,")
-            && snapshot.Tabs[2].Icon.StartsWith("data:image/png;base64,"), "tab icons must be PNG data URLs");
+            && snapshot.Tabs[2].Icon.StartsWith("data:image/png;base64,")
+            && snapshot.Tabs[3].Icon.StartsWith("data:image/png;base64,"), "tab icons must be PNG data URLs");
         Check(snapshot.Tabs[0].ActiveIcon != null && snapshot.Tabs[0].ActiveIcon!.StartsWith("data:image/png;base64,")
             && snapshot.Tabs[1].ActiveIcon != null && snapshot.Tabs[1].ActiveIcon!.StartsWith("data:image/png;base64,")
-            && snapshot.Tabs[2].ActiveIcon != null && snapshot.Tabs[2].ActiveIcon!.StartsWith("data:image/png;base64,"),
+            && snapshot.Tabs[2].ActiveIcon != null && snapshot.Tabs[2].ActiveIcon!.StartsWith("data:image/png;base64,")
+            && snapshot.Tabs[3].ActiveIcon != null && snapshot.Tabs[3].ActiveIcon!.StartsWith("data:image/png;base64,"),
             "active tab icons (Button disabledSprite) must be extracted as PNG data URLs");
         Check(snapshot.Tabs[0].ActiveId == "backpack-active" && snapshot.Tabs[1].ActiveId == "inventory-active"
-            && snapshot.Tabs[2].ActiveId == "quest-active",
+            && snapshot.Tabs[2].ActiveId == "player-active" && snapshot.Tabs[3].ActiveId == "quest-active",
             "active tab asset ids must be <tab-id>-active");
         Check(snapshot.SubTabs != null && snapshot.SubTabs.Count == 3, "three journal sub-tabs must be extracted");
         Check(snapshot.SubTabs![0].Id == "subtab-active" && snapshot.SubTabs[1].Id == "subtab-completed"
@@ -86,7 +89,7 @@ static class JournalTests
             "decor ids must be panel/side-panel/title-bar/highlight/row/subtab-highlight");
         for (int i = 0; i < snapshot.Decor.Count; i++)
             Check(snapshot.Decor[i].Icon.StartsWith("data:image/png;base64,"), "decor icons must be PNG data URLs");
-        Check(Texture2D.Reads == readsBefore + 16, "frame + 3 tabs + 3 active tabs + 3 sub-tab icons + 6 decor sprites must be read once");
+        Check(Texture2D.Reads == readsBefore + 18, "frame + 4 tabs + 4 active tabs + 3 sub-tab icons + 6 decor sprites must be read once");
 
         int reads = Texture2D.Reads;
         provider.TryRead(panels, 1);
@@ -95,12 +98,12 @@ static class JournalTests
 
         provider.Clear();
         provider.TryRead(panels, 1);
-        Check(Texture2D.Reads == reads + 16, "clear must invalidate the cache (frame + 3 tabs + 3 active tabs + 3 sub-tabs + 6 decor)");
+        Check(Texture2D.Reads == reads + 18, "clear must invalidate the cache (frame + 4 tabs + 4 active tabs + 3 sub-tabs + 6 decor)");
         Check(database.returnSpriteCalls == 6, "clear must invalidate the sub-tab database lookups");
 
         // A different context id also invalidates the cache.
         provider.TryRead(panels, 2);
-        Check(Texture2D.Reads == reads + 32, "a context change must invalidate the journal asset cache");
+        Check(Texture2D.Reads == reads + 36, "a context change must invalidate the journal asset cache");
 
         // Missing database and missing decor still return the base frame and top tabs gracefully,
         // with no sub-tab icons and an empty decor list.
@@ -120,9 +123,11 @@ static class JournalTests
         var fallback = fallbackProvider.TryRead(fallbackPanels, 1);
         Check(fallback != null, "missing database and decor must still return a snapshot");
         Check(fallback!.Frame.StartsWith("data:image/png;base64,"), "fallback frame must still be extracted");
-        Check(fallback.Tabs.Count == 3 && fallback.Tabs[0].Id == "backpack" && fallback.Tabs[1].Id == "inventory"
-            && fallback.Tabs[2].Id == "quest", "fallback top tabs must be backpack/inventory/quest");
-        Check(fallback.Tabs[0].ActiveIcon == null && fallback.Tabs[1].ActiveIcon == null && fallback.Tabs[2].ActiveIcon == null,
+        Check(fallback.Tabs.Count == 4 && fallback.Tabs[0].Id == "backpack" && fallback.Tabs[1].Id == "inventory"
+            && fallback.Tabs[2].Id == "player" && fallback.Tabs[3].Id == "quest",
+            "fallback top tabs must be backpack/inventory/player/quest");
+        Check(fallback.Tabs[0].ActiveIcon == null && fallback.Tabs[1].ActiveIcon == null
+            && fallback.Tabs[2].ActiveIcon == null && fallback.Tabs[3].ActiveIcon == null,
             "missing active sprites leave ActiveIcon null (the page falls back to the neutral icon)");
         Check(fallback.SubTabs != null && fallback.SubTabs.Count == 0, "missing database must yield no sub-tab icons");
         Check(fallback.Decor != null && fallback.Decor.Count == 0, "missing decor must yield an empty decor list");
@@ -310,6 +315,7 @@ static class JournalTests
             {
                 new JournalTabAsset("backpack", "data:image/png;base64,AAAA_BAG", "data:image/png;base64,AAAA_BAG_ACTIVE"),
                 new JournalTabAsset("inventory", "data:image/png;base64,BBBB", "data:image/png;base64,BBBB_ACTIVE"),
+                new JournalTabAsset("player", "data:image/png;base64,PPPP", "data:image/png;base64,PPPP_ACTIVE"),
                 new JournalTabAsset("quest", "data:image/png;base64,CCCC", "data:image/png;base64,CCCC_ACTIVE")
             },
             null,
@@ -324,8 +330,10 @@ static class JournalTests
         Check(assets.RootElement.GetProperty("type").GetString() == "journal_assets", "assets type");
         Check(assets.RootElement.GetProperty("frameWidth").GetInt32() == 413, "assets frameWidth");
         Check(assets.RootElement.GetProperty("frameHeight").GetInt32() == 336, "assets frameHeight");
-        Check(assets.RootElement.GetProperty("tabs").GetArrayLength() == 3, "assets tab count");
+        Check(assets.RootElement.GetProperty("tabs").GetArrayLength() == 4, "assets tab count");
         Check(assets.RootElement.GetProperty("tabs")[0].GetProperty("id").GetString() == "backpack", "assets tab id");
+        Check(assets.RootElement.GetProperty("tabs")[2].GetProperty("id").GetString() == "player", "assets player tab id");
+        Check(assets.RootElement.GetProperty("tabs")[3].GetProperty("id").GetString() == "quest", "assets quest tab id");
         Check(!assets.RootElement.GetProperty("tabs")[0].TryGetProperty("icon", out _), "layout must not carry the sprite");
         Check(assets.RootElement.GetProperty("subtabs")[0].GetProperty("id").GetString() == "subtab-active", "assets subtab id");
         Check(assets.RootElement.GetProperty("subtabs").GetArrayLength() == 3, "assets subtab count");
@@ -341,7 +349,8 @@ static class JournalTests
         Check(asset.RootElement.GetProperty("id").GetString() == "frame", "asset id");
         Check(asset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "asset icon");
         Check(snapshot.Tabs[0].ActiveId == "backpack-active" && snapshot.Tabs[1].ActiveId == "inventory-active"
-            && snapshot.Tabs[2].ActiveId == "quest-active", "active tab asset ids");
+            && snapshot.Tabs[2].ActiveId == "player-active" && snapshot.Tabs[3].ActiveId == "quest-active",
+            "active tab asset ids");
         using var activeAsset = JsonDocument.Parse(StateSerializer.SerializeJournalAsset(snapshot.Tabs[0].ActiveId, snapshot.Tabs[0].ActiveIcon!));
         Check(activeAsset.RootElement.GetProperty("id").GetString() == "backpack-active", "active tab asset id");
         Check(activeAsset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA_BAG_ACTIVE", "active tab asset icon");
@@ -356,7 +365,7 @@ static class JournalTests
             Decor = new[] { new JournalTabAsset("panel", "data:image/png;base64,DECOR") }
         };
         using var decoratedLayout = JsonDocument.Parse(StateSerializer.SerializeJournalAssets(decorated));
-        Check(decoratedLayout.RootElement.GetProperty("tabs").GetArrayLength() == 3,
+        Check(decoratedLayout.RootElement.GetProperty("tabs").GetArrayLength() == 4,
             "decor must not change the tab layout");
         Check(decoratedLayout.RootElement.GetProperty("subtabs").GetArrayLength() == 3,
             "decor must not change the subtab layout");

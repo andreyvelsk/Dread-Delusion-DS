@@ -86,7 +86,7 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 
 # 2. zip it
 python3 companion/tools/pack.py
-# → companion/dist/dread-delusion-ds-0.9.0.ddcompanion
+# → companion/dist/dread-delusion-ds-0.10.0.ddcompanion
 ```
 
 The optional workspace script (repository parent folder) `tools/release-companion.py --package-only` does the same steps and checks the

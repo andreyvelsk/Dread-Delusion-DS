@@ -76,17 +76,17 @@ active quest UI texts/images, and exports the relevant sprites next to `LogOutpu
 - [`StateSerializer.SerializeQuestState`](../src/protocol/StateSerializer.cs) — wire format (see
   [`protocol.md`](protocol.md)).
 - [`JournalSpriteProvider`](../src/game-adapter/JournalSpriteProvider.cs) — extracts the frame,
-  the three top tab icons (`backpack` / `inventory` / `quest`, each with its active
+  the four top tab icons (`backpack` / `inventory` / `player` / `quest`, each with its active
   `<id>-active` sprite), the three sub-tab icons (`subtab-active`, `subtab-completed`,
   `subtab-map`) and the six decor sprites (`panel`, `side-panel`, `title-bar`, `highlight`,
   `row`, `subtab-highlight`), cached per game context.
 
 ## Page
 
-- [`index.html`](../packages/dreaddelusion/page/index.html) — three top tab buttons
-  (`data-tab="inventory"`, `data-tab="resources"`, `data-tab="journal"`), the `#journal-subtabs`
+- [`index.html`](../packages/dreaddelusion/page/index.html) — four top tab buttons
+  (`data-tab="inventory"`, `data-tab="resources"`, `data-tab="player"`, `data-tab="journal"`), the `#journal-subtabs`
   row with the three sub-tab buttons (`data-subtab="active-quests" | "completed-quests" | "map"`)
-  and the `#inventory` / `#map` / `#quests` sections.
+  and the `#inventory` / `#player` / `#map` / `#quests` sections.
 - [`journal-view.js`](../packages/dreaddelusion/page/journal-view.js) — paints the frame, top tab
   icons, sub-tab icons/backgrounds and switches the main tab and sub-tabs; the Map sub-tab is the
   default (opening the journal mirrors Select); switching subtabs re-renders the map or tells the
@@ -117,7 +117,7 @@ active quest UI texts/images, and exports the relevant sprites next to `LogOutpu
 
 - Backend: [`tests/QuestTests.cs`](../tests/QuestTests.cs) — active/completed split and order,
   icon caching, unavailable states, comparer, serializer and runtime send/reconnect semantics;
-  [`tests/JournalTests.cs`](../tests/JournalTests.cs) — three top tabs (backpack/inventory/quest),
+  [`tests/JournalTests.cs`](../tests/JournalTests.cs) — four top tabs (backpack/inventory/player/quest),
   three sub-tab icons, six decor sprites and `journal_asset` messages; [`tests/RuntimeTests.cs`](../tests/RuntimeTests.cs) —
   runtime publish/reconnect.
 - Page: [`preview/test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs) — `quest_state`

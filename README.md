@@ -36,9 +36,19 @@ Both parts communicate over a local TCP connection using JSON lines.
   highlighted the same way.
 - **Resources tab backing**: the Resources tab (sword) uses the same game paper sprite
   (`DarkPaperPanel`) as the quest panels, stretched across the frame opening and clipped to its
-  rounded corners so it never spills past the frame. The top tab row carries three tabs using the
-  game's neutral (`* neutral`) and separate active (`* selected`) sprites — **Inventory**
-  (backpack, first and default), **Resources** (sword) and **Journal** (goblet).
+  rounded corners so it never spills past the frame. The top tab row carries four tabs using the
+  game's neutral (`* neutral`) and separate active (`* selected`) sprites, in the game's order —
+  **Inventory** (backpack, first and default), **Resources** (sword), **Player** (skull) and
+  **Journal** (goblet).
+- **Player stats tab**: the third top tab (skull) mirrors the in-game Journal → Character →
+  `Броня` page: the three top cards (armour, weapon 1 damage, weapon 2 damage) above the eight
+  skill stats (attack, defence, lockpick, agility, lore, casting, charm, barter) in the left
+  panel. Each cell shows only the game icon and the integer value coloured by the game's rule
+  (yellow `#FFEB04` when buffed, red `#FF0000` when reduced, white otherwise); equipped weapon
+  cards use the equipped item's `ReturnItemSprite()` icon and `ReturnStatValue()` value.
+  Tapping any of the 11 cells selects it locally (no game command) and shows the localized name,
+  icon and description in the right detail panel, laid out like the Inventory tab. The values
+  are read cheaply on every game tick and `player_state` is published only on change.
 - **Journal sub-tabs**: the Journal main tab (goblet) carries the game's sub-tab row under the
   top tabs — **Active quests**, **Completed quests** and **Map** — placed and painted with the
   game's own sprites (selected: `DarkPaperPanel_Highlight` without an outer frame; unselected:
@@ -91,7 +101,7 @@ Both parts communicate over a local TCP connection using JSON lines.
 ┌──────────────────────────── DroidDeck (Android) ────────────────────────────┐
 │  CompanionWebPage (WebView)                                                 │
 │    page/  protocol.js · state-store.js · resource-view.js · map-view.js ·   │
-│           bridge-client.js                                                  │
+│           player-view.js · bridge-client.js                                 │
 │         ▲ window.droiddeck.onMessage            window.droiddeck.send ▼     │
 │  CompanionBridge (TCP server 127.0.0.1:20001, lines, token)                 │
 └───────────────────────────────────┬─────────────────────────────────────────┘
@@ -103,6 +113,7 @@ Both parts communicate over a local TCP connection using JSON lines.
 │                      └─ Harmony postfix ── DelusionPlayerActions.Update     │
 │      CompanionRuntime ── TcpLineClient ── StateSerializer                   │
 │      DreadDelusionV1Reader ── QuickSlotSpriteProvider ── PngEncoder         │
+│                            ├─ PlayerSnapshotProvider                        │
 │                            └─ MapSpriteProvider ── MapLayout                │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -140,7 +151,7 @@ package:
 
 ```sh
 python3 companion/tools/pack.py
-# → companion/dist/dread-delusion-ds-0.9.0.ddcompanion
+# → companion/dist/dread-delusion-ds-0.10.0.ddcompanion
 ```
 
 The file name is `<id>-<version>` from [`companion.json`](packages/dreaddelusion/companion.json:1),
@@ -246,6 +257,18 @@ One message is one JSON line. The first line of the connection is the token.
    "rarity":"Shroomweave","amount":4,"stackable":true,"icon":"data:image/png;base64,…"}]}
 ```
 
+**Game → page** — player Character stats (three cards + eight stats, replaced on change and after
+a reconnect; every item carries its localized name/description, integer value, `#RRGGBB` colour
+and PNG icon):
+
+```json
+{"v":1,"type":"player_state","available":true,"reason":null,"version":2,
+ "cards":[{"id":"armour","name":"Броня","description":"Показатель Брони, …","value":40,"color":"#FFEB04","icon":"data:image/png;base64,…"},
+   {"id":"weapon1","name":"Урон один","description":"Полный урон оружия …","value":18,"color":"#FFFFFF","icon":"data:image/png;base64,…"},
+   {"id":"weapon2","name":"Урон два","description":"Полный урон оружия …","value":30,"color":"#FFFFFF","icon":"data:image/png;base64,…"}],
+ "stats":[{"id":"attack","name":"Атака","description":"Повышает урон …","value":30,"color":"#FF0000","icon":"data:image/png;base64,…"}]}
+```
+
 **Game → page** — quest journal (active and completed lists, replaced on change and after reconnect):
 
 ```json
@@ -264,7 +287,8 @@ card, with `index` — the item's index in `inventory_state.items` — and `stat
 ```
 
 Full description: [`docs/protocol.md`](docs/protocol.md), map — [`docs/map.md`](docs/map.md),
-quests — [`docs/quests.md`](docs/quests.md), inventory — [`docs/inventory.md`](docs/inventory.md).
+quests — [`docs/quests.md`](docs/quests.md), inventory — [`docs/inventory.md`](docs/inventory.md),
+player stats — [`docs/player.md`](docs/player.md).
 
 ## Performance
 
@@ -291,6 +315,7 @@ dotnet run --project companion/tests/TransportTests.csproj -c Release   # transp
 dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release # icon cache
 dotnet run --project companion/tests/QuestTests.csproj -c Release       # active quests, icons, comparer, serializer
 dotnet run --project companion/tests/InventoryTests.csproj -c Release   # inventory Useables, sorting, use command, publisher
+dotnet run --project companion/tests/PlayerTests.csproj -c Release      # player Character stats, icons, colours, publisher
 node companion/packages/dreaddelusion/preview/test-page.cjs             # page
 node companion/packages/dreaddelusion/preview/test-font.cjs             # game font (IndexedDB cache)
 ```
@@ -305,6 +330,7 @@ node companion/packages/dreaddelusion/preview/test-font.cjs             # game f
 | [`docs/map.md`](docs/map.md) | Map: in-game structure, sprite extraction, protocol, rendering |
 | [`docs/quests.md`](docs/quests.md) | Quests tab: data source, icons, protocol, layout, tests |
 | [`docs/inventory.md`](docs/inventory.md) | Inventory tab: Useables data source, sorting, use command, layout, tests |
+| [`docs/player.md`](docs/player.md) | Player stats tab: Character stats, equipped weapons, colours, protocol, layout, tests |
 | [`docs/performance.md`](docs/performance.md) | Optimizations and measurements |
 | [`docs/development.md`](docs/development.md) | Build, tests, installation, debugging |
 
@@ -372,6 +398,11 @@ shipped in the package.
   (rarity descending, same `List.Sort` permutation for equal rarities). Selection is by list
   index because several stacks share the same `instanceId`/`itemId`; the second tap uses the
   item through `DelusionPlayerActions.UseItemFromInv`.
+- The Player stats tab shows the game's Character → `Броня` page: armour and the eight skill stats
+  use `CharacterStats` `Stat.GetValue()` with the game's good/bad/normal colour rule; the two
+  weapon cards use the equipped items' `ReturnStatValue()` and `ReturnItemSprite()`. Localized
+  names/descriptions are read from the game's `CharStatSlot` components after refreshing the 11
+  slots once per game context. Selecting a stat is local-only (no game command).
 - Icons are limited to 128×128 pixels; larger sprites are not sent.
 - Map sprites larger than the transport line limit are downscaled; the map shows discovered
   regions, location landmarks and the player position.

@@ -352,7 +352,7 @@ sprites are sent in separate `journal_asset` messages.
   "cacheKey": "dd-assets-1:0.6.4",
   "frameWidth": 413,
   "frameHeight": 336,
-  "tabs": [{ "id": "backpack" }, { "id": "inventory" }, { "id": "quest" }],
+  "tabs": [{ "id": "backpack" }, { "id": "inventory" }, { "id": "player" }, { "id": "quest" }],
   "subtabs": [{ "id": "subtab-active" }, { "id": "subtab-completed" }, { "id": "subtab-map" }],
   "labels": { "spells": "Spells", "usables": "Usables" }
 }
@@ -362,7 +362,7 @@ sprites are sent in separate `journal_asset` messages.
 |---|---|---|
 | `cacheKey` | string | Static asset cache key (see "Asset handshake"); `""` — older plugin |
 | `frameWidth` / `frameHeight` | number > 0 | Journal frame size (aspect ratio) |
-| `tabs[].id` | string | Top tab identifier (matches `journal_asset.id`): `backpack` (Inventory tab), `inventory` (Resources / sword tab, kept for compatibility) and `quest` (Journal tab); optional for older plugins (missing → `[]`) |
+| `tabs[].id` | string | Top tab identifier (matches `journal_asset.id`): `backpack` (Inventory tab), `inventory` (Resources / sword tab, kept for compatibility), `player` (Player / skull tab) and `quest` (Journal tab); optional for older plugins (missing → `[]`) |
 | `subtabs[].id` | string | Journal sub-tab identifier: `subtab-active`, `subtab-completed`, `subtab-map` (matches `journal_asset.id`); optional for older plugins (missing → `[]`) |
 | `labels.spells` / `labels.usables` | string | Localized section captions; absent → empty strings (the page keeps its English fallback) |
 
@@ -376,7 +376,7 @@ Built in [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializ
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | string | Sprite identifier: `frame`, a top tab id (`backpack`, `inventory`, `quest`), the active-tab variant `<tab-id>-active` (`backpack-active`, `inventory-active`, `quest-active`), a journal sub-tab id (`subtab-active`, `subtab-completed`, `subtab-map`), or a journal decor id (`panel`, `side-panel`, `title-bar`, `highlight`, `row`, `subtab-highlight`); the active-tab variants are optional for older plugins |
+| `id` | string | Sprite identifier: `frame`, a top tab id (`backpack`, `inventory`, `player`, `quest`), the active-tab variant `<tab-id>-active` (`backpack-active`, `inventory-active`, `player-active`, `quest-active`), a journal sub-tab id (`subtab-active`, `subtab-completed`, `subtab-map`), or a journal decor id (`panel`, `side-panel`, `title-bar`, `highlight`, `row`, `subtab-highlight`); the active-tab variants are optional for older plugins |
 | `icon` | string | PNG data URL of the sprite, ≤ 900 000 Base64 characters |
 
 ### `quest_state` — quest journal (game → page, on change and after a reconnect)
@@ -464,6 +464,54 @@ unique — several stacks share them, so selection and commands use the list ind
 
 An unavailable snapshot carries `available: false`, `reason`, `version: 0` (or a safe integer)
 and an empty `items` array.
+
+### `player_state` — Player / Character stats (game → page, on change and after a reconnect)
+
+Built in [`StateSerializer.SerializePlayerState`](../src/protocol/StateSerializer.cs:242). Sent
+when the Character stats change and again after a reconnect. Mirrors the in-game Journal →
+Character → `Броня` page left panel: the three top cards (`armour`, `weapon1`, `weapon2`) and the
+eight skill stats in visual row-major order (`attack`, `defence`, `lockpick`, `agility`, `lore`,
+`casting`, `charm`, `barter`). Each entry carries the localized `name` (`CharStatSlot.contextTitle`)
+and raw `description` (`contextString`, TMP markup preserved), the integer `value`, the text
+`color` as `#RRGGBB` and the PNG `icon` data URL (or `null` when unavailable).
+
+```json
+{
+  "v": 1,
+  "type": "player_state",
+  "available": true,
+  "reason": null,
+  "version": 2,
+  "cards": [
+    { "id": "armour", "name": "Броня", "description": "Показатель Брони, зависящий от надетой одежды и экипировки. Снижает урон от вражеских атак.",
+      "value": 40, "color": "#FFEB04", "icon": "data:image/png;base64,…" },
+    { "id": "weapon1", "name": "Урон один", "description": "Полный урон оружия в этой ячейке. Складывается из навыка Атаки и базового урона самого оружия.",
+      "value": 18, "color": "#FFFFFF", "icon": "data:image/png;base64,…" },
+    { "id": "weapon2", "name": "Урон два", "description": "Полный урон оружия в этой ячейке. Складывается из навыка Атаки и базового урона самого оружия.",
+      "value": 30, "color": "#FFFFFF", "icon": "data:image/png;base64,…" }
+  ],
+  "stats": [
+    { "id": "attack", "name": "Атака", "description": "Повышает урон от любого физического оружия.",
+      "value": 30, "color": "#FF0000", "icon": "data:image/png;base64,…" }
+  ]
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `available` | bool | Whether the Character stats are readable |
+| `reason` | string or `null` | Reason for unavailability |
+| `version` | integer ≥ 0 | Snapshot version; increases only when availability/content changes |
+| `cards[]` | array of 3 | Armour, weapon 1, weapon 2 cards in that order |
+| `stats[]` | array of 8 | Skill stats in row-major order: attack, defence, lockpick, agility, lore, casting, charm, barter |
+| `cards[].id` / `stats[].id` | string | Stable identifier (`armour`, `weapon1`, `weapon2`, `attack`, `defence`, `lockpick`, `agility`, `lore`, `casting`, `charm`, `barter`) |
+| `name` / `description` | string | Localized name and description from `CharStatSlot.contextTitle` / `contextString` |
+| `value` | integer | Displayed value: `Stat.GetValue()` for armour/skills; equipped item's `ReturnStatValue()` for weapon cards |
+| `color` | string | `#RRGGBB` game value colour: `#FFEB04` (buffed), `#FF0000` (reduced), `#FFFFFF` (normal; always for weapons) |
+| `icon` | string or `null` | PNG data URL (`EmblemArmour`, `Icon*` static icons, equipped item `ReturnItemSprite()`, or `IconWeapons` fallback), `null` when unavailable |
+
+An unavailable snapshot carries `available: false`, `reason`, `version: 0` (or a safe integer) and
+empty `cards`/`stats` arrays.
 
 ### `assets_hello` — asset handshake (page → game)
 
@@ -573,7 +621,7 @@ group is in `have`. Dynamic state (`map_state`, `dd_state`) is still always sent
 **Repeated hello (page hot reload, DEBUG builds).** In DEBUG plugin builds, a second
 `assets_hello` on the same bridge connection (the WebView reloaded while the game link stayed
 open) makes the plugin forget its dynamic publish caches, so the next tick re-sends `dd_state`,
-`map_state`, `quest_state` and `inventory_state` to the new page. The static asset groups in `have` remain honored
+`map_state`, `quest_state`, `inventory_state` and `player_state` to the new page. The static asset groups in `have` remain honored
 and are not re-extracted or resent. Release builds compile this path out.
 
 **Grace period.** After connecting, the game waits 1500 ms for `assets_hello`. If it does not
@@ -609,6 +657,7 @@ the connection epoch changes (`ConnectionEpoch`), i.e. on every reconnect.
 | `card_asset` | Valid `card_asset` |
 | `quest_state` | Valid `quest_state` |
 | `inventory_state` | Valid `inventory_state` |
+| `player_state` | Valid `player_state` |
 
 `dd_state` checks: `seq` — a safe integer ≥ 0; `play` — bool; `quickSlots.version` — a safe
 integer; `slots` — an array of 6 elements; `activeIndex` — `null` or 0–5; `icon` — only
@@ -644,6 +693,13 @@ when `true`, `version` is a non-negative safe integer and `items` is an array of
 string `instanceId`/`itemId`/`name`/`description`/`rarity`, safe integer `amount`, optional
 boolean `stackable` (missing → `false`) and optional PNG data URL `icon` (empty/invalid → `null`).
 A missing `inventory_state` (older plugin) leaves the page's default unavailable snapshot.
+
+Player checks: `player_state` — `available` boolean; when `false`, optional string `reason` and
+optional non-negative safe integer `version` (else 0) are accepted with empty lists; when `true`,
+`version` is a non-negative safe integer, `cards` has exactly 3 records and `stats` exactly 8,
+each with non-empty string `id`, string `name`/`description`, safe integer `value`, string `color`
+matching `#RRGGBB` and optional PNG data URL `icon` (missing/invalid → `null`). A missing
+`player_state` leaves the page's default unavailable snapshot.
 
 The `cacheKey` field in `map_assets`/`journal_assets`/`card_assets` is optional: its absence or a
 non-string value is treated as `""` (older plugin), not as an error.

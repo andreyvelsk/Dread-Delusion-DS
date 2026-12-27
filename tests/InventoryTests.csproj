@@ -13,6 +13,7 @@
     <Compile Include="../src/protocol/StateSerializer.cs" Link="protocol/StateSerializer.cs" />
     <Compile Include="../src/game-adapter/DreadDelusionV1Reader.cs" Link="game-adapter/DreadDelusionV1Reader.cs" />
     <Compile Include="../src/game-adapter/InventorySnapshotProvider.cs" Link="game-adapter/InventorySnapshotProvider.cs" />
+    <Compile Include="../src/game-adapter/PlayerSnapshotProvider.cs" Link="game-adapter/PlayerSnapshotProvider.cs" />
     <Compile Include="../src/game-adapter/MapSpriteProvider.cs" Link="game-adapter/MapSpriteProvider.cs" />
     <Compile Include="../src/game-adapter/MapLandmarkProvider.cs" Link="game-adapter/MapLandmarkProvider.cs" />
     <Compile Include="../src/game-adapter/JournalSpriteProvider.cs" Link="game-adapter/JournalSpriteProvider.cs" />

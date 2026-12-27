@@ -91,9 +91,9 @@ selection unchanged.
 
 ## Page
 
-- [`index.html`](../packages/dreaddelusion/page/index.html) — three top tab buttons
-  (`inventory` with `backpack`, `resources` with `inventory`, `journal` with `quest`) and the
-  `#inventory` section: wide `#inventory-grid-panel` with the scrollable `#inventory-grid` and
+- [`index.html`](../packages/dreaddelusion/page/index.html) — four top tab buttons
+  (`inventory` with `backpack`, `resources` with `inventory`, `player` with `player`, `journal`
+  with `quest`) and the `#inventory` section: wide `#inventory-grid-panel` with the scrollable `#inventory-grid` and
   `#inventory-empty`, and the narrow `#inventory-detail-panel` with title, icon and description.
 - [`inventory-items-view.js`](../packages/dreaddelusion/page/inventory-items-view.js) —
   renders the 4-column card grid (the same `.item-card` border/active highlight/amount badge
@@ -102,7 +102,7 @@ selection unchanged.
   unavailable states show the item count / reason.
 - [`journal-view.js`](../packages/dreaddelusion/page/journal-view.js) — default tab is
   `inventory`; the sub-tab row is shown only on the Journal tab.
-- [`style.css`](../packages/dreaddelusion/page/style.css) — three tab windows, the two-column
+- [`style.css`](../packages/dreaddelusion/page/style.css) — four tab windows, the two-column
   inventory layout (left column wider than the right), 4-column card grid and detail column;
   panel colours come from the shared design tokens and the runtime `panel` sprite.
 - [`protocol.js`](../packages/dreaddelusion/page/protocol.js) /
@@ -116,7 +116,7 @@ selection unchanged.
   duplicate instance ids), fields/icons, unavailable cases, comparer, serializer, command
   parsing, `UseInventory` validation (index/version/identity, calls `UseItemFromInv` only when
   valid) and `PublishInventory` (version, reconnect, DEBUG hot-reload resend);
-  [`tests/JournalTests.cs`](../tests/JournalTests.cs) — three top-tab icons including
+  [`tests/JournalTests.cs`](../tests/JournalTests.cs) — four top-tab icons including
   `backpack`; [`tests/ReaderTests.cs`](../tests/ReaderTests.cs) — journal asset counts.
 - Page: [`preview/test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs) —
   `inventory_state` parsing, store replacement (dynamic, no onAssets), three-tab switching and

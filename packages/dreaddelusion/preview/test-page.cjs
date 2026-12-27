@@ -8,8 +8,8 @@ const context = { window: {}, console };
 context.window.devicePixelRatio = 1;
 context.window.Image = class { set src(value) { this._src = value; this.naturalWidth = 100; this.naturalHeight = 200; if (this.onload) this.onload(); } get src() { return this._src; } };
 vm.createContext(context);
-for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'inventory-view.js', 'quest-view.js', 'inventory-items-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
-const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDInventoryView, DDQuestView, DDInventoryItemsView, DDBridge } = context.window;
+for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'inventory-view.js', 'quest-view.js', 'inventory-items-view.js', 'player-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
+const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDInventoryView, DDQuestView, DDInventoryItemsView, DDPlayerView, DDBridge } = context.window;
 let latest;
 const store = DDStore.create(s => { latest = s; });
 let onMessage, onStatus;
@@ -18,7 +18,7 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready'];
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready'];
 lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); });
 assert.equal(latest.quests.available, true, 'sample ends on an active quest snapshot');
 assert.equal(latest.quests.quests.length, 2);
@@ -27,6 +27,12 @@ assert.equal(latest.inventory.available, true, 'sample ends on an available inve
 assert.equal(latest.inventory.version, 1);
 assert.equal(latest.inventory.items.length, 2);
 assert.equal(latest.inventory.items[0].instanceId, 'inv-wine');
+assert.equal(latest.player.available, true, 'sample ends on an available player snapshot');
+assert.equal(latest.player.version, 3);
+assert.equal(latest.player.cards.length, 3);
+assert.equal(latest.player.stats.length, 8);
+assert.equal(latest.player.cards[0].id, 'armour');
+assert.equal(latest.player.stats[0].id, 'attack');
 assert.equal(DDProtocol.parse('{').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":3,"type":"dd_state"}').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":1,"type":"unknown"}').kind, 'ignore');
@@ -255,7 +261,7 @@ assert.ok(deselectDraws.length >= 1, 'landmarks still drawn after deselect');
 assert.equal(deselectDraws[0][4], 150, 'deselected landmark back to normal size');
 assert.ok(!drawCalls.find(c => c[0] === 'fillText'), 'label hidden after deselect');
 // --- journal: protocol validation, store merging, frame + tab/subtab rendering, tab switching ---
-const journalAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'backpack'},{id:'inventory'},{id:'quest'}],subtabs:[{id:'subtab-active'},{id:'subtab-completed'},{id:'subtab-map'}]};
+const journalAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'backpack'},{id:'inventory'},{id:'player'},{id:'quest'}],subtabs:[{id:'subtab-active'},{id:'subtab-completed'},{id:'subtab-map'}]};
 const parsedJournalAssets = DDProtocol.parse(JSON.stringify(journalAssets));
 assert.equal(parsedJournalAssets.kind, 'journal_assets');
 assert.equal(parsedJournalAssets.subtabs.length, 3);
@@ -277,8 +283,10 @@ journalStore.message(JSON.stringify({v:1,type:'journal_asset',id:'inventory',ico
 journalStore.message(JSON.stringify(journalAssets));
 assert.equal(latest.journal.frameWidth, 413);
 assert.equal(latest.journal.frameHeight, 336);
-assert.equal(latest.journal.tabs.length, 3);
+assert.equal(latest.journal.tabs.length, 4);
 assert.equal(latest.journal.tabs[0].id, 'backpack');
+assert.equal(latest.journal.tabs[2].id, 'player');
+assert.equal(latest.journal.tabs[3].id, 'quest');
 assert.equal(latest.journal.subtabs.length, 3);
 assert.equal(latest.journal.subtabs[2].id, 'subtab-map');
 assert.equal(latest.journal.sprites.inventory, 'data:image/png;base64,iVBORw0KGgo=');
@@ -292,23 +300,26 @@ function fakeSubTabButton(subtab, icon) { const img = fakeImg(); const bg = fake
 const journalEl = fakeNode();
 const tabInventory = fakeTabButton('inventory', 'backpack');
 const tabResources = fakeTabButton('resources', 'inventory');
+const tabPlayer = fakeTabButton('player', 'player');
 const tabJournal = fakeTabButton('journal', 'quest');
 const subtabActive = fakeSubTabButton('active-quests', 'subtab-active');
 const subtabCompleted = fakeSubTabButton('completed-quests', 'subtab-completed');
 const subtabMap = fakeSubTabButton('map', 'subtab-map');
 const panelInventory = { id: 'inventory', hidden: false, style: {} };
 const panelResources = { id: 'resources', hidden: true, style: {} };
+const panelPlayer = { id: 'player', hidden: true, style: {} };
 const panelMap = { id: 'map', hidden: true };
 const panelQuests = { id: 'quests', hidden: true };
 const subtabBar = { id: 'journal-subtabs', hidden: true };
-const journalElements = { journal: journalEl, inventory: panelInventory, resources: panelResources, map: panelMap, quests: panelQuests, 'journal-subtabs': subtabBar };
+const journalElements = { journal: journalEl, inventory: panelInventory, resources: panelResources, player: panelPlayer, map: panelMap, quests: panelQuests, 'journal-subtabs': subtabBar };
 const prevGetById = context.document.getElementById;
 const prevQuerySelectorAll = context.document.querySelectorAll;
 context.document.getElementById = id => journalElements[id] || prevGetById(id);
-context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabInventory, tabResources, tabJournal] : sel === '.journal-subtab' ? [subtabActive, subtabCompleted, subtabMap] : prevQuerySelectorAll(sel);
+context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabInventory, tabResources, tabPlayer, tabJournal] : sel === '.journal-subtab' ? [subtabActive, subtabCompleted, subtabMap] : prevQuerySelectorAll(sel);
 const journalIcon = 'data:image/png;base64,iVBORw0KGgo=';
 const activeBackpackIcon = 'data:image/png;base64,QkFDS1BBQ0s=';
 const activeInventoryIcon = 'data:image/png;base64,QUNUSVZF';
+const activePlayerIcon = 'data:image/png;base64,UExBWUVS';
 const activeQuestIcon = 'data:image/png;base64,QUNRVUVTVA==';
 const resourcesPanelBg = 'data:image/png;base64,UEFORUw=';
 const subtabActiveIcon = 'data:image/png;base64,U1VB';
@@ -320,8 +331,8 @@ const subtabHighlightBg = 'data:image/png;base64,SExJR0g=';
 DDJournalView.render({
   frameWidth: 413, frameHeight: 336,
   sprites: {
-    frame: journalIcon, backpack: journalIcon, inventory: journalIcon, quest: journalIcon,
-    'backpack-active': activeBackpackIcon, 'inventory-active': activeInventoryIcon, 'quest-active': activeQuestIcon, panel: resourcesPanelBg,
+    frame: journalIcon, backpack: journalIcon, inventory: journalIcon, player: journalIcon, quest: journalIcon,
+    'backpack-active': activeBackpackIcon, 'inventory-active': activeInventoryIcon, 'player-active': activePlayerIcon, 'quest-active': activeQuestIcon, panel: resourcesPanelBg,
     'subtab-active': subtabActiveIcon, 'subtab-completed': subtabCompletedIcon, 'subtab-map': subtabMapIcon,
     'subtab-selected': subtabSelectedBg, 'subtab-highlight': subtabHighlightBg, row: subtabRowBg
   }
@@ -334,6 +345,7 @@ assert.equal(mapBox.style.backgroundImage, "url('" + resourcesPanelBg + "')", 'D
 assert.ok(mapBoxClasses.has('map-masked'), 'journal panel sprite enables the torn-edge mask');
 assert.equal(tabInventory._img.src, activeBackpackIcon, 'inventory tab uses the backpack active sprite');
 assert.equal(tabResources._img.src, journalIcon, 'inactive resources tab uses the neutral inventory sprite');
+assert.equal(tabPlayer._img.src, journalIcon, 'inactive player tab uses the neutral player sprite');
 assert.equal(tabJournal._img.src, journalIcon, 'inactive tab uses the neutral sprite');
 assert.ok(!tabInventory._cls.has('active-fallback'), 'active sprite needs no CSS brightness fallback');
 assert.equal(subtabActive._img.src, subtabActiveIcon);
@@ -341,10 +353,12 @@ assert.equal(subtabCompleted._img.src, subtabCompletedIcon);
 assert.equal(subtabMap._img.src, subtabMapIcon);
 assert.ok(tabInventory._cls.has('on'), 'inventory tab active by default');
 assert.ok(!tabResources._cls.has('on'), 'resources tab inactive by default');
+assert.ok(!tabPlayer._cls.has('on'), 'player tab inactive by default');
 assert.ok(!tabJournal._cls.has('on'), 'journal tab inactive by default');
 assert.equal(subtabBar.hidden, true, 'sub-tab row hidden on the inventory tab');
 assert.equal(panelInventory.hidden, false, 'inventory panel visible by default');
 assert.equal(panelResources.hidden, true, 'resources panel hidden by default');
+assert.equal(panelPlayer.hidden, true, 'player panel hidden by default');
 assert.equal(panelMap.hidden, true, 'map panel hidden by default');
 assert.equal(panelQuests.hidden, true, 'quests panel hidden by default');
 assert.ok(!journalEl.classList.contains('subtabs-open'), 'inventory tab uses the full content opening');
@@ -359,6 +373,7 @@ assert.equal(panelMap.hidden, false, 'default sub-tab is the map (as when the jo
 assert.equal(panelQuests.hidden, true);
 assert.equal(panelInventory.hidden, true);
 assert.equal(panelResources.hidden, true);
+assert.equal(panelPlayer.hidden, true);
 assert.ok(subtabMap._cls.has('on'), 'map sub-tab active by default');
 assert.ok(!subtabActive._cls.has('on'), 'active quests sub-tab inactive by default');
 assert.equal(subtabMap._bg.style.backgroundImage, "url('" + subtabHighlightBg + "')", 'selected sub-tab uses DarkPaperPanel_Highlight without an outer frame');
@@ -380,21 +395,40 @@ assert.equal(panelMap.hidden, true);
 assert.equal(panelQuests.hidden, true);
 assert.equal(panelResources.hidden, false);
 assert.equal(panelInventory.hidden, true);
+assert.equal(panelPlayer.hidden, true);
 assert.ok(!journalEl.classList.contains('subtabs-open'), 'resources tab uses the full content opening');
 assert.equal(tabResources._img.src, activeInventoryIcon);
 assert.equal(tabInventory._img.src, journalIcon);
+assert.equal(tabPlayer._img.src, journalIcon);
 assert.equal(tabJournal._img.src, journalIcon);
 DDJournalView.showTab('inventory');
 assert.ok(tabInventory._cls.has('on'));
 assert.equal(tabInventory._img.src, activeBackpackIcon);
 assert.equal(panelInventory.hidden, false);
 assert.equal(panelResources.hidden, true);
+assert.equal(panelPlayer.hidden, true);
 assert.equal(subtabBar.hidden, true);
 assert.ok(!journalEl.classList.contains('subtabs-open'), 'inventory tab uses the full content opening');
+// Player tab (third): shows its panel, hides the others and keeps the sub-tab row hidden.
+DDJournalView.showTab('player');
+assert.ok(tabPlayer._cls.has('on'), 'player tab active after switch');
+assert.ok(!tabInventory._cls.has('on'));
+assert.equal(tabPlayer._img.src, activePlayerIcon, 'player tab uses its active sprite');
+assert.equal(tabInventory._img.src, journalIcon, 'inventory returns to the neutral sprite');
+assert.equal(panelPlayer.hidden, false, 'player panel visible on the player tab');
+assert.equal(panelInventory.hidden, true);
+assert.equal(panelResources.hidden, true);
+assert.equal(panelMap.hidden, true, 'map stays hidden on the player tab');
+assert.equal(panelQuests.hidden, true, 'quests stay hidden on the player tab');
+assert.equal(subtabBar.hidden, true, 'sub-tab row hidden on the player tab');
+assert.ok(!journalEl.classList.contains('subtabs-open'), 'player tab uses the full content opening');
+DDJournalView.showTab('inventory');
+assert.equal(panelPlayer.hidden, true, 'leaving the player tab hides its panel');
+assert.equal(panelInventory.hidden, false);
 // Older plugins without active sprites fall back to the neutral sprite with a CSS brightness mark.
 DDJournalView.render({
   frameWidth: 413, frameHeight: 336,
-  sprites: { frame: journalIcon, backpack: journalIcon, inventory: journalIcon, quest: journalIcon, panel: resourcesPanelBg }
+  sprites: { frame: journalIcon, backpack: journalIcon, inventory: journalIcon, player: journalIcon, quest: journalIcon, panel: resourcesPanelBg }
 });
 assert.equal(tabInventory._img.src, journalIcon);
 assert.ok(tabInventory._cls.has('active-fallback'), 'missing active sprite uses the CSS fallback');
@@ -414,7 +448,7 @@ DDJournalView.showTab('journal');
 DDJournalView.showSubTab('active-quests');
 // Localized section captions: the plugin's labels are merged into the journal and rendered into
 // #spell-caption / #item-caption; empty strings fall back to the English constants.
-const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'backpack'},{id:'inventory'},{id:'quest'}],subtabs:[],labels:{spells:'Spells',usables:'Usables'}};
+const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'backpack'},{id:'inventory'},{id:'player'},{id:'quest'}],subtabs:[],labels:{spells:'Spells',usables:'Usables'}};
 const labelsStore = DDStore.create(s => { latest = s; });
 labelsStore.bridgeStatus('connected');
 labelsStore.message(JSON.stringify(labelsAssets));
@@ -1648,7 +1682,8 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   const invCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
   assert.match(invCss, /\.journal-tab\[data-tab="inventory"\]\s*\{\s*left:\s*17\.68%;\s*width:\s*16\.71%;/);
   assert.match(invCss, /\.journal-tab\[data-tab="resources"\]\s*\{\s*left:\s*34\.87%;\s*width:\s*16\.95%;/);
-  assert.match(invCss, /\.journal-tab\[data-tab="journal"\]\s*\{\s*left:\s*52\.30%;\s*width:\s*16\.46%;/);
+  assert.match(invCss, /\.journal-tab\[data-tab="player"\]\s*\{\s*left:\s*52\.30%;\s*width:\s*16\.46%;/);
+  assert.match(invCss, /\.journal-tab\[data-tab="journal"\]\s*\{\s*left:\s*69\.49%;\s*width:\s*16\.46%;/);
   assert.match(invCss, /#inventory\s*\{[^}]*position:\s*relative/);
   assert.match(invCss, /\.inventory-layout\s*\{[^}]*display:\s*flex[^}]*gap:\s*1\.4%[^}]*height:\s*100%[^}]*min-height:\s*0/);
   assert.match(invCss, /\.inventory-grid-panel\s*\{[^}]*flex:\s*0\s+0\s+(\d+)%/);
@@ -1663,12 +1698,436 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.match(invCss, /\.inventory-detail-desc\s*\{[^}]*overflow-y:\s*auto[^}]*white-space:\s*pre-wrap/);
   assert.ok(!/\.inventory-grid-panel[^{]*\{[^}]*border/.test(invCss), 'inventory panels add no css border');
 }
+// --- player_state: protocol validation, store merge, Character stats (Player) view, CSS ---
+{
+  const playerIconA = 'data:image/png;base64,UEwx';
+  const playerIconB = 'data:image/png;base64,UEwy';
+  const playerIconC = 'data:image/png;base64,UEwz';
+  const makePlayerItem = (id, name, description, value, color, icon) => ({ id, name, description, value, color, icon });
+  const playerCards = [
+    makePlayerItem('armour', '<#FF251A>Armour</color>', 'Reduces <color=#12AB34>damage</color>.<br>[[Heavy armour]] helps.', 40, '#FFEB04', playerIconA),
+    makePlayerItem('weapon1', 'Weapon one', 'Right hand damage.', 18, '#FFFFFF', playerIconB),
+    makePlayerItem('weapon2', 'Weapon two', 'Left hand damage.', 30, '#FFFFFF', null)
+  ];
+  const playerStatIds = ['attack', 'defence', 'lockpick', 'agility', 'lore', 'casting', 'charm', 'barter'];
+  const playerStatNames = ['Attack', 'Defence', 'Lockpick', 'Agility', 'Lore', 'Casting', 'Charm', 'Barter'];
+  const playerStats = playerStatIds.map((id, i) => makePlayerItem(id, playerStatNames[i], 'Description ' + playerStatNames[i] + ' with [[highlight]].', i + 1, i === 0 ? '#FF0000' : '#FFFF54', i === 0 ? playerIconC : null));
+  const playerMessage = { v: 1, type: 'player_state', available: true, reason: null, version: 3, cards: playerCards, stats: playerStats };
+  const parsedPlayer = DDProtocol.parse(JSON.stringify(playerMessage));
+  assert.equal(parsedPlayer.kind, 'player_state');
+  assert.equal(parsedPlayer.available, true);
+  assert.equal(parsedPlayer.reason, '');
+  assert.equal(parsedPlayer.version, 3);
+  assert.equal(parsedPlayer.cards.length, 3);
+  assert.equal(parsedPlayer.stats.length, 8);
+  assert.equal(parsedPlayer.cards[0].id, 'armour');
+  assert.equal(parsedPlayer.cards[0].name, '<#FF251A>Armour</color>');
+  assert.equal(parsedPlayer.cards[0].value, 40);
+  assert.equal(parsedPlayer.cards[0].color, '#FFEB04');
+  assert.equal(parsedPlayer.cards[0].icon, playerIconA);
+  assert.equal(parsedPlayer.cards[2].icon, null, 'null icon stays null');
+  assert.equal(parsedPlayer.stats[0].id, 'attack');
+  assert.equal(parsedPlayer.stats[7].id, 'barter');
+  assert.equal(parsedPlayer.stats[0].icon, playerIconC);
+  assert.equal(parsedPlayer.stats[1].icon, null);
+  // Missing/invalid icons normalize to null (like inventory_state); colours accept either case.
+  const playerMissingIcon = JSON.parse(JSON.stringify(playerMessage));
+  delete playerMissingIcon.stats[1].icon;
+  assert.equal(DDProtocol.parse(JSON.stringify(playerMissingIcon)).stats[1].icon, null, 'missing icon normalizes to null');
+  const playerBadIcon = JSON.parse(JSON.stringify(playerMessage));
+  playerBadIcon.cards[0].icon = 'https://example.com/x.png';
+  const parsedPlayerBadIcon = DDProtocol.parse(JSON.stringify(playerBadIcon));
+  assert.equal(parsedPlayerBadIcon.kind, 'player_state');
+  assert.equal(parsedPlayerBadIcon.cards[0].icon, null, 'invalid icon normalizes to null');
+  const playerLowerColor = JSON.parse(JSON.stringify(playerMessage));
+  playerLowerColor.cards[0].color = '#ffeb04';
+  assert.equal(DDProtocol.parse(JSON.stringify(playerLowerColor)).cards[0].color, '#ffeb04');
+  // Unavailable snapshot: reason, optional version (defaults to 0), cards/stats ignored.
+  const parsedPlayerUnavailable = DDProtocol.parse(JSON.stringify({ v: 1, type: 'player_state', available: false, reason: 'Player stats unavailable', version: 2, cards: [{ broken: true }], stats: 'nope' }));
+  assert.equal(parsedPlayerUnavailable.kind, 'player_state');
+  assert.equal(parsedPlayerUnavailable.available, false);
+  assert.equal(parsedPlayerUnavailable.reason, 'Player stats unavailable');
+  assert.equal(parsedPlayerUnavailable.version, 2);
+  assert.equal(parsedPlayerUnavailable.cards.length, 0);
+  assert.equal(parsedPlayerUnavailable.stats.length, 0);
+  const parsedPlayerUnavailableNoVersion = DDProtocol.parse(JSON.stringify({ v: 1, type: 'player_state', available: false }));
+  assert.equal(parsedPlayerUnavailableNoVersion.kind, 'player_state');
+  assert.equal(parsedPlayerUnavailableNoVersion.version, 0);
+  assert.equal(parsedPlayerUnavailableNoVersion.reason, '');
+  assert.equal(DDProtocol.parse(JSON.stringify({ v: 1, type: 'player_state', available: false, version: -1 })).kind, 'error');
+  assert.equal(DDProtocol.parse(JSON.stringify({ v: 1, type: 'player_state', available: false, version: 1.5 })).kind, 'error');
+  // Strict validation: malformed messages, shapes, items, values and colours are protocol errors.
+  const playerParse = overrides => DDProtocol.parse(JSON.stringify(Object.assign({ v: 1, type: 'player_state', available: true, version: 1, cards: playerCards, stats: playerStats }, overrides)));
+  assert.equal(playerParse({}).kind, 'player_state');
+  assert.equal(DDProtocol.parse(JSON.stringify({ v: 1, type: 'player_state' })).kind, 'error');
+  assert.equal(DDProtocol.parse(JSON.stringify({ v: 1, type: 'player_state', available: true, version: 1, cards: [], stats: [] })).kind, 'error', 'available requires 3 cards and 8 stats');
+  assert.equal(playerParse({ available: 'yes' }).kind, 'error');
+  assert.equal(playerParse({ available: 1 }).kind, 'error');
+  assert.equal(playerParse({ version: 1.5 }).kind, 'error');
+  assert.equal(playerParse({ version: -1 }).kind, 'error');
+  assert.equal(playerParse({ version: '1' }).kind, 'error');
+  assert.equal(playerParse({ version: undefined }).kind, 'error');
+  assert.equal(playerParse({ cards: playerCards.slice(0, 2) }).kind, 'error', 'cards must have exactly 3 entries');
+  assert.equal(playerParse({ cards: playerCards.concat(playerCards[0]) }).kind, 'error');
+  assert.equal(playerParse({ stats: playerStats.slice(0, 7) }).kind, 'error', 'stats must have exactly 8 entries');
+  assert.equal(playerParse({ stats: playerStats.concat(playerStats[0]) }).kind, 'error');
+  assert.equal(playerParse({ cards: {} }).kind, 'error');
+  assert.equal(playerParse({ stats: undefined }).kind, 'error');
+  assert.equal(playerParse({ cards: [null, playerCards[1], playerCards[2]] }).kind, 'error');
+  const badPlayerItem = (target, overrides) => {
+    const msg = JSON.parse(JSON.stringify(playerMessage));
+    Object.assign(msg[target][0], overrides);
+    return DDProtocol.parse(JSON.stringify(msg)).kind;
+  };
+  assert.equal(badPlayerItem('cards', { id: '' }), 'error');
+  assert.equal(badPlayerItem('cards', { id: 1 }), 'error');
+  assert.equal(badPlayerItem('cards', { name: null }), 'error');
+  assert.equal(badPlayerItem('cards', { description: 1 }), 'error');
+  assert.equal(badPlayerItem('cards', { value: 1.5 }), 'error');
+  assert.equal(badPlayerItem('cards', { value: '40' }), 'error');
+  assert.equal(badPlayerItem('cards', { color: 'FFEB04' }), 'error');
+  assert.equal(badPlayerItem('cards', { color: '#FFF' }), 'error');
+  assert.equal(badPlayerItem('cards', { color: '#GGGGGG' }), 'error');
+  assert.equal(badPlayerItem('cards', { color: null }), 'error');
+  assert.equal(badPlayerItem('stats', { value: 1.5 }), 'error');
+  assert.equal(badPlayerItem('stats', { color: 'red' }), 'error');
+  // Store: default unavailable, replace as a whole, status intact, not a cached asset, survives
+  // status/bridge/hydrate changes like quests/inventory.
+  const playerStore = DDStore.create(s => { latest = s; });
+  let playerAssetsCalls = 0;
+  playerStore.onAssets(() => { playerAssetsCalls++; });
+  playerStore.bridgeStatus('connected');
+  assert.equal(latest.player.available, false);
+  assert.equal(latest.player.reason, '');
+  assert.equal(latest.player.version, 0);
+  assert.equal(latest.player.cards.length, 0);
+  assert.equal(latest.player.stats.length, 0);
+  playerStore.message(JSON.stringify({ v: 1, type: 'dd_state', seq: 1, play: true, quickSlots: { available: true, version: 1, activeIndex: 0, slots: [null, null, null, null, null, null] } }));
+  assert.equal(latest.status, 'ready');
+  playerAssetsCalls = 0;
+  playerStore.message(JSON.stringify(playerMessage));
+  assert.equal(latest.player.available, true);
+  assert.equal(latest.player.version, 3);
+  assert.equal(latest.player.cards.length, 3);
+  assert.equal(latest.player.stats.length, 8);
+  assert.equal(latest.player.cards[0].id, 'armour');
+  assert.equal(latest.player.stats[7].id, 'barter');
+  assert.equal(playerAssetsCalls, 0, 'player_state is dynamic state, not a cached asset');
+  assert.equal(latest.status, 'ready', 'player_state does not change status');
+  assert.ok(!('player' in playerStore.assetsSnapshot().groups), 'player is not persisted as static assets');
+  assert.ok(!Array.from(playerStore.cacheHave()).includes('player'));
+  const replacementPlayer = JSON.parse(JSON.stringify(playerMessage));
+  replacementPlayer.version = 4;
+  replacementPlayer.cards[0].value = 55;
+  replacementPlayer.stats[0].value = 99;
+  playerStore.message(JSON.stringify(replacementPlayer));
+  assert.equal(latest.player.version, 4);
+  assert.equal(latest.player.cards[0].value, 55, 'a new player_state replaces the cards');
+  assert.equal(latest.player.stats[0].value, 99, 'a new player_state replaces the stats');
+  playerStore.message(JSON.stringify({ v: 1, type: 'dd_status', status: 'unavailable', reason: 'Game data unavailable' }));
+  assert.equal(latest.status, 'unavailable');
+  assert.equal(latest.player.cards.length, 3, 'status change keeps the player snapshot');
+  playerStore.bridgeStatus('waiting');
+  assert.equal(latest.player.available, true, 'disconnecting keeps the player snapshot');
+  assert.equal(latest.player.cards[0].value, 55);
+  playerStore.bridgeStatus('connected');
+  assert.equal(latest.status, 'loading');
+  assert.equal(latest.player.stats.length, 8);
+  playerStore.hydrate({ cacheKey: 'k', groups: { map: { width: 1, height: 1, sprites: {} } } });
+  assert.equal(latest.player.cards[0].value, 55, 'hydrate keeps the player snapshot');
+  assert.ok(!('player' in playerStore.assetsSnapshot().groups));
+  playerStore.message(JSON.stringify({ v: 1, type: 'player_state', available: false, reason: 'Player stats unavailable', version: 5 }));
+  assert.equal(latest.player.available, false);
+  assert.equal(latest.player.reason, 'Player stats unavailable');
+  assert.equal(latest.player.version, 5);
+  assert.equal(latest.player.cards.length, 0);
+  assert.equal(latest.player.stats.length, 0);
+  playerStore.message(JSON.stringify({ v: 1, type: 'player_state', available: false }));
+  assert.equal(latest.player.reason, '', 'missing unavailable reason normalizes to empty');
+
+  // Parser / plainText for the TMP subset + [[...]] highlights.
+  const playerTokens = input => Array.from(DDPlayerView.parseMarkup(input), token => token.br ? { br: true } : (token.color ? { text: token.text, color: token.color } : { text: token.text }));
+  assert.deepEqual(playerTokens('a[[note]]b<br><#FF0000>red</color><color=#00ff00>green</color>'), [
+    { text: 'a' }, { text: 'note', color: 'FF251A' }, { text: 'b' }, { br: true },
+    { text: 'red', color: 'FF0000' }, { text: 'green', color: '00FF00' }
+  ]);
+  assert.deepEqual(playerTokens('<b>bold</b><img src=x>safe'), [{ text: 'boldsafe' }]);
+  assert.deepEqual(playerTokens('unclosed [[ stays'), [{ text: 'unclosed [[ stays' }]);
+  assert.equal(DDPlayerView.plainText('Line<br>[[Marked]] <#FF0000>red</color>'), 'Line Marked red');
+  assert.equal(DDPlayerView.plainText(undefined), '');
+
+  // Dedicated fake DOM for the Player tab.
+  function makePlayerEl(tagName) {
+    const el = {
+      tagName: String(tagName).toUpperCase(),
+      children: [],
+      style: {},
+      dataset: {},
+      attributes: {},
+      className: '',
+      textContent: '',
+      hidden: false,
+      type: '',
+      title: '',
+      src: '',
+      alt: '',
+      setAttribute(name, value) { this.attributes[name] = String(value); },
+      getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null; },
+      append(...nodes) { for (const node of nodes) this.children.push(node); },
+      replaceChildren(...nodes) { this.children = nodes.slice(); },
+      querySelectorAll() { return []; },
+      querySelector() { return null; }
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return ''; },
+      set() { throw new Error('player view must not use innerHTML'); }
+    });
+    return el;
+  }
+  const playerEls = {
+    'player-list-panel': makePlayerEl('div'),
+    'player-detail-panel': makePlayerEl('div'),
+    'player-cards': makePlayerEl('div'),
+    'player-stats': makePlayerEl('div'),
+    'player-list': makePlayerEl('div'),
+    'player-empty': makePlayerEl('p'),
+    'player-detail-title': makePlayerEl('h2'),
+    'player-detail-icon': makePlayerEl('img'),
+    'player-detail-desc': makePlayerEl('div')
+  };
+  playerEls['player-empty'].hidden = true;
+  playerEls['player-detail-panel'].hidden = true;
+  const playerPreviousDocument = context.document;
+  context.document = {
+    getElementById: id => playerEls[id] || null,
+    createElement: tag => makePlayerEl(tag),
+    querySelectorAll: () => [],
+    querySelector: () => null
+  };
+  const playerListPanel = playerEls['player-list-panel'];
+  const playerDetailPanel = playerEls['player-detail-panel'];
+  const playerCardsEl = playerEls['player-cards'];
+  const playerStatsEl = playerEls['player-stats'];
+  const playerListEl = playerEls['player-list'];
+  const playerEmptyEl = playerEls['player-empty'];
+  const playerDetailTitle = playerEls['player-detail-title'];
+  const playerDetailIcon = playerEls['player-detail-icon'];
+  const playerDetailDesc = playerEls['player-detail-desc'];
+  const playerSprites = {
+    panel: 'data:image/png;base64,UEFORUw=',
+    highlight: 'data:image/png;base64,SElHSExJR0hU',
+    'title-bar': 'data:image/png;base64,VElUTEVCSA=='
+  };
+  const playerJournal = { sprites: playerSprites };
+  const playerState = { available: true, reason: '', version: 3, cards: playerCards, stats: playerStats };
+  let playerScrollTop = 0;
+  const playerScrollWrites = [];
+  Object.defineProperty(playerListEl, 'scrollTop', {
+    configurable: true,
+    get() { return playerScrollTop; },
+    set(value) { playerScrollWrites.push(value); playerScrollTop = value; }
+  });
+
+  // Unavailable/waiting/empty states show a clear message and hide the list/detail.
+  DDPlayerView.render({ available: false, reason: '', version: 0, cards: [], stats: [] }, null);
+  assert.equal(playerEmptyEl.hidden, false);
+  assert.equal(playerEmptyEl.textContent, 'Player stats unavailable');
+  assert.equal(playerListEl.hidden, true);
+  assert.equal(playerCardsEl.hidden, true);
+  assert.equal(playerStatsEl.hidden, true);
+  assert.equal(playerCardsEl.children.length, 0);
+  assert.equal(playerStatsEl.children.length, 0);
+  assert.equal(playerDetailPanel.hidden, true);
+  DDPlayerView.render({ available: false, reason: 'Player stats unavailable', version: 0, cards: [], stats: [] }, null);
+  assert.equal(playerEmptyEl.textContent, 'Player stats unavailable');
+  DDPlayerView.render({ available: false, reason: 'Character unavailable', version: 0, cards: [], stats: [] }, null);
+  assert.equal(playerEmptyEl.textContent, 'Character unavailable');
+  DDPlayerView.render(null, null);
+  assert.equal(playerEmptyEl.textContent, 'Player stats unavailable');
+  DDPlayerView.render({ available: true, reason: '', version: 0, cards: [], stats: [] }, null);
+  assert.equal(playerEmptyEl.hidden, false);
+  assert.equal(playerEmptyEl.textContent, 'No stats');
+  assert.equal(playerListEl.hidden, true);
+  assert.equal(playerDetailPanel.hidden, true);
+
+  // Available: 3 cards + 8 stats, icon + value only, snapshot colours, sprites, default selection.
+  DDPlayerView.render(playerState, playerJournal);
+  assert.equal(playerEmptyEl.hidden, true);
+  assert.equal(playerListEl.hidden, false);
+  assert.equal(playerCardsEl.hidden, false);
+  assert.equal(playerStatsEl.hidden, false);
+  assert.equal(playerDetailPanel.hidden, false);
+  assert.equal(playerListPanel.style.backgroundImage, "url('" + playerSprites.panel + "')", 'left panel uses the common paper sprite');
+  assert.equal(playerDetailPanel.style.backgroundImage, "url('" + playerSprites.panel + "')", 'right panel uses the common paper sprite');
+  const playerCardCells = playerCardsEl.children;
+  const playerStatCells = playerStatsEl.children;
+  assert.equal(playerCardCells.length, 3, 'three top cards');
+  assert.equal(playerStatCells.length, 8, 'eight stat tiles');
+  const allPlayerCells = playerCardCells.concat(playerStatCells);
+  assert.equal(allPlayerCells.length, 11);
+  assert.equal(playerCardCells[0].type, 'button');
+  assert.equal(playerCardCells[0].className, 'player-cell player-card active', 'first card (armour) selected by default');
+  assert.equal(playerCardCells[0].getAttribute('role'), 'option');
+  assert.equal(playerCardCells[0].getAttribute('aria-selected'), 'true');
+  assert.equal(playerCardCells[1].className, 'player-cell player-card');
+  assert.equal(playerCardCells[1].getAttribute('aria-selected'), 'false');
+  assert.equal(playerStatCells[0].className, 'player-cell player-stat');
+  assert.equal(playerStatCells[0].dataset.id, 'attack');
+  assert.equal(playerStatCells[7].dataset.id, 'barter');
+  for (const cell of allPlayerCells) {
+    assert.equal(cell.style.backgroundImage, "url('" + playerSprites.highlight + "')", 'cells use the journal highlight border sprite');
+    const valueEl = cell.children.find(child => child.className === 'player-value');
+    assert.ok(valueEl, 'every cell has a value number');
+    assert.equal(valueEl.style.backgroundImage, undefined, 'value number has no box sprite behind it');
+    assert.deepEqual(cell.children.filter(child => child.tagName !== 'IMG').map(child => child.textContent), [valueEl.textContent], 'cell text is only the value number');
+  }
+  assert.equal(playerCardCells[0].children[1].textContent, '40');
+  assert.equal(playerCardCells[0].children.length, 2, 'icon + value only');
+  assert.equal(playerCardCells[0].children[0].tagName, 'IMG');
+  assert.equal(playerCardCells[0].children[0].className, 'player-icon');
+  assert.equal(playerCardCells[0].children[0].src, playerIconA);
+  assert.equal(playerCardCells[0].children[1].className, 'player-value');
+  assert.equal(playerCardCells[2].children.length, 1, 'card without icon shows only its value');
+  const visibleListText = allPlayerCells.map(cell => cell.children.map(child => child.textContent).join('')).join(' ');
+  assert.ok(!/Armour|Weapon|Attack|Defence|Barter/.test(visibleListText), 'no visible names/labels in the list');
+  assert.equal(playerCardCells[0].children[1].style.color, '#FFEB04', 'armour value uses the snapshot yellow');
+  assert.equal(playerCardCells[1].children[1].style.color, '#FFFFFF', 'weapon value uses the snapshot white');
+  assert.equal(playerStatCells[0].children.find(child => child.className === 'player-value').style.color, '#FF0000', 'attack value uses the snapshot red');
+  assert.equal(playerStatCells[1].children.find(child => child.className === 'player-value').style.color, '#FFFF54', 'defence value uses the snapshot colour');
+  // Detail panel: localized name as plain title, icon and parsed description.
+  assert.equal(playerDetailTitle.textContent, 'Armour', 'title markup stripped to plain text');
+  assert.equal(playerDetailIcon.src, playerIconA);
+  assert.equal(playerDetailIcon.hidden, false);
+  assert.equal(playerDetailDesc.children.length, 6);
+  assert.equal(playerDetailDesc.children[0].textContent, 'Reduces ');
+  assert.equal(playerDetailDesc.children[1].textContent, 'damage');
+  assert.equal(playerDetailDesc.children[1].style.color, '#12AB34');
+  assert.equal(playerDetailDesc.children[2].textContent, '.');
+  assert.equal(playerDetailDesc.children[3].tagName, 'BR');
+  assert.equal(playerDetailDesc.children[4].className, 'quest-mark');
+  assert.equal(playerDetailDesc.children[4].textContent, 'Heavy armour');
+  assert.equal(playerDetailDesc.children[5].textContent, ' helps.');
+  // Unchanged snapshot keeps the cell nodes and selection.
+  const keptPlayerCells = allPlayerCells.slice();
+  DDPlayerView.render(playerState, playerJournal);
+  assert.ok(playerCardsEl.children.every((cell, i) => cell === playerCardCells[i]), 'unchanged snapshot keeps card nodes');
+  assert.ok(playerStatsEl.children.every((cell, i) => cell === playerStatCells[i]), 'unchanged snapshot keeps stat nodes');
+  assert.equal(playerCardCells[0].className, 'player-cell player-card active');
+  // Tap a stat: selection + detail update locally, no list rebuild, no scroll write, no command.
+  let playerMouseDefaultPrevented = false;
+  playerStatCells[0].onmousedown({ preventDefault() { playerMouseDefaultPrevented = true; } });
+  assert.equal(playerMouseDefaultPrevented, true, 'cell mousedown prevents focus scrolling');
+  playerScrollWrites.length = 0;
+  playerStatCells[0].onclick();
+  assert.ok(playerCardsEl.children.every((cell, i) => cell === keptPlayerCells[i]), 'selecting a stat does not rebuild cards');
+  assert.ok(playerStatsEl.children.every((cell, i) => cell === keptPlayerCells[3 + i]), 'selecting a stat does not rebuild stats');
+  assert.deepEqual(playerScrollWrites, [], 'selecting does not touch scrollTop');
+  assert.equal(playerCardCells[0].className, 'player-cell player-card');
+  assert.equal(playerCardCells[0].getAttribute('aria-selected'), 'false');
+  assert.equal(playerStatCells[0].className, 'player-cell player-stat active');
+  assert.equal(playerStatCells[0].getAttribute('aria-selected'), 'true');
+  assert.equal(playerDetailTitle.textContent, 'Attack');
+  assert.equal(playerDetailIcon.src, playerIconC);
+  assert.ok(playerDetailDesc.children.some(child => child.className === 'quest-mark' && child.textContent === 'highlight'));
+  // Tap a stat without an icon: icon hidden; tap armour back: icon returns.
+  playerStatCells[1].onclick();
+  assert.equal(playerStatCells[0].className, 'player-cell player-stat');
+  assert.equal(playerStatCells[1].className, 'player-cell player-stat active');
+  assert.equal(playerDetailTitle.textContent, 'Defence');
+  assert.equal(playerDetailIcon.hidden, true);
+  assert.equal(playerDetailIcon.src, '');
+  playerCardCells[0].onclick();
+  assert.equal(playerCardCells[0].className, 'player-cell player-card active');
+  assert.equal(playerDetailTitle.textContent, 'Armour');
+  assert.equal(playerDetailIcon.src, playerIconA);
+  assert.equal(playerDetailIcon.hidden, false);
+  // Selection is preserved by id across a data refresh (nodes rebuild only for changed data).
+  playerStatCells[0].onclick();
+  assert.equal(playerDetailTitle.textContent, 'Attack');
+  const refreshedPlayer = JSON.parse(JSON.stringify(playerState));
+  refreshedPlayer.version = 4;
+  refreshedPlayer.stats[0].value = 31;
+  DDPlayerView.render(refreshedPlayer, playerJournal);
+  assert.notEqual(playerStatsEl.children[0], playerStatCells[0], 'changed snapshot rebuilds cells');
+  assert.equal(playerStatsEl.children[0].className, 'player-cell player-stat active', 'selection stays on the same id across refresh');
+  assert.equal(playerStatsEl.children[0].children.find(child => child.className === 'player-value').textContent, '31');
+  assert.equal(playerCardsEl.children[0].className, 'player-cell player-card');
+  assert.equal(playerDetailTitle.textContent, 'Attack');
+  // Selection follows the id when the list order changes.
+  const reorderedStats = [playerStats[7], playerStats[0], playerStats[1], playerStats[2], playerStats[3], playerStats[4], playerStats[5], playerStats[6]];
+  DDPlayerView.render({ available: true, reason: '', version: 5, cards: playerCards, stats: reorderedStats }, playerJournal);
+  const attackCell = playerStatsEl.children.find(cell => cell.dataset.id === 'attack');
+  assert.ok(attackCell, 'attack still present after reorder');
+  assert.equal(attackCell.className, 'player-cell player-stat active', 'selection follows the id across reorder');
+  assert.equal(playerDetailTitle.textContent, 'Attack');
+  // If the selected id disappears, the current index is kept when still in range.
+  const renamedStats = reorderedStats.map((item, i) => i === 1 ? Object.assign({}, item, { id: 'newskill', name: 'New Skill' }) : item);
+  DDPlayerView.render({ available: true, reason: '', version: 6, cards: playerCards, stats: renamedStats }, playerJournal);
+  assert.equal(playerStatsEl.children[1].dataset.id, 'newskill');
+  assert.equal(playerStatsEl.children[1].className, 'player-cell player-stat active', 'missing id keeps the current index');
+  assert.equal(playerDetailTitle.textContent, 'New Skill');
+  // Out-of-range selection falls back to the first item (armour).
+  DDPlayerView.render({ available: true, reason: '', version: 7, cards: playerCards, stats: [] }, playerJournal);
+  assert.equal(playerCardsEl.children.length, 3);
+  assert.equal(playerStatsEl.children.length, 0);
+  assert.equal(playerCardsEl.children[0].className, 'player-cell player-card active', 'out-of-range selection falls back to the first item');
+  assert.equal(playerDetailTitle.textContent, 'Armour');
+  // Invalid colour in a view snapshot leaves the value box on the CSS fallback token.
+  const badColorCards = [Object.assign({}, playerCards[0], { color: 'not-a-colour' }), playerCards[1], playerCards[2]];
+  DDPlayerView.render({ available: true, reason: '', version: 8, cards: badColorCards, stats: [] }, playerJournal);
+  assert.equal(playerCardsEl.children[0].children.find(child => child.className === 'player-value').style.color, undefined, 'invalid colour leaves the token fallback');
+  // Missing journal clears the panel backgrounds and cell border sprite.
+  DDPlayerView.render({ available: true, reason: '', version: 9, cards: playerCards, stats: playerStats }, null);
+  assert.equal(playerListPanel.style.backgroundImage, '', 'missing journal clears the left panel background');
+  assert.equal(playerDetailPanel.style.backgroundImage, '', 'missing journal clears the right panel background');
+  assert.equal(playerCardsEl.children[0].style.backgroundImage, undefined, 'missing highlight leaves cells without a background');
+  context.document = playerPreviousDocument;
+
+  // HTML shape: top tab order Inventory -> Resources -> Player -> Journal; player section; script.
+  const playerHtml = fs.readFileSync(path.join(page, 'index.html'), 'utf8');
+  const playerTabOrder = Array.from(playerHtml.matchAll(/class="journal-tab[^"]*"[^>]*data-tab="([^"]+)"/g), match => match[1]);
+  assert.deepEqual(playerTabOrder, ['inventory', 'resources', 'player', 'journal'], 'four top tabs with Player third and Journal fourth');
+  assert.match(playerHtml, /data-tab="player"\s+data-icon="player"/, 'player tab uses the skull/player icon sprite id');
+  assert.match(playerHtml, /<section id="player" class="tab" hidden>/, 'player section exists hidden by default');
+  assert.match(playerHtml, /id="journal-subtabs"/, 'journal sub-tab row remains for the journal tab only');
+  assert.ok(playerHtml.indexOf('<script defer src="player-view.js"></script>') > 0, 'player-view.js is included');
+  assert.ok(playerHtml.indexOf('player-view.js') < playerHtml.indexOf('bridge-client.js'), 'player-view.js loads before bridge-client.js');
+  assert.ok(playerHtml.indexOf('player-view.js') < playerHtml.indexOf('src="app.js"'), 'player-view.js loads before app.js');
+  const playerAppJs = fs.readFileSync(path.join(page, 'app.js'), 'utf8');
+  assert.match(playerAppJs, /DDPlayerView\.render\(state\.player, state\.journal\)/, 'app wires the player view into the store callback');
+  assert.match(playerAppJs, /DDPlayerView\.render\(\{ available: false, reason: "", version: 0, cards: \[\], stats: \[\] \}, null\)/, 'app renders the initial waiting player state');
+
+  // CSS: 4 tab positions, flex panels, grid 3/2 columns, detail/value styles, active highlight, no borders.
+  const playerCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
+  assert.match(playerCss, /\.journal-tab\[data-tab="inventory"\]\s*\{\s*left:\s*17\.68%;\s*width:\s*16\.71%;/);
+  assert.match(playerCss, /\.journal-tab\[data-tab="resources"\]\s*\{\s*left:\s*34\.87%;\s*width:\s*16\.95%;/);
+  assert.match(playerCss, /\.journal-tab\[data-tab="player"\]\s*\{\s*left:\s*52\.30%;\s*width:\s*16\.46%;/);
+  assert.match(playerCss, /\.journal-tab\[data-tab="journal"\]\s*\{\s*left:\s*69\.49%;\s*width:\s*16\.46%;/);
+  assert.match(playerCss, /#player\s*\{[^}]*position:\s*relative/);
+  assert.match(playerCss, /\.player-layout\s*\{[^}]*display:\s*flex[^}]*gap:\s*1\.4%[^}]*height:\s*100%[^}]*min-height:\s*0/);
+  assert.match(playerCss, /\.player-list-panel,\s*\.player-detail-panel\s*\{[^}]*position:\s*relative[^}]*background-color:\s*var\(--quest-panel\)[^}]*background-repeat:\s*repeat[^}]*background-size:\s*100%\s+100%/);
+  assert.match(playerCss, /\.player-list-panel\s*\{[^}]*flex:\s*0\s+0\s+68%/);
+  assert.match(playerCss, /\.player-cards\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(3,\s*1fr\)/);
+  assert.match(playerCss, /\.player-stats\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(2,\s*1fr\)[^}]*grid-template-rows:\s*repeat\(4,/);
+  assert.match(playerCss, /\.player-detail-icon\s*\{[^}]*aspect-ratio:\s*1[^}]*object-fit:\s*contain/);
+  assert.match(playerCss, /\.player-detail-desc\s*\{[^}]*overflow-y:\s*auto[^}]*white-space:\s*pre-wrap/);
+  assert.ok(!/\.player-value\s*\{[^}]*background-size/.test(playerCss), 'value number has no background sprite');
+  assert.match(playerCss, /\.player-value\s*\{[^}]*font-size:\s*var\(--font-size-xl\)/);
+  assert.match(playerCss, /\.player-value\s*\{[^}]*color:\s*var\(--text\)/);
+  assert.match(playerCss, /\.player-cell\.active::before\s*\{[^}]*inset:\s*[1-9][0-9.]*%/);
+  assert.match(playerCss, /\.player-cell\.active::before\s*\{[^}]*radial-gradient\([^)]*var\(--quest-select-hi\)[^)]*var\(--quest-select\)/);
+  assert.ok(!/\.player-list-panel[^{]*\{[^}]*border/.test(playerCss), 'player list panel adds no css border');
+  assert.ok(!/\.player-detail-panel[^{]*\{[^}]*border/.test(playerCss), 'player detail panel adds no css border');
+  assert.match(playerCss, /--stat-good:\s*#ffeb04/);
+  assert.match(playerCss, /--stat-bad:\s*#ff0000/);
+  assert.match(playerCss, /--stat-normal:\s*#ffffff/);
+}
 // --- typography tokens: every text style comes from the :root typography variables and the text
 // colour matches the in-game journal (pure white on the dark paper).
 const pageCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
 const typographyTokens = [
   '--ui-font', '--font-weight-normal',
-  '--font-size-sm', '--font-size-md', '--font-size-lg',
+  '--font-size-sm', '--font-size-md', '--font-size-lg', '--font-size-xl',
   '--line-height-sm', '--line-height-md', '--line-height-lg',
   '--letter-spacing-sm', '--letter-spacing-md', '--letter-spacing-lg',
   '--text-transform-sm', '--text-transform-md', '--text-transform-lg',
@@ -1699,4 +2158,4 @@ const mapJs = fs.readFileSync(path.join(page, 'map-view.js'), 'utf8');
 assert.match(mapJs, /token\("--font-size-sm"/, 'map label font size comes from the size-scale token');
 assert.match(mapJs, /token\("--font-weight-normal"/, 'map label weight comes from the typography token');
 assert.match(mapJs, /token\("--map-popup-text"/, 'map label colour comes from the map text token');
-console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, quests, command_result rollback, DOM rendering, map background, player marker, design and typography token tests passed');
+console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, quests, player stats, command_result rollback, DOM rendering, map background, player marker, design and typography token tests passed');

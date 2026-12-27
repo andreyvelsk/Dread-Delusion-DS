@@ -12,6 +12,7 @@ internal sealed class DreadDelusionV1Reader
     private readonly CardSpriteProvider _cardSprites = new();
     private readonly QuestSnapshotProvider _quests = new();
     private readonly InventorySnapshotProvider _inventory = new();
+    private readonly PlayerSnapshotProvider _player = new();
     private GetPlayerMapPos? _playerMapPos;
     private long _version;
     private int _contextId;
@@ -24,7 +25,7 @@ internal sealed class DreadDelusionV1Reader
     private int _lastMapCompass = -1;
     private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _journalLabels.Clear(); _cardSprites.Clear(); _quests.Clear(); _inventory.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _journalLabels.Clear(); _cardSprites.Clear(); _quests.Clear(); _inventory.Clear(); _player.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
 
     /// <summary>
     /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
@@ -363,6 +364,13 @@ internal sealed class DreadDelusionV1Reader
     /// quick-slot sprite cache.
     /// </summary>
     public InventorySnapshot ReadInventory(DelusionStats component) => _inventory.Read(component, _sprites);
+
+    /// <summary>
+    /// Reads the Character stats page (3 top cards + 8 skill stat rows). The provider refreshes the
+    /// 11 game slots once per context and manages its own per-context cache; icons go through the
+    /// shared quick-slot sprite cache.
+    /// </summary>
+    public PlayerSnapshot ReadPlayer(DelusionStats component) => _player.Read(component, _sprites);
 
     /// <summary>
     /// One-shot diagnostic used to derive the (southPercentage, westPercentage) to container

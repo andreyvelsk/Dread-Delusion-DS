@@ -9,6 +9,7 @@
   --font-size-sm: clamp(12px, 1.4vw, 18px);
   --font-size-md: clamp(16px, 1.7vw, 28px);
   --font-size-lg: clamp(15px, 2.6vw, 42px);
+  --font-size-xl: clamp(20px, 3.2vw, 46px);
   --line-height-sm: 1.25;
   --line-height-md: 1.35;
   --line-height-lg: 1.2;
@@ -64,6 +65,11 @@
   --health: #bf6564;
   --magic: #8398cb;
   --stamina: #b7b975;
+  /* Player stats value palette (the snapshot carries each item's own "#RRGGBB"; these tokens
+     document the game's good / bad / neutral numbers and back the CSS fallback). */
+  --stat-good: #ffeb04;
+  --stat-bad: #ff0000;
+  --stat-normal: #ffffff;
   /* Journal frame geometry (Main-Journal-Panel, 413x336). The frame has side protrusions: the left
      tower (0..39, 40 px) and the right bracket (392..412, 21 px); the body is 40..391 (352 px).
      The body fills the viewport width, the protrusions go off-screen, the top is pinned to the
@@ -119,9 +125,9 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 }
 
 /* Tab buttons in the frame's top windows. Positions are measured in % of the frame by overlaying
-   the Main-Journal-Panel sprite: the windows sit at x 73..141 / 144..213 / 216..284, y 19..57 of
-   413x336. The first three windows carry the companion tabs (Inventory/backpack, Resources/sword,
-   Journal/goblet); the fourth stays as the frame background. */
+   the Main-Journal-Panel sprite: the four windows sit at y 19..57 of 413x336 and carry the
+   companion tabs in order — Inventory/backpack (1st), Resources/sword (2nd), Player/skull (3rd),
+   Journal/goblet (4th); the game's fourth window is now used too. */
 .journal-tab {
   position: absolute;
   top: 5.65%;
@@ -133,7 +139,8 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 }
 .journal-tab[data-tab="inventory"] { left: 17.68%; width: 16.71%; }
 .journal-tab[data-tab="resources"] { left: 34.87%; width: 16.95%; }
-.journal-tab[data-tab="journal"] { left: 52.30%; width: 16.46%; }
+.journal-tab[data-tab="player"] { left: 52.30%; width: 16.46%; }
+.journal-tab[data-tab="journal"] { left: 69.49%; width: 16.46%; }
 .journal-tab-icon { display: block; width: 100%; height: 100%; object-fit: fill; }
 /* Active tab: journal-view.js swaps to the game's separate active sprite ("* selected"), so no
    CSS tint is applied. Only when an older plugin has no active sprite does the neutral icon get a
@@ -507,3 +514,164 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 .quest-empty[hidden],
 .quest-detail-panel[hidden],
 .quest-list[hidden] { display: none; }
+
+/* Player (Character stats) tab: the game's Character -> stats page. The left panel carries the
+   three top cards (armour, weapon1, weapon2) above the eight stats in a two-column grid; each cell
+   shows only its icon and value number. The right panel is the selected item's detail (name, icon,
+   description), mirroring the Inventory -> Useables layout. Both panels use the common game paper
+   sprite (journal asset "panel", set inline by player-view.js), the cells use the journal
+   highlight border sprite (DarkPaperHighlight, transparent interior) and the value boxes the
+   title-bar button sprite (DarkPaperButton). The active cell keeps its border and layers the
+   red highlight inside it using the --quest-select / --quest-select-hi tokens (same pattern as
+   the inventory active card). No CSS borders are added to the panels or cells. */
+#player { position: relative; }
+.player-layout { display: flex; gap: 1.4%; height: 100%; min-height: 0; }
+.player-list-panel,
+.player-detail-panel {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--quest-panel);
+  background-repeat: repeat;
+  background-size: 100% 100%;
+}
+.player-list-panel { flex: 0 0 68%; display: flex; flex-direction: column; }
+.player-detail-panel { flex: 1 1 auto; display: flex; flex-direction: column; padding: 2.5% 3%; gap: 3%; }
+.player-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3%;
+  padding: 3.5% 3%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.player-cards {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.player-stats {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.player-cell {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-weight: var(--font-weight-normal);
+  letter-spacing: var(--letter-spacing-md);
+  text-transform: var(--text-transform-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.player-card { aspect-ratio: 1.3; flex-direction: column; gap: 1%; padding: 4% 6% 5%; }
+.player-stat { flex-direction: row; gap: 5%; padding: 2% 6%; }
+.player-icon { display: block; object-fit: contain; }
+.player-card .player-icon { flex: 1 1 auto; width: 100%; min-height: 0; }
+.player-stat .player-icon { flex: 0 0 auto; height: 76%; width: auto; aspect-ratio: 1; }
+/* Player stats value number: no box sprite behind it, larger type; the item's snapshot hex is
+   set inline after validation, this token is the fallback. */
+.player-value {
+  flex: 0 0 auto;
+  min-width: 40%;
+  padding: 0 2px;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-lg);
+  letter-spacing: var(--letter-spacing-md);
+  text-align: center;
+  text-shadow: -1px -1px 0 var(--text-stroke), 1px -1px 0 var(--text-stroke), -1px 1px 0 var(--text-stroke), 1px 1px 0 var(--text-stroke);
+}
+.player-card .player-value { width: 100%; min-width: 0; }
+.player-stat .player-value { flex: 1 1 auto; min-width: 0; }
+/* Active cell: keeps the border sprite transparent and paints the red highlight only inside the
+   border (same inset and gradient tokens as .item-card.active::before). */
+.player-cell.active { background-color: transparent; }
+.player-cell.active::before {
+  content: "";
+  position: absolute;
+  inset: 4.3%;
+  z-index: 0;
+  background: radial-gradient(circle at center, var(--quest-select-hi) 0%, var(--quest-select) 72%);
+  pointer-events: none;
+}
+.player-cell > * { position: relative; z-index: 1; }
+.player-detail-title {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 2%;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-lg);
+  letter-spacing: var(--letter-spacing-lg);
+  text-transform: var(--text-transform-lg);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.player-detail-icon {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 46%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  display: block;
+}
+.player-detail-desc {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 2% 2% 2% 0;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-md);
+  letter-spacing: var(--letter-spacing-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.player-empty {
+  margin: auto;
+  padding: 10%;
+  color: var(--text-dim);
+  font-family: var(--ui-font);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-sm);
+  letter-spacing: var(--letter-spacing-md);
+  text-align: center;
+}
+.player-empty[hidden],
+.player-detail-panel[hidden],
+.player-detail-icon[hidden],
+.player-cards[hidden],
+.player-stats[hidden],
+.player-list[hidden] { display: none; }

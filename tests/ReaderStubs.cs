@@ -6,8 +6,10 @@ using UnityEngine;
 
 public sealed class Stat
 {
-    public float Value;
-    public float GetValue() => Value;
+    public int Value;
+    public int NoBuffs;
+    public int GetValue() => Value;
+    public int GetValueNoBuffs() => NoBuffs;
 }
 
 public sealed class CharacterStats
@@ -16,7 +18,51 @@ public sealed class CharacterStats
     public Stat? maxHealth, maxMana, maxStamina;
     public int itemQuickSlot;
     public int spellQuickSlot;
-    public Stat? casting;
+    public Stat? armour, damage, defence, lockpick, agility, lore, casting, charm, barter;
+}
+
+// Character stats page slots: the 11 Skill slots are identified by charSlotType/typeIfSkill and
+// populated by RefreshValues() (localized contexts, static icons, colours). The properties mirror
+// the public interop members the provider reads through reflection.
+public sealed class CharStatSlot : UnityEngine.MonoBehaviour
+{
+    public enum CharSlotCategory { CoreStat = 0, Skill = 1, Story = 2, Status = 3, Faction = 4, FactStat = 5 }
+    public enum CharSlotSkillType
+    {
+        Armour = 0, Weapon1 = 1, Weapon2 = 2, Attack = 3, Defence = 4, Lockpick = 5,
+        Agility = 6, Lore = 7, Cast = 8, Charm = 9, Barter = 10
+    }
+
+    public CharSlotCategory charSlotType { get; set; } = CharSlotCategory.Skill;
+    public CharSlotSkillType typeIfSkill { get; set; }
+    public UnityEngine.UI.Image? image { get; set; }
+    public UnityEngine.Sprite? nullSprite { get; set; }
+    public string? contextTitle { get; set; }
+    public string? contextString { get; set; }
+
+    private UnityEngine.Color _goodColour = new(1f, 235f / 255f, 4f / 255f, 1f);
+    private UnityEngine.Color _badColour = new(1f, 0f, 0f, 1f);
+    private UnityEngine.Color _normalColour = new(1f, 1f, 1f, 1f);
+    public bool throwOnGoodColour;
+
+    public UnityEngine.Color goodColour
+    {
+        get => throwOnGoodColour ? throw new InvalidOperationException("colour unavailable") : _goodColour;
+        set => _goodColour = value;
+    }
+    public UnityEngine.Color badColour { get => _badColour; set => _badColour = value; }
+    public UnityEngine.Color normalColour { get => _normalColour; set => _normalColour = value; }
+
+    public int refreshValuesCalls;
+    public bool throwOnRefresh;
+    public Action? onRefresh;
+
+    public void RefreshValues()
+    {
+        refreshValuesCalls++;
+        if (throwOnRefresh) throw new InvalidOperationException("refresh failed");
+        onRefresh?.Invoke();
+    }
 }
 
 public sealed class DelusionStats : UnityEngine.MonoBehaviour
@@ -28,6 +74,7 @@ public sealed class DelusionStats : UnityEngine.MonoBehaviour
 public sealed class DelusionEquipment
 {
     public static DelusionEquipment? instance;
+    public ItemInstance?[]? eqpWeapons;
     public ItemInstance?[]? eqpUseables;
     public ItemInstance?[]? eqpSpells;
 }
@@ -96,6 +143,7 @@ public sealed class DelusionCharPanels
 {
     public static DelusionCharPanels? instance;
     public UnityEngine.GameObject? mainPanel;
+    public UnityEngine.GameObject? characterPanel;
     public UnityEngine.UI.Button[]? mainTabButtons;
     public UnityEngine.GameObject? inventoryPanel;
     public UnityEngine.GameObject? equipmentPanel;

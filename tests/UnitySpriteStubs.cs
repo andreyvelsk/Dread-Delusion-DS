@@ -44,11 +44,14 @@ public sealed class ItemInstance
     public int amount;
     public string? Name;
     public string? Description;
+    public int StatValue;
     public bool throwOnReturnItemName;
     public bool throwOnReturnItemDescription;
+    public bool throwOnReturnStatValue;
     public UnityEngine.Sprite? ReturnItemSprite() => Sprite;
     public string? ReturnItemName() => throwOnReturnItemName ? throw new InvalidOperationException("item name unavailable") : Name;
     public string? ReturnItemDescription() => throwOnReturnItemDescription ? throw new InvalidOperationException("item description unavailable") : Description;
+    public int ReturnStatValue() => throwOnReturnStatValue ? throw new InvalidOperationException("stat value unavailable") : StatValue;
 }
 
 namespace UnityEngine
@@ -68,6 +71,11 @@ namespace UnityEngine
     {
         public float x, y, width, height;
         public Rect(float x, float y, float width, float height) { this.x = x; this.y = y; this.width = width; this.height = height; }
+    }
+    public struct Color
+    {
+        public float r, g, b, a;
+        public Color(float r, float g, float b, float a = 1f) { this.r = r; this.g = g; this.b = b; this.a = a; }
     }
     public struct Color32 { public byte r, g, b, a; }
     public class Texture : Object

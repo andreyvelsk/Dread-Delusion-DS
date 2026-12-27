@@ -60,6 +60,12 @@ Game data changes slowly, so a snapshot is sent **only on change** — without a
   accumulated.
 - The protocol does not change: the page already ignores a `seq` not greater than the last one, so
   number gaps are safe.
+- Player Character stats (`player_state`) follow the same rule: the 11 `CharStatSlot`s are
+  refreshed once per context (to resolve localized names/descriptions and static icons), the
+  values/colours/equipped-weapon icons are read cheaply each tick from `CharacterStats` /
+  `DelusionEquipment` with icons cached in `QuickSlotSpriteProvider`, and `PublishPlayer` sends
+  only when the structural snapshot changes (or after a reconnect). The page never polls or sends
+  commands for this tab.
 
 ### 6. Map cache
 

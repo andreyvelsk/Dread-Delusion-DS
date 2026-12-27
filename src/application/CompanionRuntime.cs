@@ -20,12 +20,14 @@ internal sealed class CompanionRuntime
     private CardSnapshot? _lastCards;
     private QuestSnapshot? _lastQuests;
     private InventorySnapshot? _lastInventory;
+    private PlayerSnapshot? _lastPlayer;
     private int _mapEpoch = -1;
     private int _mapStateEpoch = -1;
     private int _journalEpoch = -1;
     private int _cardsEpoch = -1;
     private int _questsEpoch = -1;
     private int _inventoryEpoch = -1;
+    private int _playerEpoch = -1;
     private bool _publishJournalNullLogged;
     private bool _publishCardsNullLogged;
     private bool _mapStateLogged;
@@ -36,6 +38,7 @@ internal sealed class CompanionRuntime
     private long _version;
     private long _spellVersion;
     private long _inventoryVersion;
+    private long _playerVersion;
     private readonly string _assetCacheKey;
     private readonly int _assetsGraceMs;
     private readonly object _assetsGate = new();
@@ -46,6 +49,7 @@ internal sealed class CompanionRuntime
     private long _connectedAtMs;
     public ResourceSnapshot? Last => _last;
     public InventorySnapshot? LastInventory => _lastInventory;
+    public PlayerSnapshot? LastPlayer => _lastPlayer;
 
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for confirming map sends.</summary>
     internal static System.Action<string>? Log;
@@ -96,6 +100,7 @@ internal sealed class CompanionRuntime
                     _lastMapState = null;
                     _lastQuests = null;
                     _lastInventory = null;
+                    _lastPlayer = null;
                     Log?.Invoke("[HOTRELOAD] assets_hello on the same connection: dynamic state will be resent");
                 }
 #endif
@@ -410,6 +415,31 @@ internal sealed class CompanionRuntime
         if (reconnect) Log?.Invoke($"[INVSEND] inventory_state resend epoch={epoch} available={published.Available} version={published.Version} items={published.Items.Count} len={message.Length}");
         else if (first) Log?.Invoke($"[INVSEND] inventory_state len={message.Length} available={published.Available} version={published.Version} items={published.Items.Count} epoch={epoch}");
         else Log?.Invoke($"[INVSEND] inventory_state changed version={published.Version} available={published.Available} items={published.Items.Count} len={message.Length}");
+    }
+
+    /// <summary>
+    /// Publishes the Character stats page state. Sent when the structural snapshot changes and
+    /// re-sent after a reconnect; the first call always sends. The published version grows only
+    /// when the snapshot first appears or its content changes, so a reconnect resends the same
+    /// version. There is no asset-group gating.
+    /// </summary>
+    public void PublishPlayer(PlayerSnapshot? snapshot)
+    {
+        snapshot ??= PlayerSnapshot.Unavailable("player stats unavailable");
+        int epoch = _transport.ConnectionEpoch;
+        bool changed = !PlayerSnapshotComparer.StructuralEquals(snapshot, _lastPlayer);
+        bool reconnect = _lastPlayer != null && epoch != _playerEpoch;
+        if (!changed && !reconnect) return;
+        bool first = _lastPlayer == null;
+        if (_lastPlayer == null || changed) _playerVersion++;
+        var published = snapshot with { Version = _playerVersion };
+        _lastPlayer = published;
+        _playerEpoch = epoch;
+        var message = StateSerializer.SerializePlayerState(published);
+        _transport.Send(message);
+        if (reconnect) Log?.Invoke($"[PLAYERSEND] player_state resend epoch={epoch} available={published.Available} version={published.Version} cards={published.Cards.Count} stats={published.Stats.Count} len={message.Length}");
+        else if (first) Log?.Invoke($"[PLAYERSEND] player_state len={message.Length} available={published.Available} version={published.Version} cards={published.Cards.Count} stats={published.Stats.Count} epoch={epoch}");
+        else Log?.Invoke($"[PLAYERSEND] player_state changed version={published.Version} available={published.Available} cards={published.Cards.Count} stats={published.Stats.Count} len={message.Length}");
     }
 
     private static bool LabelsEqual(JournalLabels a, JournalLabels? b) =>

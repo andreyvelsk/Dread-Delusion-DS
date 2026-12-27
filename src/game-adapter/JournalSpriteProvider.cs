@@ -11,20 +11,21 @@ namespace DreadDelusionCompanion.GameAdapter;
 /// <para>
 /// The frame is <c>Main-Journal-Panel</c> (413x336) on the <c>mainPanel</c> image; the tab icons are
 /// the game's top-row tab sprites <c>mainTabButtons[0]</c> (Inventory, backpack),
-/// <c>mainTabButtons[1]</c> (Equipment, sword) and <c>mainTabButtons[3]</c> (Quests, goblet). Each
-/// button's normal <see cref="Image"/> sprite is the neutral art (<c>* neutral</c>); the active tab
-/// is non-interactable and the game's Button SpriteSwap shows the selected art (<c>* selected</c>)
-/// from <c>disabledSprite</c> (the same sprite is also set as <c>selectedSprite</c>). The art is
-/// static for a given game context, so the sprites are extracted once and cached; unlike the map
-/// there is no dynamic state.
+/// <c>mainTabButtons[1]</c> (Equipment, sword), <c>mainTabButtons[2]</c> (Character, skull) and
+/// <c>mainTabButtons[3]</c> (Quests, goblet). Each button's normal <see cref="Image"/> sprite is the
+/// neutral art (<c>* neutral</c>); the active tab is non-interactable and the game's Button
+/// SpriteSwap shows the selected art (<c>* selected</c>) from <c>disabledSprite</c> (the same
+/// sprite is also set as <c>selectedSprite</c>). The art is static for a given game context, so the
+/// sprites are extracted once and cached; unlike the map there is no dynamic state.
 /// </para>
 /// </summary>
 internal sealed class JournalSpriteProvider
 {
-    // The game's top-row tabs, keyed by the page's tab id: 0 = Inventory (backpack -> backpack),
-    // 1 = Equipment (sword -> resources), 3 = Quests (goblet -> journal). The journal main tab
+    // The game's top-row tabs in game index order, keyed by the page's tab id:
+    // 0 = Inventory (backpack -> backpack), 1 = Equipment (sword -> resources),
+    // 2 = Character (skull -> player), 3 = Quests (goblet -> journal). The journal main tab
     // carries the sub-tabs below.
-    private static readonly (int Index, string Id)[] TabMap = { (0, "backpack"), (1, "inventory"), (3, "quest") };
+    private static readonly (int Index, string Id)[] TabMap = { (0, "backpack"), (1, "inventory"), (2, "player"), (3, "quest") };
 
     // The journal sub-tab icons, in the game's order: Active quests (tab 1), Completed quests
     // (tab 2) and Map (tab 3). They are resolved from the item sprite database by sprite name.

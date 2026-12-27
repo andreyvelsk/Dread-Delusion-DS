@@ -165,6 +165,38 @@ buttons), the sub-tab icons `IconQuest` (`subtab-active`), `IconQuestComplete`
 (`DarkPaperHighlight`), `row` (`DarkPaperButton_Disabled`), `subtab-highlight` (`DarkPaperPanel_Highlight`) — is extracted once with the journal frame by
 [`JournalSpriteProvider`](../src/game-adapter/JournalSpriteProvider.cs).
 
+## Player stats (Character → Броня)
+
+[`PlayerSnapshotProvider.Read`](../src/game-adapter/PlayerSnapshotProvider.cs:66) (called through
+[`DreadDelusionV1Reader.ReadPlayer`](../src/game-adapter/DreadDelusionV1Reader.cs:373) from the
+same `SlowUpdate` hook) reads the Character stats page:
+
+- finds the 11 `CharStatSlot` components with `charSlotType == Skill` under
+  `DelusionCharPanels.instance.characterPanel` (`typeIfSkill`: Armour, Weapon1, Weapon2, Attack,
+  Defence, Lockpick, Agility, Lore, Cast, Charm, Barter), using reflection for the protected
+  `image`, `nullSprite`, `contextTitle`, `contextString`, `goodColour`, `badColour` and
+  `normalColour` fields;
+- before the page has ever been opened the contexts are null, labels are placeholders and
+  weapon icons are stale prefab placeholders, so the provider calls `CharStatSlot.RefreshValues()`
+  once for the 11 slots per game context (retrying while contexts are missing) and caches the
+  localized names/descriptions, static icons and colour constants;
+- armour and the eight skill rows read `CharacterStats` `Stat.GetValue()` (armour, damage, defence,
+  lockpick, agility, lore, casting, charm, barter); the colour compares `GetValue()` with
+  `GetValueNoBuffs()` (`>` good `#FFEB04`, `<` bad `#FF0000`, equal normal `#FFFFFF`), read from
+  the slot's colour fields;
+- the two weapon cards use `DelusionEquipment.instance.eqpWeapons[0/1]`:
+  `ItemInstance.ReturnStatValue()` for the value and `ReturnItemSprite()` for the icon (fallback
+  `IconWeapons` from the slot's `nullSprite` when empty), always white. They are **not**
+  `CharacterStats.weapon1Damage`/`weapon2Damage` (which stay 0);
+- icons are encoded through the shared [`QuickSlotSpriteProvider`](../src/game-adapter/QuickSlotSpriteProvider.cs)
+  LRU cache (the provider now accepts arbitrary `Sprite`s), so reading on every tick does not
+  re-extract textures; identical snapshots are not serialized or sent.
+
+`CompanionRuntime.PublishPlayer` sends `player_state` on change, versions it and resends it after
+a reconnect (and after a DEBUG page hot reload). The page renders the left list (icons + values)
+and the right detail panel (name, icon, description) like the Inventory tab; selecting a stat is
+local-only and sends no command.
+
 ## Map
 
 [`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) is read from the

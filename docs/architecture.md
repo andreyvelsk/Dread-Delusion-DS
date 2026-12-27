@@ -34,6 +34,8 @@ relays messages in both directions.
 | `InventorySnapshot` / `InventorySnapshotComparer` | [`src/domain/`](../src/domain/) | Inventory Useables model (items, version) and structural comparison |
 | `InventorySnapshotProvider` | [`src/game-adapter/InventorySnapshotProvider.cs`](../src/game-adapter/InventorySnapshotProvider.cs:1) | Useables filter + game-order `List.Sort`, fields and icons |
 | `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Structural snapshot comparison |
+| `PlayerSnapshot` / `PlayerSnapshotComparer` | [`src/domain/PlayerSnapshot.cs`](../src/domain/PlayerSnapshot.cs:1) | Player Character stats model (3 cards + 8 stats) and structural comparison |
+| `PlayerSnapshotProvider` | [`src/game-adapter/PlayerSnapshotProvider.cs`](../src/game-adapter/PlayerSnapshotProvider.cs:1) | Character stats reader (CharStatSlot refresh, buff colours, equipped weapon icons) |
 
 ### Page (`packages/dreaddelusion/page/`)
 
@@ -48,6 +50,7 @@ relays messages in both directions.
 | `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas map rendering, zoom/pan |
 | `DDQuestView` | [`page/quest-view.js`](../packages/dreaddelusion/page/quest-view.js:1) | Active quest list + quest description panel, TMP markup rendering |
 | `DDJournalView` | [`page/journal-view.js`](../packages/dreaddelusion/page/journal-view.js:1) | Top-tab/sub-tab frame painting, icons and tab switching |
+| `DDPlayerView` | [`page/player-view.js`](../packages/dreaddelusion/page/player-view.js:1) | Player stats list (icons + values) and detail panel, local selection |
 | `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Connection to `window.droiddeck` |
 | `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Wiring: store creation, tabs, sending `quick_select`/`quick_use`/`spell_select`/`inventory_use` |
 
@@ -159,9 +162,30 @@ Page
 ```
 
 The backpack top-tab icon travels in the journal asset group as `backpack` / `backpack-active`
-(from `mainTabButtons[0]`); `inventory` (sword) and `quest` (goblet) keep their existing ids.
-The Inventory tab's panels use the same journal `panel` sprite as the quest panels; the card
-frames use `highlight`.
+(from `mainTabButtons[0]`); `inventory` (sword), `player` (skull, `mainTabButtons[2]`) and
+`quest` (goblet, `mainTabButtons[3]`) keep their ids. The Inventory tab's panels use the same
+journal `panel` sprite as the quest panels; the card frames use `highlight`.
+
+### Player stats publishing (game → page)
+
+```
+DelusionStats.SlowUpdate (Unity main thread)
+  └─ Harmony postfix → CompanionPlugin.OnStats
+       └─ DreadDelusionV1Reader.ReadPlayer
+            └─ PlayerSnapshotProvider
+                 ├─ 11 CharStatSlot (characterPanel, charSlotType=Skill) → RefreshValues once/context
+                 ├─ contextTitle/contextString + static icons (EmblemArmour/Icon*) → PNG cache
+                 ├─ CharacterStats.armour/damage/... GetValue() vs GetValueNoBuffs() → colours
+                 └─ DelusionEquipment.eqpWeapons[0/1] ReturnStatValue/ReturnItemSprite
+       └─ CompanionRuntime.PublishPlayer
+            ├─ PlayerSnapshotComparer.StructuralEquals (no change → nothing serialized)
+            └─ StateSerializer.SerializePlayerState → player_state → TcpLineClient.Send
+Page
+  └─ DDProtocol.parsePlayerState → DDStore.state.player → DDPlayerView.render
+```
+
+The Player tab's list cells show only icon + coloured value; the right detail panel shows the
+selected stat's localized name, icon and description from the same snapshot. Selection is local.
 
 ### Command execution (page → game)
 

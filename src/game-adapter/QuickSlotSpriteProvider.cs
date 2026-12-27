@@ -13,9 +13,18 @@ internal sealed class QuickSlotSpriteProvider
 
     public string? TryGetDataUrl(ItemInstance item)
     {
+        try { return TryGetDataUrl(item.ReturnItemSprite()); }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Encodes an arbitrary sprite (equipped item icon, UI slot icon or null placeholder) through
+    /// the same LRU cache as item icons. Returns <c>null</c> for a missing or unreadable sprite.
+    /// </summary>
+    public string? TryGetDataUrl(Sprite? sprite)
+    {
         try
         {
-            var sprite = item.ReturnItemSprite();
             if (sprite == null || sprite.packed && sprite.packingRotation != SpritePackingRotation.None) return null;
             var texture = sprite.texture;
             var rect = sprite.textureRect;
