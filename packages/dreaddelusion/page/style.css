@@ -177,11 +177,21 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 
 /* Inventory cards: the first tab shows two equal sections on the full height of the frame's
    centre — the spell quick slots (#spell-cards) above the equipment quick slots (#item-cards),
-   each with its own caption. The slot background sprite (card_asset "slot") is set inline as
-   background-image; the active card uses the highlighted variant ("slot-active"). Until they
-   arrive the card falls back to the --panel-2 fill + --line outline. The vertical distribution is
-   owned by .slot-section (variant D), so the rows no longer carry margin-top: auto. */
-#resources { padding: 0 4%; }
+   each with its own caption. Its backing is the same common game paper sprite as the quest panels
+   (journal asset "panel"), set inline by journal-view.js and stretched to the full opening; the
+   rounded corners and clipping keep the texture inside the frame's inner opening, mirroring
+   #map-box. The slot background sprite (card_asset "slot") is set inline as background-image; the
+   active card uses the highlighted variant ("slot-active"). Until they arrive the card falls back
+   to the --panel-2 fill + --line outline. The vertical distribution is owned by .slot-section
+   (variant D), so the rows no longer carry margin-top: auto. */
+#resources {
+  padding: 0 4%;
+  background-color: var(--quest-panel);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  border-radius: calc(var(--frame-radius) / var(--body-w) * 100vw);
+  overflow: hidden;
+}
 .slot-section { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
 .slot-caption { margin: 0 2% 7px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
 #spell-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 0; padding: 0 2%; }

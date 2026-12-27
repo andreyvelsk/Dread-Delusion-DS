@@ -94,6 +94,10 @@
       if (frame && el._frameSrc !== frame) { el._frameSrc = frame; el.style.backgroundImage = "url('" + frame + "')"; }
     }
     const sprites = journal.sprites || {};
+    // The Resources tab uses the same game paper sprite as the quest panels (journal asset
+    // "panel"), set inline as background-image; CSS stretches it across the frame opening and
+    // clips it to the opening's rounded corners.
+    setBackground(document.getElementById("resources"), sprites.panel);
     for (const button of tabs()) {
       const icon = sprites[button.dataset.icon];
       const img = button.querySelector(".journal-tab-icon");

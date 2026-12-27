@@ -21,6 +21,9 @@ Both parts communicate over a local TCP connection using JSON lines.
   and sent as a PNG data URL); the active slot is highlighted.
 - **Six spell slots**: slots above the "Casting" skill are locked (cross), empty ones show a
   placeholder, occupied ones show the spell icon; the active slot is highlighted.
+- **Resources tab backing**: the first tab (sword) uses the same game paper sprite
+  (`DarkPaperPanel`) as the quest panels, stretched across the frame opening and clipped to its
+  rounded corners so it never spills past the frame.
 - **Journal sub-tabs**: the main journal tab (goblet) carries the game's sub-tab row under the
   top tabs — **Active quests**, **Completed quests** and **Map** — placed and painted with the
   game's own sprites (selected: `DarkPaperPanel_Highlight` without an outer frame; unselected:

@@ -280,7 +280,7 @@ const tabJournal = fakeTabButton('journal', 'quest');
 const subtabActive = fakeSubTabButton('active-quests', 'subtab-active');
 const subtabCompleted = fakeSubTabButton('completed-quests', 'subtab-completed');
 const subtabMap = fakeSubTabButton('map', 'subtab-map');
-const panelResources = { id: 'resources', hidden: false };
+const panelResources = { id: 'resources', hidden: false, style: {} };
 const panelMap = { id: 'map', hidden: true };
 const panelQuests = { id: 'quests', hidden: true };
 const subtabBar = { id: 'journal-subtabs', hidden: true };
@@ -290,6 +290,7 @@ const prevQuerySelectorAll = context.document.querySelectorAll;
 context.document.getElementById = id => journalElements[id] || prevGetById(id);
 context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabResources, tabJournal] : sel === '.journal-subtab' ? [subtabActive, subtabCompleted, subtabMap] : prevQuerySelectorAll(sel);
 const journalIcon = 'data:image/png;base64,iVBORw0KGgo=';
+const resourcesPanelBg = 'data:image/png;base64,UEFORUw=';
 const subtabActiveIcon = 'data:image/png;base64,U1VB';
 const subtabCompletedIcon = 'data:image/png;base64,U1VD';
 const subtabMapIcon = 'data:image/png;base64,U1VN';
@@ -299,12 +300,13 @@ const subtabHighlightBg = 'data:image/png;base64,SExJR0g=';
 DDJournalView.render({
   frameWidth: 413, frameHeight: 336,
   sprites: {
-    frame: journalIcon, inventory: journalIcon, quest: journalIcon,
+    frame: journalIcon, inventory: journalIcon, quest: journalIcon, panel: resourcesPanelBg,
     'subtab-active': subtabActiveIcon, 'subtab-completed': subtabCompletedIcon, 'subtab-map': subtabMapIcon,
     'subtab-selected': subtabSelectedBg, 'subtab-highlight': subtabHighlightBg, row: subtabRowBg
   }
 });
 assert.equal(journalEl.style.backgroundImage, "url('" + journalIcon + "')");
+assert.equal(panelResources.style.backgroundImage, "url('" + resourcesPanelBg + "')", 'resources tab uses the same paper panel sprite as the quest panels');
 assert.equal(tabResources._img.src, journalIcon);
 assert.equal(tabJournal._img.src, journalIcon);
 assert.equal(subtabActive._img.src, subtabActiveIcon);
@@ -352,6 +354,9 @@ const subtabsZ = /\.journal-subtabs\s*\{[^}]*z-index:\s*(\d+)/.exec(journalCss);
 assert.ok(contentZ && subtabsZ && Number(contentZ[1]) > Number(subtabsZ[1]), 'content backing must be above the sub-tab row');
 assert.ok(!/\.journal-subtab-fill/.test(journalCss), 'no extra active sub-tab frame layer');
 assert.ok(!/\.journal-subtab-bg\s*\{[^}]*border/.test(journalCss), 'sub-tab background must not add a border');
+assert.match(journalCss, /#resources\s*\{[^}]*background-size:\s*100%\s+100%/, 'resources paper sprite is stretched across the opening');
+assert.match(journalCss, /#resources\s*\{[^}]*border-radius:\s*calc\(var\(--frame-radius\)/, 'resources backing is clipped to the rounded frame opening');
+assert.match(journalCss, /#resources\s*\{[^}]*overflow:\s*hidden/, 'resources backing must not spill past the frame');
 // Return to the active quests list for the quest-view tests below.
 DDJournalView.showSubTab('active-quests');
 // Localized section captions: the plugin's labels are merged into the journal and rendered into
