@@ -185,6 +185,55 @@ Console.WriteLine("PASS: a reconnect resets the handshake and the assets are sen
 }
 Console.WriteLine("PASS: PublishQuests ignores assets_hello gating and still sends quest_state");
 
+#if DEBUG
+// 20h. A repeated assets_hello on the same bridge connection means the page reloaded while the game
+// link stayed up (hot reload): dynamic state must be re-sent on the next publish, while announced
+// static asset groups stay suppressed.
+{
+    var quickSlots = QuickSlotSnapshot.Create(new QuickSlotItem?[6], null, 1);
+    var resource = new ResourceSnapshot(true, null, null, null, quickSlots, null);
+    var questSnapshot = new QuestSnapshot(true, new[]
+    {
+        new QuestItem("q1", "First", "Desc", "data:image/png;base64,ICON")
+    });
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    CompanionRuntime? runtime = null;
+    using var client = new TcpLineClient(port, Token, line => runtime!.Receive(line));
+    runtime = new CompanionRuntime(client, Key, 0);
+    client.Start();
+    using var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8));
+    using var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true));
+    Check(await Line(reader) == Token, "token must be first");
+    using (var state = JsonDocument.Parse(await Line(reader))) Check(state.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must follow the token");
+
+    runtime.Receive(Hello(Key, "map", "journal", "cards"));
+    runtime.Publish(resource);
+    using (var state = JsonDocument.Parse(await Line(reader))) Check(state.RootElement.GetProperty("type").GetString() == "dd_state", "first publish must send dd_state");
+    runtime.PublishMap(mapSnapshot);
+    using (var mapState = JsonDocument.Parse(await Line(reader))) Check(mapState.RootElement.GetProperty("type").GetString() == "map_state", "first map publish must send map_state");
+    runtime.PublishQuests(questSnapshot);
+    using (var quests = JsonDocument.Parse(await Line(reader))) Check(quests.RootElement.GetProperty("type").GetString() == "quest_state", "first quest publish must send quest_state");
+
+    // A second hello on the same connection (page reload with the bridge still connected) drops
+    // the dynamic publish caches; the next tick resends dd_state, map_state and quest_state.
+    runtime.Receive(Hello(Key, "map", "journal", "cards"));
+    runtime.Publish(resource);
+    runtime.PublishMap(mapSnapshot);
+    runtime.PublishQuests(questSnapshot);
+    var resent = new List<string>();
+    for (int i = 0; i < 3; i++) { using var doc = JsonDocument.Parse(await Line(reader)); resent.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    Check(resent.Contains("dd_state") && resent.Contains("map_state") && resent.Contains("quest_state"),
+        "a repeated hello must resend dd_state, map_state and quest_state");
+    Check(!resent.Contains("map_assets") && !resent.Contains("journal_assets") && !resent.Contains("card_assets"),
+        "a repeated hello must not resend the announced static assets");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+Console.WriteLine("PASS: a repeated assets_hello (page reload on the same connection) resends dynamic state");
+
+#endif
+
 // Positive control for the "hello is not queued" check: a real command does enter the queue and
 // produces a command_result.
 {

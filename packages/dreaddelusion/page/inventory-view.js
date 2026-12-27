@@ -3,13 +3,14 @@
   // Inventory view: the first tab shows two rows of six square cards — the spell quick slots
   // (#spell-cards) above the equipment quick slots (#item-cards). Each card has three states: empty
   // (the game's placeholder), with an item, and active (the game's current quick slot). The static
-  // UI sprites arrive at runtime (card_assets / card_asset): "slot" (the cell background) and
-  // "placeholder" (the empty-cell icon). Every card keeps the "slot" sprite so the active card
-  // preserves its visual border; the active card sits a red highlight with a brighter centre over
-  // it (CSS --quest-select / --quest-select-hi, like the game's selected item). The game's
-  // "slot-active" sprite is still sent for compatibility but no longer rendered. Until the sprites
-  // arrive the card falls back to the design tokens (--panel-2 fill + --line outline) so the grid
-  // looks the same either way.
+  // UI sprites arrive at runtime (card_assets / card_asset): "slot" / journal "highlight" (the
+  // game's inventory-card border, DarkPaperHighlight, with a transparent interior) and
+  // "placeholder" (the empty-cell icon). Every card uses that border sprite with no fill so the
+  // paper panel shows through, as in the game; the active card keeps its border and sits a red
+  // highlight with a brighter centre over the interior (CSS --quest-select / --quest-select-hi,
+  // like the game's selected item). The game's "slot-active" sprite is still sent for
+  // compatibility but no longer rendered. Until the sprites arrive the card stays transparent so
+  // no CSS-drawn black card background ever appears.
   //
   // Interaction is two-step: the first tap on a non-active card makes it the active slot
   // (quick_select, a game effect); a tap on the already-active card uses the item (quick_use). The
@@ -47,20 +48,26 @@
     });
   }
 
-  // The static card sprites, or nulls until they arrive (the CSS tokens then show through). The two
-  // spell-row sprites ("spell-placeholder" / "spell-locked") are read from the game's spell grid.
+  // The static card sprites, or nulls until they arrive (the CSS tokens then show through). The
+  // card border is the game's inventory-card art DarkPaperHighlight (transparent interior with a
+  // thin border) — already sent as the journal "highlight" decor sprite, and by newer plugins also
+  // as the card "slot" asset; prefer the journal sprite so older plugins' opaque equipment
+  // testButton slot does not paint a black fill. The two spell-row sprites ("spell-placeholder" /
+  // "spell-locked") are read from the game's spell grid.
   function cardSprites(state) {
     const sprites = state.cards && state.cards.sprites ? state.cards.sprites : {};
+    const journal = state.journal && state.journal.sprites ? state.journal.sprites : {};
     return {
-      slot: sprites.slot || null,
+      slot: journal.highlight || sprites.slot || null,
       placeholder: sprites.placeholder || null,
       spellPlaceholder: sprites["spell-placeholder"] || null,
       spellLocked: sprites["spell-locked"] || null
     };
   }
 
-  // Every card uses the game's own "slot" art (card sprite) so the border stays visible on the
-  // active card too; the red highlight is a CSS overlay on top of its interior.
+  // Every card uses the game's own transparent border art so the panel shows through its interior
+  // and the border stays visible on the active card too; the red highlight is a CSS fill/overlay
+  // inside the border.
   function applySlotBackground(card, sprites) {
     if (sprites.slot) card.style.backgroundImage = "url('" + sprites.slot + "')";
   }

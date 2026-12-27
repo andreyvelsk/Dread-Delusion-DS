@@ -119,6 +119,13 @@ static class ReaderTests
         var equipmentPanel = new GameObject { name = "Equipment-Panel", activeSelf = true };
         equipmentPanel.AddChild(cell);
         panels.equipmentPanel = equipmentPanel;
+        var inventorySlot = new GameObject { name = "invSlot_1", activeSelf = true };
+        var inventorySlotImage = new Image();
+        inventorySlotImage.sprite = new Sprite { Id = 40, texture = new Texture { Id = 140, width = 70, height = 70 }, textureRect = new Rect(0, 0, 70, 70) };
+        inventorySlot.Add(inventorySlotImage);
+        var inventoryPanel = new GameObject { name = "Inventory-Panel", activeSelf = true };
+        inventoryPanel.AddChild(inventorySlot);
+        panels.inventoryPanel = inventoryPanel;
         var cardReader = new DreadDelusionV1Reader();
         int beforeCards = Texture2D.Reads;
         Check(cardReader.ReadCards(stats, includeAssets: false) == null, "includeAssets:false must return no card snapshot");

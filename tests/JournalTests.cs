@@ -130,13 +130,17 @@ static class JournalTests
         DelusionItemDatabase.instance = null;
     }
 
-    // The card sprites (slot background testButton, slot-active testButton_Selected, the empty
-    // placeholder IconUsable and the two spell-grid sprites: the empty spell cell's IconSpells and
-    // the locked spell cell's EmblemCross) are read from the equipment panel and cached; Clear must
-    // invalidate the cache.
+    // The card sprites (slot border DarkPaperHighlight from the inventory page, slot-active
+    // testButton_Selected, the empty placeholder IconUsable and the two spell-grid sprites: the
+    // empty spell cell's IconSpells and the locked spell cell's EmblemCross) are read and cached;
+    // Clear must invalidate the cache.
     private static void Cards()
     {
-        var cell = MakeImage("itemSlot_1", 70, 70, 1);              // slot background (testButton)
+        var inventorySlot = MakeImage("invSlot_1", 70, 70, 8);       // card border (DarkPaperHighlight)
+        var inventory = new GameObject { name = "Inventory", activeSelf = true };
+        inventory.AddChild(inventorySlot);
+
+        var cell = MakeImage("itemSlot_1", 70, 70, 1);              // equipment cell (testButton)
         var button = new Button();
         cell.Add(button);
         button.spriteState = new Button.SpriteState
@@ -161,7 +165,7 @@ static class JournalTests
         var lockedCell = MakeImage("DummySpell_5", 70, 70, 6);
         lockedCell.AddChild(MakeImage("icon", 40, 40, 7));
         panel.AddChild(lockedCell);
-        var panels = new DelusionCharPanels { equipmentPanel = panel };
+        var panels = new DelusionCharPanels { inventoryPanel = inventory, equipmentPanel = panel };
 
         var provider = new CardSpriteProvider();
         var snapshot = provider.TryRead(panels, 1);
@@ -182,9 +186,15 @@ static class JournalTests
         provider.TryRead(panels, 1);
         Check(Texture2D.Reads == reads + 5, "clear must invalidate the card cache (slot + slot-active + placeholder + spell-placeholder + spell-locked)");
 
-        // A panel without an itemSlot_* cell is unavailable (never a partial snapshot).
+        // A panel without an invSlot_* cell is unavailable (never a partial snapshot).
         var provider2 = new CardSpriteProvider();
         Check(provider2.TryRead(new DelusionCharPanels(), 1) == null, "missing slot must be unavailable");
+        // The inventory panel is optional when mainPanel still contains the invSlot_* cells.
+        var provider3 = new CardSpriteProvider();
+        var mainWithInventory = new DelusionCharPanels { mainPanel = inventory };
+        var fallback = provider3.TryRead(mainWithInventory, 1);
+        Check(fallback != null && fallback.Sprites.Count == 1 && fallback.Sprites[0].Id == "slot",
+            "mainPanel invSlot_* fallback must yield the card border");
     }
 
     // The localized captions are read from the neighbouring sub-tab pages: "Spells" from the

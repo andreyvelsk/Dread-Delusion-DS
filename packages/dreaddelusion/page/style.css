@@ -37,9 +37,11 @@
   --gold: #c9a24a;
   --gold-hi: #e6c063;
   /* Text: the in-game journal text is pure white; the dim token is neutral, for companion
-     status/empty text only (never warm tinted). */
+     status/empty text only (never warm tinted). The stroke token is the dark outline the game
+     draws around card amounts. */
   --text: #ffffff;
   --text-dim: rgba(255, 255, 255, 0.72);
+  --text-stroke: #000000;
   --danger: #e2a690;
   /* Tabs (stained glass) */
   --glass: #6e1616;
@@ -211,12 +213,13 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
    each with its own caption. Its backing is the same common game paper sprite as the quest panels
    (journal asset "panel"), set inline by journal-view.js and stretched to the full opening; the
    rounded corners and clipping keep the texture inside the frame's inner opening, mirroring
-   #map-box. The slot background sprite (card_asset "slot") is set inline as background-image; the
-   active card keeps the "slot" card sprite (its border) and layers the --quest-select red
+   #map-box. The game's inventory-card border sprite (DarkPaperHighlight, transparent interior
+   with a thin border; sent as journal "highlight" and by newer plugins as card_asset "slot") is
+   set inline as background-image, and the card itself has no fill so the paper shows through as
+   in the game. The active card keeps the border sprite and layers the --quest-select red
    highlight with a --quest-select-hi centre over the interior (the game's "slot-active" sprite is
-   not rendered). Until they arrive the card falls back to the --panel-2 fill + --line outline. The
-   vertical distribution is owned by .slot-section (variant D), so the rows no longer carry
-   margin-top: auto. */
+   not rendered). The vertical distribution is owned by .slot-section (variant D), so the rows no
+   longer carry margin-top: auto. */
 #resources {
   padding: 0 4%;
   background-color: var(--quest-panel);
@@ -229,16 +232,18 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 .slot-caption { margin: 0 2% 7px; color: var(--text); font-family: var(--ui-font); font-size: var(--font-size-sm); font-weight: var(--font-weight-normal); line-height: var(--line-height-sm); letter-spacing: var(--letter-spacing-sm); text-transform: var(--text-transform-sm); }
 #spell-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 0; padding: 0 2%; }
 #item-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 0; padding: 0 2%; }
-.item-card { position: relative; aspect-ratio: 1; padding: 0; border: 0; background-color: var(--panel-2); background-size: 100% 100%; background-repeat: no-repeat; box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+.item-card { position: relative; aspect-ratio: 1; padding: 0; border: 0; background-color: transparent; background-size: 100% 100%; background-repeat: no-repeat; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
 .item-card.empty { cursor: default; }
-/* Active card: keeps the card sprite border and overlay a red highlight inside it, with the
-   brighter centre sampled from the in-game selected slot (--quest-select-hi -> --quest-select).
-   The 1px inset leaves the slot sprite's border visible around the highlight. */
-.item-card.active { background-color: var(--quest-select); }
+/* Active card: keeps the card border transparent and paints the red highlight only inside the
+   border sprite (the ::before inset stops before the DarkPaperHighlight border line at ~2-3px of
+   the 70x70 sprite), with the brighter centre sampled from the in-game selected slot
+   (--quest-select-hi -> --quest-select). No background-color on the card itself, so the highlight
+   never leaks outside the frame. */
+.item-card.active { background-color: transparent; }
 .item-card.active::before {
   content: "";
   position: absolute;
-  inset: 1px;
+  inset: 4.3%;
   z-index: 0;
   background: radial-gradient(circle at center, var(--quest-select-hi) 0%, var(--quest-select) 72%);
   pointer-events: none;
@@ -248,14 +253,14 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
    card's content (the card becomes a stacking context) — the cross stays at full opacity. */
 .item-card.locked { cursor: default; z-index: 0; }
 .item-card.locked::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--dim); }
-.item-card-icon { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; padding: 12%; }
+.item-card-icon { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; padding: 4%; }
 /* Empty-cell placeholder (card_asset "placeholder" / "spell-placeholder"): the game's IconUsable /
    IconSpells, shown semi-transparent (the game draws them at alpha 0.51). */
 .item-card-placeholder { width: 100%; height: 100%; object-fit: contain; padding: 26%; opacity: 0.51; }
 /* Locked spell cell cross (card_asset "spell-locked" = the game's EmblemCross, or the drawn
    fallback). Sits above the .item-card.locked dim overlay; its size/opacity are set inline. */
 .item-card-cross { object-fit: contain; }
-.item-card-amount { position: absolute; z-index: 1; right: 2px; bottom: 1px; padding: 0 4px; color: var(--text); background: var(--panel); font-family: var(--ui-font); font-size: var(--font-size-md); font-weight: var(--font-weight-normal); line-height: var(--line-height-md); letter-spacing: var(--letter-spacing-md); }
+.item-card-amount { position: absolute; z-index: 1; right: 2px; bottom: 1px; padding: 0 4px; color: var(--text); font-family: var(--ui-font); font-size: var(--font-size-md); font-weight: var(--font-weight-normal); line-height: var(--line-height-md); letter-spacing: var(--letter-spacing-md); text-shadow: -1px -1px 0 var(--text-stroke), 1px -1px 0 var(--text-stroke), -1px 1px 0 var(--text-stroke), 1px 1px 0 var(--text-stroke); }
 
 /* Map tab: the canvas fills the whole content area (no frame border) and the parchment texture is
    drawn on it (map_background). In game Map_MASK (mapPanel, parent of Map_Full) uses the

@@ -19,7 +19,7 @@ relays messages in both directions.
 | `CompanionRuntime` | [`src/application/CompanionRuntime.cs`](../src/application/CompanionRuntime.cs:1) | Command queue, deduplication, snapshot publishing |
 | `DreadDelusionV1Reader` | [`src/game-adapter/DreadDelusionV1Reader.cs`](../src/game-adapter/DreadDelusionV1Reader.cs:1) | Reading the game state and executing commands |
 | `QuickSlotSpriteProvider` | [`src/game-adapter/QuickSlotSpriteProvider.cs`](../src/game-adapter/QuickSlotSpriteProvider.cs:1) | Extracting icons from Unity sprites + cache |
-| `CardSpriteProvider` | [`src/game-adapter/CardSpriteProvider.cs`](../src/game-adapter/CardSpriteProvider.cs:1) | Extracting card sprites (slot background `testButton`, highlight `testButton_Selected`, placeholders `IconUsable`/`IconSpells`, cross `EmblemCross`) + cache |
+| `CardSpriteProvider` | [`src/game-adapter/CardSpriteProvider.cs`](../src/game-adapter/CardSpriteProvider.cs:1) | Extracting card sprites (inventory border `DarkPaperHighlight`, highlight `testButton_Selected`, placeholders `IconUsable`/`IconSpells`, cross `EmblemCross`) + cache |
 | `MapSpriteProvider` | [`src/game-adapter/MapSpriteProvider.cs`](../src/game-adapter/MapSpriteProvider.cs:17) | Extracting map region sprites and layout + cache |
 | `MapLayout` / `SpritePixelReader` / `PixelResampler` | [`src/game-adapter/`](../src/game-adapter/) | Region layout, sprite pixel reading, downscale |
 | `PngEncoder` | [`src/game-adapter/PngEncoder.cs`](../src/game-adapter/PngEncoder.cs:1) | Encoding RGBA into a PNG data URL |

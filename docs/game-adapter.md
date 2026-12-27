@@ -102,9 +102,12 @@ is returned with a reason (every game field read is wrapped in `try/catch`).
 ### Card sprites
 
 [`CardSpriteProvider.TryRead`](../src/game-adapter/CardSpriteProvider.cs:42) reads the static UI
-sprites of the equipment page (`equipmentPanel`) once per game context and caches them:
+sprites once per game context and caches them:
 
-- from the first `itemSlot_*` cell — the slot background (`slot` = `testButton`), the active-slot
+- from the first `invSlot_*` cell of the inventory page (`inventoryPanel`, falling back to
+  `mainPanel`) — the inventory-card border (`slot` = `DarkPaperHighlight`, 70×70 Sliced, transparent
+  interior with a thin border so the paper panel shows through, matching the in-game journal cards);
+- from the first `itemSlot_*` cell of the equipment page (`equipmentPanel`) — the active-slot
   highlight (`slot-active` = `testButton_Selected`, still sent for compatibility but no longer
   rendered by the page, whose active cards keep the `slot` border and overlay a `--quest-select` /
   `--quest-select-hi` red gradient highlight) and the empty item-slot placeholder

@@ -572,7 +572,16 @@ assert.equal(itemCards.children[0].style.backgroundImage, "url('" + cardAsset.ic
 assert.equal(itemCards.children[2].style.backgroundImage, "url('" + cardAsset.icon + "')", 'active card keeps the slot card sprite');
 assert.notEqual(itemCards.children[2].style.backgroundImage, "url('" + activeAsset.icon + "')", 'active card must not use slot-active');
 assert.equal(itemCards.children[1].style.backgroundImage, "url('" + cardAsset.icon + "')");
+// The game's inventory-card border (journal decor "highlight" = DarkPaperHighlight, transparent
+// interior) takes precedence over the older opaque card "slot" asset.
+const journalHighlight = 'data:image/png;base64,SElHSExJR0hU';
+const journalBorderState = Object.assign({}, cardState, {journal:{sprites:{highlight:journalHighlight}}});
+DDInventoryView.render(journalBorderState, cardUse, cardSelect);
+assert.equal(itemCards.children[0].style.backgroundImage, "url('" + journalHighlight + "')", 'card uses the game highlight border sprite');
+assert.equal(itemCards.children[2].style.backgroundImage, "url('" + journalHighlight + "')", 'active card keeps the game highlight border sprite');
+assert.notEqual(itemCards.children[2].style.backgroundImage, "url('" + activeAsset.icon + "')", 'active card does not use slot-active');
 // Incremental update: an unchanged state keeps the same nodes; a changed activeIndex re-renders.
+DDInventoryView.render(cardState, cardUse, cardSelect);
 const cardNodes = itemCards.children.slice();
 DDInventoryView.render(cardState, cardUse, cardSelect);
 assert.equal(itemCards.children[0], cardNodes[0], 'unchanged state keeps the nodes');
@@ -710,8 +719,18 @@ assert.equal(spellCards.children[1].style.backgroundImage, "url('" + cardAsset.i
 // is an overlay using tokens from the design system, and the rule hardcodes no colour.
 const inventoryCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
 assert.match(inventoryCss, /--quest-select:\s*#48151a/);
+const cardBaseRule = /\.item-card\s*\{[^}]*\}/.exec(inventoryCss);
+assert.ok(cardBaseRule, 'an .item-card CSS rule exists');
+assert.match(cardBaseRule[0], /background-color:\s*transparent/, 'card has no CSS fill; the panel shows through');
+assert.ok(!/box-shadow\s*:/.test(cardBaseRule[0]), 'card border is the game sprite, not a CSS box-shadow outline');
+assert.ok(!/border\s*:/.test(cardBaseRule[0].replace(/border\s*:\s*0\s*;/, '')), 'card has no CSS border');
+const amountRule = /\.item-card-amount\s*\{[^}]*\}/.exec(inventoryCss);
+assert.ok(amountRule, 'a .item-card-amount CSS rule exists');
+assert.ok(!/background\s*:/.test(amountRule[0]), 'amount badge has no boxed background');
+assert.match(amountRule[0], /text-shadow:[^;]*var\(--text-stroke\)/, 'amount uses the game-style dark text outline');
+assert.match(inventoryCss, /\.item-card-icon\s*\{[^}]*padding:\s*4%/, 'item icon fills the card like the game inventory cell');
 assert.match(inventoryCss, /--quest-select-hi:\s*#[0-9a-f]{6}/, 'centre brightening token exists');
-assert.match(inventoryCss, /\.item-card\.active\s*\{[^}]*background-color:\s*var\(--quest-select\)/, 'active cards use the --quest-select token');
+assert.match(inventoryCss, /\.item-card\.active\s*\{[^}]*background-color:\s*transparent/, 'active card has no full-card fill outside the border');
 const activeCardRule = /\.item-card\.active\s*\{[^}]*\}/.exec(inventoryCss);
 assert.ok(activeCardRule, 'an .item-card.active CSS rule exists');
 assert.ok(!/#[0-9a-f]{3,8}\b/i.test(activeCardRule[0]), 'active card rule must not hardcode a colour');
@@ -719,7 +738,8 @@ assert.ok(!/border\s*:/.test(activeCardRule[0]), 'active card is not highlighted
 assert.ok(!/box-shadow:\s*none/.test(activeCardRule[0]), 'active card keeps its card edge/outline');
 const activeOverlayRule = /\.item-card\.active::before\s*\{[^}]*\}/.exec(inventoryCss);
 assert.ok(activeOverlayRule, 'active card has a highlight overlay rule');
-assert.match(activeOverlayRule[0], /radial-gradient\([^)]*var\(--quest-select-hi\)[^)]*var\(--quest-select\)/, 'active overlay brightens towards the centre');
+assert.match(activeOverlayRule[0], /radial-gradient\([^)]*var\(--quest-select-hi\)[^)]*var\(--quest-select\)/, 'active overlay brightens towards the centre and uses the --quest-select tokens');
+assert.match(activeOverlayRule[0], /inset:\s*[1-9][0-9.]*%/, 'active overlay is inset inside the border frame');
 assert.ok(!/#[0-9a-f]{3,8}\b/i.test(activeOverlayRule[0]), 'active overlay rule must not hardcode a colour');
 assert.match(inventoryCss, /\.item-card-icon\s*\{[^}]*z-index:\s*1/, 'item icon sits above the highlight overlay');
 // --- command_result: the store surfaces the game's reply so the page can roll back an optimistic

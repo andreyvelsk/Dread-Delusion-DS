@@ -98,6 +98,26 @@ archive (manifest `id` `dread-delusion-ds`, file name `dread-delusion-ds-<versio
 `.deps/` into `companion/.deps/deploy/` and pushes them to the device with `adb`. It runs
 `fetch-deps.py` itself. The `dd-diag` and UnityExplorer dev plugins are not included.
 
+### Hot reloading the page (no game restart)
+
+With the game running and the companion page open, `tools/hot-reload-companion.sh [package-dir]`
+copies the package's `page/` into the installed package under the DroidDeck app and reloads the
+WebView through its DevTools socket. Page-only changes (CSS/JS/HTML) need no game restart:
+
+- DroidDeck keeps the bridge to the game open across a WebView reload but does not re-emit the
+  current status afterward, so a plain `Page.reload` leaves the fresh `bridge.js` in `waiting`
+  and the page ignores incoming messages. The script re-applies `droiddeck._status('connected')`
+  after the load when the page was connected before; that triggers the page's `assets_hello`.
+- A repeated `assets_hello` on the same bridge connection tells the plugin (`CompanionRuntime`)
+  that the page reloaded. It clears the dynamic publish caches, so the next tick re-sends
+  `dd_state`, `map_state` and `quest_state`; the static assets come from the page's IndexedDB cache.
+- Plugin C# changes still require a game restart; only the package's `page/` is hot-reloaded.
+- The repeated-`assets_hello` state resend is **DEBUG-only** (`#if DEBUG` in
+  `CompanionRuntime`): build the plugin with `dotnet build companion/src/DreadDelusionCompanion.csproj -c Debug`
+  for development hot reload. Release builds — and the `.ddcompanion` package — do not contain
+  this path, and `tools/hot-reload-companion.sh` itself is outside the package (never packed).
+  The repeated-hello test runs in Debug (`dotnet run --project companion/tests/AssetHandshakeTests.csproj -c Debug`).
+
 The file name is `<id>-<version>` from [`companion.json`](../packages/dreaddelusion/companion.json:1),
 so bump `version` before packing a release. The positional argument selects another package folder,
 `--out` another output directory:
@@ -120,7 +140,7 @@ points at it with `url`, `sha256` and `size`. `companion/dist/` is git-ignored.
 | Map cache | `dotnet run --project companion/tests/ReaderTests.csproj -c Release` | The map sprite cache survives an unloaded region; a context change resets it; `includeAssets:false` does not extract sprites but reads the dynamics |
 | Journal | `dotnet run --project companion/tests/JournalTests.csproj -c Release` | Frame, top tab and journal sub-tab icon/decor extraction, cache, `journal_assets`/`journal_asset` serialization |
 | Map and journal reconnect | `dotnet run --project companion/tests/RuntimeTests.csproj -c Release` | `map_assets`/`map_state` and `journal_assets`/`journal_asset` are sent once and re-sent after a reconnect; parsing of `assets_hello`, `AssetCache.Key`, `cacheKey` in the serializers |
-| Asset handshake | `dotnet run --project companion/tests/AssetHandshakeTests.csproj -c Release` | On a real socket: key match/mismatch, partial `have`, grace 0 and 300 ms, reconnect |
+| Asset handshake | `dotnet run --project companion/tests/AssetHandshakeTests.csproj -c Release` | On a real socket: key match/mismatch, partial `have`, grace 0 and 300 ms, reconnect, repeated hello (page reload) resending dynamic state |
 | Page | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Protocol parsing, store, DOM rendering, incremental update, icons, map |
 | Game font | `node companion/packages/dreaddelusion/preview/test-font.cjs` | Reading the UI font from the game files, applying it via FontFace, IndexedDB cache and fallbacks |
 | Asset cache (page) | `node companion/packages/dreaddelusion/preview/test-asset-cache.cjs` | 10 cache scenarios: single record, no growth on a key change, garbage collection, quota, 20 MiB limit, no IndexedDB |

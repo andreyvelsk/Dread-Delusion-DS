@@ -8,14 +8,18 @@ namespace DreadDelusionCompanion.GameAdapter;
 /// <summary>
 /// Extracts the inventory-card UI sprites from <see cref="DelusionCharPanels"/>.
 /// <para>
-/// The reference is the game's <b>equipment page</b> (<c>equipmentPanel</c>), the 2x3 quick-use
-/// grid (<c>Tab3_UsablesNew</c>), which is what the companion's first tab mirrors (the earlier
-/// inventory-page source produced the wrong slot art). Three static sprites are read from the first
-/// cell (<c>itemSlot_*</c>):
+/// The card border is the inventory page's slot art (<c>inventoryPanel</c>, cells
+/// <c>invSlot_*</c>): <c>DarkPaperHighlight</c> (70x70, Sliced), a transparent square with a thin
+/// border, so the paper panel shows through the card interior as in the game. The earlier
+/// equipment-page <c>testButton</c> source is opaque black and made the card look different from
+/// the in-game journal cards.
+/// </para>
+/// <para>
+/// The equipment page (<c>equipmentPanel</c>, the 2x3 quick-use grid <c>Tab3_UsablesNew</c>)
+/// still contributes the remaining static sprites from the first cell (<c>itemSlot_*</c>):
 /// </para>
 /// <list type="bullet">
-/// <item><description><c>slot</c> — the cell background <c>testButton</c> (70x70, Sliced) on the cell <see cref="Image"/>.</description></item>
-/// <item><description><c>slot-active</c> — the active-cell highlight <c>testButton_Selected</c> (70x70, Sliced) from the cell <see cref="Button"/>'s <c>SpriteSwap</c> selected sprite.</description></item>
+/// <item><description><c>slot-active</c> — the active-cell highlight <c>testButton_Selected</c> (70x70, Sliced) from the cell <see cref="Button"/>'s <c>SpriteSwap</c> selected sprite (sent for compatibility; the page draws the active highlight itself).</description></item>
 /// <item><description><c>placeholder</c> — the empty-cell placeholder <c>IconUsable</c> (the sub-category tab icon) on the cell's child <c>icon*</c> image, shown semi-transparent.</description></item>
 /// </list>
 /// <para>
@@ -52,7 +56,7 @@ internal sealed class CardSpriteProvider
         if (_assets != null && _contextId == contextId) return _assets;
         try
         {
-            var sprites = ReadSprites(panels.equipmentPanel);
+            var sprites = ReadSprites(panels);
             if (sprites == null || sprites.Count == 0) return null;
             _assets = new CardSnapshot(sprites);
             _contextId = contextId;
@@ -67,27 +71,30 @@ internal sealed class CardSpriteProvider
     }
 
     /// <summary>
-    /// Reads the card sprites from the first <c>itemSlot_*</c> cell under
-    /// <paramref name="equipmentPanel"/>. Every cell shares the same art, so one cell is enough.
-    /// The <c>slot</c> sprite is required; <c>slot-active</c> and <c>placeholder</c> are added only
-    /// when found (a partial snapshot is never returned when the slot itself is missing). The two
-    /// spell-row sprites (<c>spell-placeholder</c>, <c>spell-locked</c>) are read from the spell
-    /// grid (<c>Tab2_Spells</c>) on the same page and are likewise optional.
+    /// Reads the card border from the first <c>invSlot_*</c> cell of the inventory page
+    /// (<c>inventoryPanel</c>, or <c>mainPanel</c> if the panel reference is missing) and the
+    /// optional <c>slot-active</c>, <c>placeholder</c>, <c>spell-placeholder</c> and
+    /// <c>spell-locked</c> sprites from the first <c>itemSlot_*</c> cell and spell grid of the
+    /// equipment page. Every cell shares the same art, so one cell is enough. The <c>slot</c>
+    /// border is required; the other sprites are added only when found.
     /// </summary>
-    private static List<CardAsset>? ReadSprites(GameObject? equipmentPanel)
+    private static List<CardAsset>? ReadSprites(DelusionCharPanels panels)
     {
         try
         {
-            if (equipmentPanel == null) return null;
+            var slot = ReadNamedImageSprite(panels.inventoryPanel, "invSlot_")
+                ?? ReadNamedImageSprite(panels.mainPanel, "invSlot_");
+            if (slot == null) return null;
+            var sprites = new List<CardAsset> { new("slot", slot) };
+            var equipmentPanel = panels.equipmentPanel;
+            if (equipmentPanel == null) return sprites;
             var images = equipmentPanel.GetComponentsInChildren<Image>(true);
+            if (images == null) return sprites;
             foreach (var image in images)
             {
                 if (image == null) continue;
                 var go = image.gameObject;
                 if (go == null || !go.name.StartsWith("itemSlot_")) continue;
-                var slot = ReadSprite(image.sprite, out _, out _);
-                if (slot == null) return null;
-                var sprites = new List<CardAsset> { new("slot", slot) };
                 var active = ReadSelectedSprite(go);
                 if (active != null) sprites.Add(new CardAsset("slot-active", active));
                 var placeholder = ReadPlaceholder(go);
@@ -98,7 +105,30 @@ internal sealed class CardSpriteProvider
                 if (spellPlaceholder != null) sprites.Add(new CardAsset("spell-placeholder", spellPlaceholder));
                 var spellLocked = ReadGridCellIcon(images, "DummySpell_");
                 if (spellLocked != null) sprites.Add(new CardAsset("spell-locked", spellLocked));
-                return sprites;
+                break;
+            }
+            return sprites;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Reads the sprite of the first image whose GameObject name starts with
+    /// <paramref name="prefix"/> under <paramref name="root"/> (the inventory slot cells
+    /// <c>invSlot_*</c> carry <c>DarkPaperHighlight</c>). Returns <c>null</c> when none is found.
+    /// </summary>
+    private static string? ReadNamedImageSprite(GameObject? root, string prefix)
+    {
+        try
+        {
+            if (root == null) return null;
+            foreach (var image in root.GetComponentsInChildren<Image>(true))
+            {
+                if (image == null) continue;
+                var go = image.gameObject;
+                if (go == null || !go.name.StartsWith(prefix)) continue;
+                var icon = ReadSprite(image.sprite, out _, out _);
+                if (icon != null) return icon;
             }
             return null;
         }

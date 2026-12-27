@@ -329,8 +329,8 @@ Card identifiers (all are in-game UI sprites, extracted at runtime via
 
 | `id` | Game sprite | Purpose |
 |---|---|---|
-| `slot` | `testButton` (70×70, Sliced) | card slot background |
-| `slot-active` | `testButton_Selected` (70×70, Sliced) | sent for compatibility; the page no longer renders it (the active card keeps the `slot` sprite border and overlays a `--quest-select` / `--quest-select-hi` red gradient highlight) |
+| `slot` | `DarkPaperHighlight` (70×70, Sliced) | inventory-card border (transparent interior with a thin border, so the paper panel shows through) |
+| `slot-active` | `testButton_Selected` (70×70, Sliced) | sent for compatibility; the page no longer renders it (the active card keeps the `slot` border and overlays a `--quest-select` / `--quest-select-hi` red gradient highlight) |
 | `placeholder` | `IconUsable` | empty item slot placeholder |
 | `spell-placeholder` | `IconSpells` (`ICONS_25pix`, 25×25) | empty available spell slot placeholder |
 | `spell-locked` | `EmblemCross` (`ICONS_40pix`, 40×40) | locked spell slot cross |
@@ -515,6 +515,12 @@ message and echoed back by the page in `assets_hello`.
 
 The game skips extracting and sending a group if `assets_hello.cacheKey` matches its key and the
 group is in `have`. Dynamic state (`map_state`, `dd_state`) is still always sent.
+
+**Repeated hello (page hot reload, DEBUG builds).** In DEBUG plugin builds, a second
+`assets_hello` on the same bridge connection (the WebView reloaded while the game link stayed
+open) makes the plugin forget its dynamic publish caches, so the next tick re-sends `dd_state`,
+`map_state` and `quest_state` to the new page. The static asset groups in `have` remain honored
+and are not re-extracted or resent. Release builds compile this path out.
 
 **Grace period.** After connecting, the game waits 1500 ms for `assets_hello`. If it does not
 arrive within that time, the page is considered "old" and the assets are sent as before. When

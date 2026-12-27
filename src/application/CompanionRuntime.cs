@@ -65,14 +65,35 @@ internal sealed class CompanionRuntime
         {
             if (AssetsHello.TryParse(line, out var hello) && hello != null)
             {
-                EnsureAssetConnectionState();
+#if DEBUG
+                bool pageReloaded;
+#endif
                 lock (_assetsGate)
                 {
+                    EnsureAssetConnectionStateLocked();
+#if DEBUG
+                    // DEBUG-only development aid: a second hello on the same bridge connection means
+                    // the WebView reloaded its page while the game link stayed up
+                    // (tools/hot-reload-companion.sh). The new page has empty in-memory state, so
+                    // forget the dynamic publish caches and let the next tick re-send dd_state,
+                    // map_state and quest_state. Static assets stay gated by assets_hello (the page
+                    // hydrates them from IndexedDB). Release builds do not include this path.
+                    pageReloaded = _assetsHelloReceived;
+#endif
                     _pageCacheKey = hello.CacheKey;
                     _pageHave.Clear();
                     foreach (var kind in hello.Have) _pageHave.Add(kind);
                     _assetsHelloReceived = true;
                 }
+#if DEBUG
+                if (pageReloaded)
+                {
+                    _last = null;
+                    _lastMapState = null;
+                    _lastQuests = null;
+                    Log?.Invoke("[HOTRELOAD] assets_hello on the same connection: dynamic state will be resent");
+                }
+#endif
                 return;
             }
         }

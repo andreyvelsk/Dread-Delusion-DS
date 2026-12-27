@@ -300,11 +300,11 @@ internal sealed class DreadDelusionV1Reader
     }
 
     /// <summary>
-    /// Reads the inventory-card UI assets (the equipment-page slot background <c>testButton</c>, the
-    /// active highlight <c>testButton_Selected</c> and the empty placeholder <c>IconUsable</c>). The
-    /// art is static for a game context, so the provider extracts and caches it once; only a real
-    /// context change (a new <see cref="DelusionStats"/> instance) re-extracts. Returns <c>null</c>
-    /// while the equipment panel is unavailable.
+    /// Reads the inventory-card UI assets (the inventory-page card border <c>DarkPaperHighlight</c>,
+    /// the active highlight <c>testButton_Selected</c> and the empty placeholder <c>IconUsable</c>).
+    /// The art is static for a game context, so the provider extracts and caches it once; only a
+    /// real context change (a new <see cref="DelusionStats"/> instance) re-extracts. Returns
+    /// <c>null</c> while the inventory panel is unavailable.
     /// </summary>
     public CardSnapshot? ReadCards(DelusionStats component, bool includeAssets = true)
     {
