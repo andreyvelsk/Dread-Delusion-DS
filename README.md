@@ -18,10 +18,11 @@ Both parts communicate over a local TCP connection using JSON lines.
 ## Features
 
 - **Six item quick slots**: name, rarity, amount and an **icon** (extracted from a Unity sprite
-  and sent as a PNG data URL); the active slot uses the same red background as the selected quest.
+  and sent as a PNG data URL); the active slot keeps its card sprite border and is highlighted with
+  the red gradient background (brighter centre) sampled from the game's selected slot.
 - **Six spell slots**: slots above the "Casting" skill are locked (cross), empty ones show a
-  placeholder, occupied ones show the spell icon; the active slot uses the same red background as
-  the selected quest.
+  placeholder, occupied ones show the spell icon; the active slot keeps its card sprite border and
+  is highlighted the same way.
 - **Resources tab backing**: the first tab (sword) uses the same game paper sprite
   (`DarkPaperPanel`) as the quest panels, stretched across the frame opening and clipped to its
   rounded corners so it never spills past the frame.

@@ -4,10 +4,12 @@
   // (#spell-cards) above the equipment quick slots (#item-cards). Each card has three states: empty
   // (the game's placeholder), with an item, and active (the game's current quick slot). The static
   // UI sprites arrive at runtime (card_assets / card_asset): "slot" (the cell background) and
-  // "placeholder" (the empty-cell icon). The active card is marked with the same red background as
-  // the selected quest (CSS --quest-select); the game's "slot-active" sprite is still sent for
-  // compatibility but no longer rendered. Until the sprites arrive the card falls back to the
-  // design tokens (--panel-2 fill + --line outline) so the grid looks the same either way.
+  // "placeholder" (the empty-cell icon). Every card keeps the "slot" sprite so the active card
+  // preserves its visual border; the active card sits a red highlight with a brighter centre over
+  // it (CSS --quest-select / --quest-select-hi, like the game's selected item). The game's
+  // "slot-active" sprite is still sent for compatibility but no longer rendered. Until the sprites
+  // arrive the card falls back to the design tokens (--panel-2 fill + --line outline) so the grid
+  // looks the same either way.
   //
   // Interaction is two-step: the first tap on a non-active card makes it the active slot
   // (quick_select, a game effect); a tap on the already-active card uses the item (quick_use). The
@@ -57,11 +59,10 @@
     };
   }
 
-  // The slot background is the game's own "slot" art. Active cards get the CSS red highlight
-  // (--quest-select, as the selected quest), so they keep no inline background image.
-  function applySlotBackground(card, active, sprites) {
-    if (active || !sprites.slot) return;
-    card.style.backgroundImage = "url('" + sprites.slot + "')";
+  // Every card uses the game's own "slot" art (card sprite) so the border stays visible on the
+  // active card too; the red highlight is a CSS overlay on top of its interior.
+  function applySlotBackground(card, sprites) {
+    if (sprites.slot) card.style.backgroundImage = "url('" + sprites.slot + "')";
   }
 
   function renderItems(state, onUse, onSelect) {
@@ -85,7 +86,7 @@
       const card = document.createElement("button");
       card.type = "button";
       card.className = "item-card" + (item ? "" : " empty") + (active ? " active" : "");
-      applySlotBackground(card, active, sprites);
+      applySlotBackground(card, sprites);
       card.disabled = !item || !item.instanceId || !item.itemId || (!onUse && !onSelect);
       if (!card.disabled) card.onclick = function () {
         // First tap on a non-active card selects it (quick_select); a tap on the active card uses
@@ -153,7 +154,7 @@
       const card = document.createElement("button");
       card.type = "button";
       card.className = "item-card" + (locked ? " locked" : (item ? "" : " empty")) + (active ? " active" : "");
-      applySlotBackground(card, active, sprites);
+      applySlotBackground(card, sprites);
       // A tap on an unlocked, non-empty spell card selects it (spell_select); locked and empty cells
       // stay inert. The highlight moves immediately, before the game confirms.
       card.disabled = locked || !item || !item.instanceId || !item.itemId || !onSpellSelect;

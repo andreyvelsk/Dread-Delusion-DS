@@ -330,7 +330,7 @@ Card identifiers (all are in-game UI sprites, extracted at runtime via
 | `id` | Game sprite | Purpose |
 |---|---|---|
 | `slot` | `testButton` (70×70, Sliced) | card slot background |
-| `slot-active` | `testButton_Selected` (70×70, Sliced) | sent for compatibility; the page no longer renders it (the active card uses the `--quest-select` red fill instead) |
+| `slot-active` | `testButton_Selected` (70×70, Sliced) | sent for compatibility; the page no longer renders it (the active card keeps the `slot` sprite border and overlays a `--quest-select` / `--quest-select-hi` red gradient highlight) |
 | `placeholder` | `IconUsable` | empty item slot placeholder |
 | `spell-placeholder` | `IconSpells` (`ICONS_25pix`, 25×25) | empty available spell slot placeholder |
 | `spell-locked` | `EmblemCross` (`ICONS_40pix`, 40×40) | locked spell slot cross |
