@@ -4,6 +4,10 @@
   // from the player's copy of the game at runtime. Nothing is redistributed, and the page switches
   // to the font only when the read succeeds; otherwise it keeps its fallback stack.
   const FAMILY = "Alagard";
+  // The real asset is "Alagard LT" (the only pixel font in the game with Cyrillic). Older caches may
+  // hold a Latin-only "Alagard" from a different source, so both extraction and cache validation
+  // check the exact family name.
+  const EXPECTED_FAMILY = /^Alagard LT$/i;
   const FALLBACK = "Georgia, serif";
   // The asset file that holds the TMP font. The path depends on the game build, so a few known
   // locations are tried in order; the scan itself is offset-independent.
@@ -14,7 +18,8 @@
   ];
   const DB_NAME = "dd-companion-fonts";
   const DB_STORE = "fonts";
-  const DB_KEY = "alagard-v1";
+  const DB_KEY = "alagard-lt-v2";
+  const DB_LEGACY_KEYS = ["alagard-v1"];
 
   let family = null;
   let loadPromise = null;
@@ -62,6 +67,38 @@
     return out;
   }
 
+  // The family of a standalone font blob (base offset 0), or null when it is not a valid sfnt with
+  // a readable name table. Used to reject stale/corrupt entries in the IndexedDB cache.
+  function fontFamily(buf) {
+    if (!buf || buf.length < 12) return null;
+    try {
+      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      if (buf[0] !== 0 || buf[1] !== 1 || buf[2] !== 0 || buf[3] !== 0) return null;
+      const numTables = dv.getUint16(4);
+      if (numTables < 1 || numTables > 40 || 12 + numTables * 16 > buf.length) return null;
+      const tables = {};
+      for (let t = 0; t < numTables; t++) {
+        const rec = 12 + t * 16;
+        const tag = String.fromCharCode(buf[rec], buf[rec + 1], buf[rec + 2], buf[rec + 3]);
+        const off = dv.getUint32(rec + 8), len = dv.getUint32(rec + 12);
+        if (off + len > buf.length) return null;
+        tables[tag] = [off, len];
+      }
+      if (!tables["name"]) return null;
+      const family = readName(buf, dv, 0, tables);
+      return family && family !== "?" ? family : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function asBytes(value) {
+    if (!value) return null;
+    if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    return null;
+  }
+
   // --- IndexedDB cache of the extracted font, so later loads skip the multi-megabyte asset read ---
   let dbPromise = null;
   function db() {
@@ -94,6 +131,12 @@
       try { d.transaction(DB_STORE, "readwrite").objectStore(DB_STORE).put(value, key); } catch (e) { /* cache is best-effort */ }
     });
   }
+  function dbDelete(key) {
+    return db().then(function (d) {
+      if (!d) return;
+      try { d.transaction(DB_STORE, "readwrite").objectStore(DB_STORE).delete(key); } catch (e) { /* cache is best-effort */ }
+    });
+  }
 
   async function fetchAsset() {
     for (const path of ASSET_PATHS) {
@@ -109,7 +152,7 @@
   async function extract() {
     const buf = await fetchAsset();
     if (!buf) return null;
-    const alagard = findFonts(buf).find(function (f) { return /alagard/i.test(f.family); });
+    const alagard = findFonts(buf).find(function (f) { return EXPECTED_FAMILY.test(f.family); });
     if (!alagard) return null;
     return buf.slice(alagard.off, alagard.off + alagard.size);
   }
@@ -131,13 +174,27 @@
     if (!root.droiddeck || typeof root.droiddeck.gameFileUrl !== "function") return null;
     if (typeof root.FontFace !== "function" || !root.document || !root.document.fonts) return null;
     try {
-      let bytes = await dbGet(DB_KEY);
-      if (!bytes) {
+      let cached = asBytes(await dbGet(DB_KEY));
+      let fromCache = !!cached && EXPECTED_FAMILY.test(fontFamily(cached) || "");
+      let bytes = fromCache ? cached : null;
+      if (!fromCache) {
+        if (cached) dbDelete(DB_KEY);
+        for (const legacy of DB_LEGACY_KEYS) dbDelete(legacy);
         bytes = await extract();
         if (bytes) dbPut(DB_KEY, bytes);
       }
       if (!bytes) return null;
-      await apply(bytes);
+      try {
+        await apply(bytes);
+      } catch (e) {
+        // A corrupt cache entry must not brick the font forever: drop it and extract once more.
+        if (!fromCache) throw e;
+        dbDelete(DB_KEY);
+        bytes = await extract();
+        if (!bytes) return null;
+        dbPut(DB_KEY, bytes);
+        await apply(bytes);
+      }
       return family;
     } catch (e) {
       return null;

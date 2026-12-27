@@ -20,7 +20,7 @@ public sealed class CompanionPlugin : BasePlugin
     /// companion update invalidates the page's IndexedDB cache instead of piling new groups on top
     /// of the old ones.
     /// </summary>
-    public const string PluginVersion = "0.6.6";
+    public const string PluginVersion = "0.7.0";
 
     private static CompanionPlugin? _instance;
     private TcpLineClient? _transport;
@@ -32,6 +32,7 @@ public sealed class CompanionPlugin : BasePlugin
     private bool _mapAssetsLogged;
     private bool _journalErrorLogged;
     private bool _cardErrorLogged;
+    private bool _questErrorLogged;
     public override void Load()
     {
         string? token = Environment.GetEnvironmentVariable("DROIDDECK_COMPANION_TOKEN");
@@ -101,6 +102,13 @@ public sealed class CompanionPlugin : BasePlugin
         // once and only re-sent after a reconnect (the runtime tracks the epoch).
         try { self._runtime.PublishCards(self._reader.ReadCards(__instance, includeAssets: sendCardAssets)); }
         catch (Exception e) { if (!self._cardErrorLogged) { self.Log.LogError("Card assets unavailable: " + e); self._cardErrorLogged = true; } }
+        // Active quest log state: read on every tick, sent only when it changes (or on reconnect).
+        try
+        {
+            var quests = self._reader.ReadQuests(__instance);
+            self._runtime.PublishQuests(quests);
+        }
+        catch (Exception e) { if (!self._questErrorLogged) { self.Log.LogError("Quest state unavailable: " + e); self._questErrorLogged = true; } }
         if (!self._mapDiagLogged)
         {
             var diag = self._reader.MapDiagnostics(__instance);

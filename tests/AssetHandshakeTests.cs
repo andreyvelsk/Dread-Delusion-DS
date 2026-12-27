@@ -170,6 +170,21 @@ Console.WriteLine("PASS: without a hello the static assets wait for the grace pe
 }
 Console.WriteLine("PASS: a reconnect resets the handshake and the assets are sent again");
 
+// 20g. PublishQuests has no asset-group gating: a matching assets_hello that suppresses every
+// static group must not suppress quest_state.
+{
+    var questSnapshot = new QuestSnapshot(true, new[]
+    {
+        new QuestItem("q1", "First", "Desc", "data:image/png;base64,ICON")
+    });
+    var (types, quiet) = await RunHandshake(Key, 0, Hello(Key, "map", "journal", "cards"),
+        rt => { rt.PublishQuests(questSnapshot); return Task.CompletedTask; }, 1);
+    Check(types.Count == 1 && types[0] == "quest_state",
+        "PublishQuests must ignore the assets_hello asset-group gating");
+    Check(quiet == null, "nothing extra after quest_state");
+}
+Console.WriteLine("PASS: PublishQuests ignores assets_hello gating and still sends quest_state");
+
 // Positive control for the "hello is not queued" check: a real command does enter the queue and
 // produces a command_result.
 {

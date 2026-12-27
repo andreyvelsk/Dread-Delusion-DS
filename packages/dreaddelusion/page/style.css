@@ -33,6 +33,11 @@
   --map-land: #6b8e4e;
   --map-popup-bg: #000000;
   --map-popup-text: #ffffff;
+  /* Quest journal: the in-game red keyword highlight, selected-icon tint and the paper panel
+     fill (the panel textures themselves arrive from the game as journal sprites). */
+  --quest-mark: #ff251a;
+  --quest-select: #48151a;
+  --quest-panel: #1a1410;
   /* Resources */
   --health: #bf6564;
   --magic: #8398cb;
@@ -96,6 +101,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 }
 .journal-tab[data-tab="resources"] { left: 17.68%; width: 16.71%; }
 .journal-tab[data-tab="map"] { left: 34.87%; width: 16.95%; }
+.journal-tab[data-tab="quests"] { left: 52.30%; width: 17.19%; }
 .journal-tab-icon { display: block; width: 100%; height: 100%; object-fit: fill; }
 /* Active tab: brighter (as in the game). */
 .journal-tab.on { filter: brightness(1.12) saturate(1.1); }
@@ -163,3 +169,105 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 /* The status line overlays the map (white-on-dark, like the map label) instead of taking height. */
 #map-status { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px 10px; color: var(--text); background: var(--panel); font-size: 13px; font-family: var(--ui-font); }
+
+/* Quest journal tab: two panels — the active quest list on the left and the selected quest's
+   description on the right — mirroring the game's quest page. Both panels use the single common
+   game paper sprite (journal asset "panel"), set as background images by quest-view.js; the
+   description has no separate background or frame of its own. The CSS token is the fallback
+   until the sprite arrives. */
+#quests { position: relative; }
+.quest-layout { display: flex; gap: 1.4%; height: 100%; min-height: 0; }
+.quest-list-panel,
+.quest-detail-panel {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--quest-panel);
+  background-repeat: repeat;
+  background-size: 100% 100%;
+}
+.quest-list-panel { flex: 0 0 41%; display: flex; flex-direction: column; }
+.quest-detail-panel { flex: 1 1 auto; display: flex; flex-direction: column; padding: 2.5% 3%; gap: 3%; }
+.quest-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: 3.5% 3%;
+  display: flex;
+  flex-direction: column;
+  gap: 2%;
+}
+.quest-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5%;
+  width: 100%;
+  min-height: 18%;
+  padding: 2% 3%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--ui-font);
+  text-align: left;
+  cursor: pointer;
+}
+.quest-row-icon-box {
+  flex: 0 0 auto;
+  width: 21%;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.quest-row.on .quest-row-icon-box { background-color: var(--quest-select); }
+.quest-row-icon { width: 100%; height: 100%; object-fit: contain; display: block; }
+.quest-row-icon.fallback { opacity: 0.8; }
+.quest-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: clamp(11px, 1.65vw, 27px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.quest-detail-title {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 2%;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: clamp(15px, 2.6vw, 42px);
+  font-weight: normal;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.quest-detail-desc {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 4.5% 4% 4.5% 2.5%;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: clamp(16px, 1.7vw, 28px);
+  line-height: 1.32;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.quest-mark { color: var(--quest-mark); }
+.quest-empty {
+  margin: auto;
+  padding: 10%;
+  color: var(--text-dim);
+  font-family: var(--ui-font);
+  font-size: clamp(11px, 1.4vw, 22px);
+  text-align: center;
+}
+.quest-empty[hidden],
+.quest-detail-panel[hidden],
+.quest-list[hidden] { display: none; }

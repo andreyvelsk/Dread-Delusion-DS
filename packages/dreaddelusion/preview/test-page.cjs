@@ -8,8 +8,8 @@ const context = { window: {}, console };
 context.window.devicePixelRatio = 1;
 context.window.Image = class { set src(value) { this._src = value; this.naturalWidth = 100; this.naturalHeight = 200; if (this.onload) this.onload(); } get src() { return this._src; } };
 vm.createContext(context);
-for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'inventory-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
-const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDInventoryView, DDBridge } = context.window;
+for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'inventory-view.js', 'quest-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
+const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDInventoryView, DDQuestView, DDBridge } = context.window;
 let latest;
 const store = DDStore.create(s => { latest = s; });
 let onMessage, onStatus;
@@ -18,8 +18,11 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error'];
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error', 'ready', 'ready', 'ready', 'ready'];
 lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); });
+assert.equal(latest.quests.available, true, 'sample ends on an active quest snapshot');
+assert.equal(latest.quests.quests.length, 2);
+assert.equal(latest.quests.quests[0].id, 'quest_belltower');
 assert.equal(DDProtocol.parse('{').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":3,"type":"dd_state"}').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":1,"type":"unknown"}').kind, 'ignore');
@@ -565,4 +568,376 @@ assert.match(spellCards.children[3].className, /active/, 'optimistic highlight b
 DDInventoryView.rollbackSpellSelection();
 assert.match(spellCards.children[1].className, /active/, 'rollback restores the game active slot');
 assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highlight cleared after rollback');
-console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, command_result rollback, DOM rendering, map background, player marker and design token tests passed');
+// --- quests: protocol validation, store merging, markup parsing, list/detail rendering ---
+{
+  const questIconA = 'data:image/png;base64,UVVFU1RB';
+  const activeQuestMessage = {
+    v: 1, type: 'quest_state', available: true,
+    quests: [
+      { id: 'q1', title: '<#FF251A>First</color>', description: 'Line<br>Next', icon: questIconA },
+      { id: 'q2', title: 'Second', description: 'Plain' },
+      { id: 'q3', title: 'Third', description: '', icon: '' }
+    ]
+  };
+  const parsedQuests = DDProtocol.parse(JSON.stringify(activeQuestMessage));
+  assert.equal(parsedQuests.kind, 'quest_state');
+  assert.equal(parsedQuests.available, true);
+  assert.equal(parsedQuests.reason, '');
+  assert.equal(parsedQuests.quests.length, 3);
+  assert.equal(parsedQuests.quests[0].id, 'q1');
+  assert.equal(parsedQuests.quests[0].title, '<#FF251A>First</color>');
+  assert.equal(parsedQuests.quests[0].description, 'Line<br>Next');
+  assert.equal(parsedQuests.quests[0].icon, questIconA);
+  assert.equal(parsedQuests.quests[1].icon, '', 'missing icon is normalized to empty string');
+  assert.equal(parsedQuests.quests[2].icon, '', 'empty icon is accepted');
+  assert.equal(parsedQuests.quests[2].description, '');
+  // An unavailable snapshot carries a reason and no quests, even if a quests array was sent.
+  const parsedUnavailable = DDProtocol.parse(JSON.stringify({ v: 1, type: 'quest_state', available: false, reason: 'Quest journal unavailable', quests: [{ id: 'ignored' }] }));
+  assert.equal(parsedUnavailable.kind, 'quest_state');
+  assert.equal(parsedUnavailable.available, false);
+  assert.equal(parsedUnavailable.reason, 'Quest journal unavailable');
+  assert.equal(parsedUnavailable.quests.length, 0);
+  const parsedUnavailableNoReason = DDProtocol.parse(JSON.stringify({ v: 1, type: 'quest_state', available: false }));
+  assert.equal(parsedUnavailableNoReason.kind, 'quest_state');
+  assert.equal(parsedUnavailableNoReason.reason, '');
+  assert.equal(parsedUnavailableNoReason.quests.length, 0);
+  // Invalid quest_state messages are protocol errors (strict parser).
+  const questParse = overrides => DDProtocol.parse(JSON.stringify(Object.assign({ v: 1, type: 'quest_state', available: true, quests: [] }, overrides)));
+  assert.equal(questParse({}).kind, 'quest_state', 'an available empty quest list is valid');
+  assert.equal(questParse({}).quests.length, 0);
+  assert.equal(questParse({ available: 'yes' }).kind, 'error');
+  assert.equal(questParse({ available: 1 }).kind, 'error');
+  assert.equal(DDProtocol.parse(JSON.stringify({ v: 1, type: 'quest_state' })).kind, 'error', 'missing available is rejected');
+  assert.equal(questParse({ quests: undefined }).kind, 'error', 'missing quests for an available snapshot is rejected');
+  assert.equal(questParse({ quests: {} }).kind, 'error');
+  assert.equal(questParse({ quests: [null] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: '', title: 't', description: 'd' }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 1, title: 't', description: 'd' }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 'q', title: 't' }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 'q', title: 1, description: 'd' }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: null }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: 'd', icon: 'https://example.com/q.png' }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: 'd', icon: 'data:image/jpeg;base64,AAAA' }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: 'd', icon: 'data:image/png;base64,' }] }).kind, 'error');
+  assert.equal(questParse({ quests: [{ id: 'q', title: 't', description: 'd', icon: 'data:image/png;base64,' + 'A'.repeat(900001) }] }).kind, 'error');
+  // Store: quests start unavailable, quest_state replaces the snapshot as a whole, it is carried
+  // through status/bridgeStatus/hydrate, does not disturb other state and is not an asset group.
+  const questStore = DDStore.create(s => { latest = s; });
+  let questAssetsCalls = 0;
+  questStore.onAssets(() => { questAssetsCalls++; });
+  questStore.bridgeStatus('connected');
+  assert.equal(latest.quests.available, false);
+  assert.equal(latest.quests.reason, '');
+  assert.equal(latest.quests.quests.length, 0);
+  const basicQuick = { available: true, version: 1, activeIndex: 0, slots: [null, null, null, null, null, null] };
+  questStore.message(JSON.stringify({ v: 1, type: 'dd_state', seq: 1, play: true, quickSlots: basicQuick }));
+  questStore.message(JSON.stringify({ v: 1, type: 'map_assets', width: 4500, height: 4500, regions: [] }));
+  questStore.message(JSON.stringify({ v: 1, type: 'map_asset', id: 'hallowMid', icon: questIconA }));
+  questStore.message(JSON.stringify({ v: 1, type: 'journal_assets', frameWidth: 413, frameHeight: 336, tabs: [{ id: 'quests' }] }));
+  questStore.message(JSON.stringify({ v: 1, type: 'journal_asset', id: 'quests', icon: questIconA }));
+  questStore.message(JSON.stringify({ v: 1, type: 'card_asset', id: 'slot', icon: questIconA }));
+  assert.equal(latest.status, 'ready');
+  questAssetsCalls = 0;
+  questStore.message(JSON.stringify(activeQuestMessage));
+  assert.equal(latest.quests.available, true);
+  assert.equal(latest.quests.reason, '');
+  assert.equal(latest.quests.quests.length, 3);
+  assert.equal(latest.quests.quests[0].title, '<#FF251A>First</color>');
+  assert.equal(latest.quests.quests[1].icon, '');
+  assert.equal(questAssetsCalls, 0, 'quest_state is not a cached static asset');
+  assert.equal(latest.status, 'ready');
+  assert.equal(latest.quickSlots.version, 1);
+  assert.equal(latest.quickSlots.slots.length, 6);
+  assert.equal(latest.map.width, 4500);
+  assert.equal(latest.map.sprites.hallowMid, questIconA);
+  assert.equal(latest.journal.sprites.quests, questIconA);
+  assert.equal(latest.cards.sprites.slot, questIconA);
+  const questSnapshot = questStore.assetsSnapshot();
+  assert.ok(!('quests' in questSnapshot.groups), 'quests are not persisted as static assets');
+  assert.ok(!Array.from(questStore.cacheHave()).includes('quests'));
+  questStore.message(JSON.stringify({ v: 1, type: 'quest_state', available: true, quests: [{ id: 'only', title: 'Only', description: 'One' }] }));
+  assert.equal(latest.quests.quests.length, 1, 'a new quest_state replaces the previous list');
+  assert.equal(latest.quests.quests[0].id, 'only');
+  questStore.message(JSON.stringify({ v: 1, type: 'dd_status', status: 'ready' }));
+  assert.equal(latest.status, 'ready');
+  assert.equal(latest.quests.quests[0].id, 'only');
+  questStore.message(JSON.stringify({ v: 1, type: 'dd_status', status: 'unavailable', reason: 'Game data unavailable' }));
+  assert.equal(latest.status, 'unavailable');
+  assert.equal(latest.quests.available, true, 'status changes keep the quest snapshot');
+  assert.equal(latest.quests.quests[0].id, 'only');
+  questStore.bridgeStatus('waiting');
+  assert.equal(latest.status, 'waiting');
+  assert.equal(latest.quests.available, true, 'disconnecting keeps the quest snapshot');
+  assert.equal(latest.quests.quests[0].id, 'only');
+  questStore.bridgeStatus('connected');
+  assert.equal(latest.status, 'loading');
+  assert.equal(latest.quests.quests[0].id, 'only');
+  questStore.message(JSON.stringify({ v: 1, type: 'dd_state', seq: 2, play: true, quickSlots: basicQuick }));
+  assert.equal(latest.status, 'ready');
+  assert.equal(latest.quests.quests.length, 1);
+  questStore.hydrate({ cacheKey: 'k', groups: { map: { width: 4500, height: 4500, regions: [], sprites: { hallowMid: questIconA } } } });
+  assert.equal(latest.quests.available, true, 'hydrating cached assets keeps the quest snapshot');
+  assert.equal(latest.quests.quests[0].id, 'only');
+  assert.ok(!('quests' in questStore.assetsSnapshot().groups), 'hydrated snapshot still has no quests group');
+  questStore.message(JSON.stringify({ v: 1, type: 'quest_state', available: false, reason: 'Quest journal unavailable' }));
+  assert.equal(latest.quests.available, false);
+  assert.equal(latest.quests.reason, 'Quest journal unavailable');
+  assert.equal(latest.quests.quests.length, 0);
+  questStore.bridgeStatus('port_busy');
+  assert.equal(latest.quests.available, false, 'bridge status keeps an unavailable quest snapshot');
+  assert.equal(latest.quests.reason, 'Quest journal unavailable');
+  questStore.message(JSON.stringify({ v: 1, type: 'quest_state', available: false }));
+  assert.equal(latest.quests.reason, '', 'missing unavailable reason normalizes to empty');
+  // parseMarkup / plainText: TMP subset only, unknown tags stripped, whitespace collapsed.
+  const tokensOf = input => Array.from(DDQuestView.parseMarkup(input), token => token.br ? { br: true } : (token.color ? { text: token.text, color: token.color } : { text: token.text }));
+  assert.deepEqual(tokensOf('hello'), [{ text: 'hello' }]);
+  assert.deepEqual(tokensOf('a<#FF251A>b</color>c<#00ff00>d</color>e<color=#112233>f</color>g'), [
+    { text: 'a' }, { text: 'b', color: 'FF251A' }, { text: 'c' }, { text: 'd', color: '00FF00' },
+    { text: 'e' }, { text: 'f', color: '112233' }, { text: 'g' }
+  ]);
+  assert.deepEqual(tokensOf('a<br>b<br/>c<br />d<BR>e'), [
+    { text: 'a' }, { br: true }, { text: 'b' }, { br: true }, { text: 'c' }, { br: true }, { text: 'd' }, { br: true }, { text: 'e' }
+  ]);
+  assert.deepEqual(tokensOf('x<br><br>y'), [{ text: 'x' }, { br: true }, { br: true }, { text: 'y' }]);
+  assert.deepEqual(tokensOf('<b>bold</b><img src=x onerror=alert(1)>safe<foo>'), [{ text: 'boldsafe' }]);
+  assert.deepEqual(tokensOf('a < b'), [{ text: 'a < b' }], 'a lone < without > stays text');
+  assert.deepEqual(tokensOf('n<#ff251a>red</color><color=#00ff00>green</color><#FF251A>hot</color>'), [
+    { text: 'n' }, { text: 'red', color: 'FF251A' }, { text: 'green', color: '00FF00' }, { text: 'hot', color: 'FF251A' }
+  ]);
+  assert.deepEqual(tokensOf('unchanged<#notacolor>text'), [{ text: 'unchangedtext' }]);
+  assert.deepEqual(tokensOf(''), []);
+  assert.deepEqual(tokensOf(null), []);
+  assert.equal(DDQuestView.plainText('  Hello<br><br>  world\n\t<#FF251A>  red  </color>  '), 'Hello world red');
+  assert.equal(DDQuestView.plainText('<b>Bold</b> <img src=x>text'), 'Bold text');
+  assert.equal(DDQuestView.plainText('line<br>break'), 'line break');
+  assert.equal(DDQuestView.plainText(''), '');
+  assert.equal(DDQuestView.plainText(undefined), '');
+  // Dedicated fake DOM for the quest tab.
+  function makeQuestEl(tagName) {
+    const el = {
+      tagName: String(tagName).toUpperCase(),
+      children: [],
+      style: {},
+      dataset: {},
+      attributes: {},
+      className: '',
+      textContent: '',
+      hidden: false,
+      type: '',
+      src: '',
+      alt: '',
+      setAttribute(name, value) { this.attributes[name] = String(value); },
+      getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null; },
+      append(...nodes) { for (const node of nodes) this.children.push(node); },
+      replaceChildren(...nodes) { this.children = nodes.slice(); },
+      querySelectorAll() { return []; },
+      querySelector() { return null; }
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return ''; },
+      set() { throw new Error('quest view must not use innerHTML'); }
+    });
+    return el;
+  }
+  const questEls = {
+    'quest-list-panel': makeQuestEl('div'),
+    'quest-detail-panel': makeQuestEl('div'),
+    'quest-detail-title': makeQuestEl('h2'),
+    'quest-detail-desc': makeQuestEl('div'),
+    'quest-list': makeQuestEl('div'),
+    'quest-empty': makeQuestEl('p')
+  };
+  questEls['quest-empty'].hidden = true;
+  questEls['quest-detail-panel'].hidden = true;
+  const previousDocument = context.document;
+  context.document = {
+    getElementById: id => questEls[id] || null,
+    createElement: tag => makeQuestEl(tag),
+    querySelectorAll: () => [],
+    querySelector: () => null
+  };
+  const questListPanel = questEls['quest-list-panel'];
+  const questDetailPanel = questEls['quest-detail-panel'];
+  const questDetailTitle = questEls['quest-detail-title'];
+  const questDetailDesc = questEls['quest-detail-desc'];
+  const questList = questEls['quest-list'];
+  const questEmpty = questEls['quest-empty'];
+  const questSprites = {
+    panel: 'data:image/png;base64,UEFORUw=',
+    'side-panel': 'data:image/png;base64,U0lERQ==',
+    'title-bar': 'data:image/png;base64,VElUTEU=',
+    highlight: 'data:image/png;base64,SElHSA==',
+    row: 'data:image/png;base64,Uk9XWA==',
+    quests: 'data:image/png;base64,UVVFU1RT'
+  };
+  const questJournal = { sprites: questSprites };
+  // Unavailable: reason shown, list hidden/empty, detail hidden, decor sprites applied.
+  DDQuestView.render({ available: false, reason: 'No journal data', quests: [] }, questJournal);
+  assert.equal(questEmpty.hidden, false);
+  assert.equal(questEmpty.textContent, 'No journal data');
+  assert.equal(questList.hidden, true);
+  assert.equal(questList.children.length, 0);
+  assert.equal(questDetailPanel.hidden, true);
+  assert.equal(questListPanel.style.backgroundImage, "url('" + questSprites.panel + "')");
+  assert.equal(questDetailPanel.style.backgroundImage, "url('" + questSprites.panel + "')", 'right panel uses the paper texture, not the side-panel frame asset');
+  assert.equal(questDetailTitle.style.backgroundImage, undefined, 'quest title sits on the common panel background');
+  assert.equal(questDetailDesc.style.backgroundImage, undefined, 'quest description has no background frame asset');
+  DDQuestView.render({ available: false, reason: '', quests: [] }, questJournal);
+  assert.equal(questEmpty.hidden, false);
+  assert.equal(questEmpty.textContent, 'Quest journal unavailable');
+  assert.equal(questDetailPanel.hidden, true);
+  assert.equal(questList.hidden, true);
+  // Missing journal clears the decor backgrounds.
+  DDQuestView.render(null, null);
+  assert.equal(questListPanel.style.backgroundImage, '');
+  assert.equal(questDetailPanel.style.backgroundImage, '');
+  assert.equal(questDetailTitle.style.backgroundImage, undefined);
+  assert.equal(questDetailDesc.style.backgroundImage, undefined);
+  assert.equal(questEmpty.textContent, 'Quest journal unavailable');
+  // Available but empty.
+  DDQuestView.render({ available: true, reason: '', quests: [] }, questJournal);
+  assert.equal(questEmpty.hidden, false);
+  assert.equal(questEmpty.textContent, 'No active quests');
+  assert.equal(questList.hidden, true);
+  assert.equal(questList.children.length, 0);
+  assert.equal(questDetailPanel.hidden, true);
+  // Active list: order, first selected, icons/title, background rows, description tokens.
+  const q1Icon = 'data:image/png;base64,UTE=';
+  const q3Icon = 'data:image/png;base64,UTM=';
+  const questsFixture = [
+    { id: 'q1', title: 'The Belltower', description: 'Intro <#FF251A>danger</color><br><color=#12AB34>go</color><br/><unused>end', icon: q1Icon },
+    { id: 'q2', title: 'Second <b>Quest</b>', description: 'Plain description', icon: '' },
+    { id: 'q3', title: 'Third', description: '', icon: q3Icon }
+  ];
+  const activeQuestState = { available: true, reason: '', quests: questsFixture };
+  DDQuestView.render(activeQuestState, questJournal);
+  assert.equal(questList.hidden, false);
+  assert.equal(questEmpty.hidden, true);
+  assert.equal(questDetailPanel.hidden, false);
+  assert.equal(questListPanel.style.backgroundImage, "url('" + questSprites.panel + "')");
+  assert.equal(questList.children.length, 3);
+  const rows = questList.children;
+  assert.deepEqual(rows.map(row => row.dataset.questId), ['q1', 'q2', 'q3'], 'quest order follows the snapshot');
+  assert.equal(rows[0].type, 'button');
+  assert.equal(rows[0].className, 'quest-row on');
+  assert.equal(rows[1].className, 'quest-row');
+  assert.equal(rows[2].className, 'quest-row');
+  assert.equal(rows[0].getAttribute('role'), 'option');
+  assert.equal(rows[0].getAttribute('aria-selected'), 'true');
+  assert.equal(rows[1].getAttribute('aria-selected'), 'false');
+  assert.equal(rows[0].style.backgroundImage, undefined, 'selected row has no background frame');
+  assert.equal(rows[1].style.backgroundImage, undefined, 'unselected row has no background frame');
+  const rowIconBox = row => row.children.find(child => child.className === 'quest-row-icon-box');
+  const rowIcon = row => rowIconBox(row).children.find(child => /quest-row-icon/.test(child.className));
+  const rowLabel = row => row.children.find(child => child.className === 'quest-row-title');
+  assert.ok(rowIconBox(rows[0]), 'icon sits in its own box (the active highlight is on this box)');
+  assert.equal(rowIconBox(rows[0]).children.length, 1);
+  assert.equal(rowIconBox(rows[1]).children.length, 1);
+  assert.equal(rowIcon(rows[0]).src, q1Icon);
+  assert.equal(rowIcon(rows[0]).className, 'quest-row-icon');
+  assert.equal(rowIcon(rows[0]).alt, '');
+  assert.equal(rowIcon(rows[1]).src, questSprites.quests, 'missing icon falls back to the sprites.quests tab icon');
+  assert.equal(rowIcon(rows[1]).className, 'quest-row-icon fallback');
+  assert.equal(rowIcon(rows[2]).src, q3Icon);
+  assert.equal(rowLabel(rows[0]).textContent, 'The Belltower');
+  assert.equal(rowLabel(rows[1]).textContent, 'Second Quest', 'row title markup is stripped to plain text');
+  assert.equal(rowLabel(rows[2]).textContent, 'Third');
+  assert.equal(questDetailTitle.textContent, 'The Belltower');
+  assert.equal(questDetailDesc.children.length, 6);
+  const desc = questDetailDesc.children;
+  assert.equal(desc[0].tagName, 'SPAN');
+  assert.equal(desc[0].textContent, 'Intro ');
+  assert.equal(desc[1].tagName, 'SPAN');
+  assert.equal(desc[1].className, 'quest-mark');
+  assert.equal(desc[1].textContent, 'danger');
+  assert.equal(desc[1].style.color, undefined);
+  assert.equal(desc[2].tagName, 'BR');
+  assert.equal(desc[3].tagName, 'SPAN');
+  assert.equal(desc[3].textContent, 'go');
+  assert.equal(desc[3].style.color, '#12AB34');
+  assert.equal(desc[4].tagName, 'BR');
+  assert.equal(desc[5].tagName, 'SPAN');
+  assert.equal(desc[5].textContent, 'end');
+  // Clicking the second row moves selection, highlight and detail content.
+  rows[1].onclick();
+  const clickedRows = questList.children;
+  assert.equal(clickedRows.length, 3);
+  assert.equal(clickedRows[0].className, 'quest-row');
+  assert.equal(clickedRows[1].className, 'quest-row on');
+  assert.equal(clickedRows[0].getAttribute('aria-selected'), 'false');
+  assert.equal(clickedRows[1].getAttribute('aria-selected'), 'true');
+  assert.equal(clickedRows[0].style.backgroundImage, undefined);
+  assert.equal(clickedRows[1].style.backgroundImage, undefined);
+  assert.equal(questDetailTitle.textContent, 'Second Quest');
+  assert.equal(questDetailDesc.children.length, 1);
+  assert.equal(questDetailDesc.children[0].tagName, 'SPAN');
+  assert.equal(questDetailDesc.children[0].textContent, 'Plain description');
+  assert.equal(questDetailDesc.children[0].style.color, undefined);
+  // Unchanged state/sprites keeps the row nodes; detail is rerendered and selection is retained.
+  const keptRows = questList.children.slice();
+  const oldDescNode = questDetailDesc.children[0];
+  DDQuestView.render(activeQuestState, questJournal);
+  assert.equal(questList.children[0], keptRows[0], 'unchanged list keeps row nodes');
+  assert.equal(questList.children[1], keptRows[1]);
+  assert.equal(questList.children[2], keptRows[2]);
+  assert.equal(questDetailTitle.textContent, 'Second Quest', 'selection is retained while the quest remains');
+  assert.notEqual(questDetailDesc.children[0], oldDescNode, 'detail is rerendered even when the list is unchanged');
+  // Selection follows the id across reordering, then falls back to the first quest when removed.
+  DDQuestView.render({ available: true, reason: '', quests: [questsFixture[0], questsFixture[2], questsFixture[1]] }, questJournal);
+  assert.deepEqual(questList.children.map(row => row.dataset.questId), ['q1', 'q3', 'q2']);
+  assert.equal(questDetailTitle.textContent, 'Second Quest');
+  assert.equal(questList.children.find(row => row.dataset.questId === 'q2').className, 'quest-row on');
+  assert.equal(questList.children.find(row => row.dataset.questId === 'q1').className, 'quest-row');
+  DDQuestView.render({ available: true, reason: '', quests: [questsFixture[2], questsFixture[0]] }, questJournal);
+  assert.deepEqual(questList.children.map(row => row.dataset.questId), ['q3', 'q1']);
+  assert.equal(questList.children[0].className, 'quest-row on');
+  assert.equal(questDetailTitle.textContent, 'Third', 'removed selection falls back to the first quest');
+  assert.equal(questDetailDesc.children.length, 1);
+  assert.equal(questDetailDesc.children[0].textContent, '');
+  // Journal sprite changes update decor backgrounds, row backgrounds and the fallback icon.
+  const updatedSprites = {
+    panel: 'data:image/png;base64,UDI=',
+    'side-panel': 'data:image/png;base64,U0ky',
+    'title-bar': 'data:image/png;base64,VFQy',
+    highlight: 'data:image/png;base64,SElHMg==',
+    row: 'data:image/png;base64,Uk9XMg==',
+    quests: 'data:image/png;base64,UVVFU1Qy'
+  };
+  DDQuestView.render({ available: true, reason: '', quests: [questsFixture[0], questsFixture[1]] }, { sprites: updatedSprites });
+  assert.equal(questListPanel.style.backgroundImage, "url('" + updatedSprites.panel + "')");
+  assert.equal(questDetailPanel.style.backgroundImage, "url('" + updatedSprites.panel + "')");
+  assert.equal(questDetailTitle.style.backgroundImage, undefined, 'quest title has no title-bar asset');
+  assert.equal(questDetailDesc.style.backgroundImage, undefined, 'quest description keeps no frame asset across sprite updates');
+  assert.equal(questList.children[0].style.backgroundImage, undefined);
+  assert.equal(questList.children[1].style.backgroundImage, undefined);
+  assert.equal(rowIcon(questList.children[1]).src, updatedSprites.quests);
+  // Untrusted game markup is never parsed as HTML: unknown tags are stripped, elements are built
+  // with textContent/createElement only, and innerHTML (which throws above) is never touched.
+  const evilQuest = { id: 'evil', title: '<img src=x onerror=evil()>Safe Title', description: '<script>evil()</script>Text<img src=x onerror=evil()><b>Bold</b>', icon: '' };
+  DDQuestView.render({ available: true, reason: '', quests: [evilQuest] }, { sprites: {} });
+  assert.equal(questListPanel.style.backgroundImage, '', 'missing decor sprite clears the background');
+  assert.equal(questList.children.length, 1);
+  const evilRow = questList.children[0];
+  assert.equal(evilRow.children.length, 2, 'icon box + title when both quest icon and sprites.quests are absent');
+  assert.equal(evilRow.children[0].className, 'quest-row-icon-box');
+  assert.equal(evilRow.children[0].children.length, 0, 'no icon element when both quest icon and fallback are absent');
+  assert.equal(evilRow.children[1].tagName, 'SPAN');
+  assert.equal(evilRow.children[1].className, 'quest-row-title');
+  assert.equal(evilRow.children[1].textContent, 'Safe Title');
+  assert.equal(evilRow.children[1].children.length, 0);
+  assert.equal(questDetailTitle.textContent, 'Safe Title');
+  assert.equal(questDetailTitle.children.length, 0);
+  assert.equal(questDetailDesc.children.length, 1);
+  assert.equal(questDetailDesc.children[0].tagName, 'SPAN');
+  assert.equal(questDetailDesc.children[0].textContent, 'evil()TextBold');
+  assert.ok(questDetailDesc.children.every(child => child.tagName === 'SPAN' || child.tagName === 'BR'), 'description contains only spans and line breaks');
+  // Styling: the active quest is marked by the icon box's red background (no row border/asset frame).
+  const questCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
+  assert.match(questCss, /--quest-select:\s*#48151a/);
+  assert.match(questCss, /\.quest-row\.on \.quest-row-icon-box\s*\{\s*background-color:\s*var\(--quest-select\)/);
+  assert.ok(!/\.quest-row\.on\s*\{[^}]*border/.test(questCss), 'active quest must not be highlighted by a border');
+  assert.ok(!/\.quest-detail-panel\s*\{[^}]*border/.test(questCss), 'right panel must not add a css border');
+  assert.ok(!/\.quest-detail-desc\s*\{[^}]*background/.test(questCss), 'quest description must have no background of its own')
+  context.document = previousDocument;
+}
+console.log('Page protocol, store, bridge, sample, map, landmark, journal, inventory cards, spell cards, quests, command_result rollback, DOM rendering, map background, player marker and design token tests passed');

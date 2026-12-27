@@ -371,8 +371,41 @@ Built in [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializ
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | string | Sprite identifier: `frame` or a tab id |
+| `id` | string | Sprite identifier: `frame`, a tab id (`inventory`, `quest`, `quests`), or a quest-page decor id (`panel`, `side-panel`, `title-bar`, `highlight`, `row`) |
 | `icon` | string | PNG data URL of the sprite, ≤ 900 000 Base64 characters |
+
+### `quest_state` — active quest journal (game → page, on change and after a reconnect)
+
+Built in [`StateSerializer.SerializeQuestState`](../src/protocol/StateSerializer.cs:1). Sent when the
+active quests change and again after a reconnect. Mirrors the in-game quest journal: only active
+quests (`!Task.isComplete`), in the game's list order, with the localized title and the current
+stage description (TMP markup preserved).
+
+```json
+{
+  "v": 1,
+  "type": "quest_state",
+  "available": true,
+  "reason": null,
+  "quests": [
+    {
+      "id": "mainQuest",
+      "title": "Охота за Велой Каллозе",
+      "description": "…отправиться в <#FF251A>Низовья</color>…<br><br>…",
+      "icon": "data:image/png;base64,…"
+    }
+  ]
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `available` | bool | Whether the quest list is readable |
+| `reason` | string or `null` | Reason for unavailability |
+| `quests[].id` | string | Game task id (`Task.taskID`) |
+| `quests[].title` | string | Localized title (`Task.taskTitle`) |
+| `quests[].description` | string | Current stage text (`Task.activeStage.stageDescription`) |
+| `quests[].icon` | string | PNG data URL from `DelusionItemDatabase.ReturnSprite(Task.taskSpriteID)`; empty when missing |
 
 ### `assets_hello` — asset handshake (page → game)
 
@@ -505,6 +538,7 @@ the connection epoch changes (`ConnectionEpoch`), i.e. on every reconnect.
 | `map_state` | Valid `map_state` |
 | `card_assets` | Valid `card_assets` |
 | `card_asset` | Valid `card_asset` |
+| `quest_state` | Valid `quest_state` |
 
 `dd_state` checks: `seq` — a safe integer ≥ 0; `play` — bool; `quickSlots.version` — a safe
 integer; `slots` — an array of 6 elements; `activeIndex` — `null` or 0–5; `icon` — only
@@ -527,6 +561,11 @@ the same format as icons); `map_player_icon` — `icon` (the same format as slot
 
 Card checks: `card_assets` — `sprites` an array of records with a non-empty `id`; `card_asset` — a
 non-empty `id` and `icon` (the same format as slot icons).
+
+Quest checks: `quest_state` — `available` boolean; when `false` the message is accepted with
+`quests: []` and an optional string `reason`; when `true`, `quests` is an array of records with a
+non-empty `id`, string `title`/`description` and an optional PNG data URL `icon` (empty or absent →
+`""`; any other non-empty value is rejected).
 
 The `cacheKey` field in `map_assets`/`journal_assets`/`card_assets` is optional: its absence or a
 non-string value is treated as `""` (older plugin), not as an error.

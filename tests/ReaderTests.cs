@@ -1,6 +1,7 @@
 using DreadDelusionCompanion.GameAdapter;
 using UnityEngine;
 using UnityEngine.UI;
+using GameTask = global::Task;
 
 static class ReaderTests
 {
@@ -22,6 +23,8 @@ static class ReaderTests
         Console.WriteLine("PASS: spell slots, active index and casting-based available count are read");
         IncludeAssetsFalseSkipsExtraction();
         Console.WriteLine("PASS: includeAssets:false reads only the dynamic state and never extracts sprites");
+        QuestReadAndContextClear();
+        Console.WriteLine("PASS: quests are read through the reader and ClearContext clears the quest icon cache");
     }
 
     // When the page already holds the static assets for the current cache key, ReadMap/ReadJournal/
@@ -98,7 +101,7 @@ static class ReaderTests
         Check(Texture2D.Reads == beforeJournal, "includeAssets:false must not extract journal assets");
         var journal = journalReader.ReadJournal(stats);
         Check(journal != null && journal.FrameWidth == 413, "includeAssets:true must extract the journal assets");
-        Check(Texture2D.Reads == beforeJournal + 3, "the journal frame and two tabs must be extracted normally afterwards");
+        Check(Texture2D.Reads == beforeJournal + 4, "the journal frame, two tabs and fallback quests icon must be extracted normally afterwards");
 
         // --- cards: no extraction, and the cache is untouched for a later read ---
         var cell = new GameObject { name = "itemSlot_1", activeSelf = true };
@@ -293,7 +296,7 @@ static class ReaderTests
         var first = reader.ReadJournal(stats);
         Check(first != null && first.FrameWidth == 413, "journal must be read");
         int reads = Texture2D.Reads;
-        Check(reads == before + 3, "journal must extract the frame and two tabs once");
+        Check(reads == before + 4, "journal must extract the frame, two tabs and fallback quests icon once");
 
         // Region not loaded: Read must not drop the journal asset cache.
         DelusionRegions.instance.currentMasterRegion = 0;
@@ -305,7 +308,7 @@ static class ReaderTests
         // A real context change (new DelusionStats instance) must re-extract.
         var other = new DelusionStats { Id = 8, characterStats = new CharacterStats() };
         reader.ReadJournal(other);
-        Check(Texture2D.Reads == reads + 3, "context change must re-extract journal assets");
+        Check(Texture2D.Reads == reads + 4, "context change must re-extract journal assets");
 
         DelusionCharPanels.instance = null;
     }
@@ -386,6 +389,57 @@ static class ReaderTests
         Check(wrongLength is { Available: false }, "a wrong-length spell array must be unavailable");
 
         DelusionEquipment.instance = null;
+    }
+
+    // DreadDelusionV1Reader.ReadQuests delegates to QuestSnapshotProvider and ClearContext resets
+    // its per-context quest icon cache.
+    private static void QuestReadAndContextClear()
+    {
+        var database = new DelusionItemDatabase();
+        database.SetSprite("QUEST_ICON", new Sprite
+        {
+            name = "QuestIcon",
+            Id = 40,
+            texture = new Texture { Id = 140, width = 8, height = 8 },
+            textureRect = new Rect(0, 0, 8, 8)
+        });
+        DelusionItemDatabase.instance = database;
+        DelusionTasks.instance = new DelusionTasks
+        {
+            playerTasks = new TaskData
+            {
+                taskDataList = new List<GameTask>
+                {
+                    new GameTask
+                    {
+                        taskID = "q1", taskTitle = "First", taskSpriteID = "QUEST_ICON",
+                        activeStage = new TaskStage { stageID = "s1", stageDescription = "Do it" }
+                    }
+                }
+            }
+        };
+        var stats = new DelusionStats { Id = 7 };
+        var reader = new DreadDelusionV1Reader();
+        int before = Texture2D.Reads;
+        var first = reader.ReadQuests(stats);
+        Check(first.Available && first.Quests.Count == 1 && first.Quests[0].Id == "q1",
+            "reader must read the active quest list");
+        Check(first.Quests[0].Title == "First" && first.Quests[0].Description == "Do it",
+            "reader must read quest title and active stage description");
+        Check(first.Quests[0].Icon.StartsWith("data:image/png;base64,"), "reader must resolve the quest icon");
+        Check(Texture2D.Reads == before + 1, "reader must read the quest icon texture once");
+
+        var cached = reader.ReadQuests(stats);
+        Check(cached.Quests[0].Icon == first.Quests[0].Icon, "reader must reuse the cached quest icon");
+        Check(Texture2D.Reads == before + 1, "reader must not re-read the quest icon in the same context");
+
+        reader.ClearContext();
+        var cleared = reader.ReadQuests(stats);
+        Check(cleared.Quests[0].Icon == first.Quests[0].Icon, "cleared cache must re-extract the same icon");
+        Check(Texture2D.Reads == before + 2, "ClearContext must clear the quest icon cache");
+
+        DelusionTasks.instance = null;
+        DelusionItemDatabase.instance = null;
     }
 
     private static int AvailableCount(float casting)

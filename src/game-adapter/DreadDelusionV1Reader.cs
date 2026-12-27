@@ -10,6 +10,7 @@ internal sealed class DreadDelusionV1Reader
     private readonly JournalSpriteProvider _journalSprites = new();
     private readonly JournalLabelProvider _journalLabels = new();
     private readonly CardSpriteProvider _cardSprites = new();
+    private readonly QuestSnapshotProvider _quests = new();
     private GetPlayerMapPos? _playerMapPos;
     private long _version;
     private int _contextId;
@@ -22,7 +23,7 @@ internal sealed class DreadDelusionV1Reader
     private int _lastMapCompass = -1;
     private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _journalLabels.Clear(); _cardSprites.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _journalLabels.Clear(); _cardSprites.Clear(); _quests.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
 
     /// <summary>
     /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
@@ -319,6 +320,12 @@ internal sealed class DreadDelusionV1Reader
         }
         catch { return null; }
     }
+
+    /// <summary>
+    /// Reads the active (incomplete) quests from the game journal. The quest icon cache is managed
+    /// by the provider per game context (the reader context reset clears it).
+    /// </summary>
+    public QuestSnapshot ReadQuests(DelusionStats component) => _quests.Read(component);
 
     /// <summary>
     /// One-shot diagnostic used to derive the (southPercentage, westPercentage) to container

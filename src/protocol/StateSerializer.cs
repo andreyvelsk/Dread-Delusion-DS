@@ -178,6 +178,26 @@ internal static class StateSerializer
     });
 
     /// <summary>
+    /// Active quest log state: availability, optional reason and the incomplete quests in journal
+    /// order with their icon data URLs. Sent on change (and after a reconnect).
+    /// </summary>
+    public static string SerializeQuestState(QuestSnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "quest_state",
+        available = snapshot.Available,
+        reason = snapshot.Reason,
+        quests = snapshot.Available
+            ? snapshot.Quests.Select(quest => new
+            {
+                id = quest.Id,
+                title = quest.Title,
+                description = quest.Description,
+                icon = quest.Icon
+            }).ToArray()
+            : Array.Empty<object>()
+    });
+
+    /// <summary>
     /// Static inventory-card layout: the ids of the card sprites (no sprites). Sent once when the
     /// card assets become available. The sprites follow as separate <c>card_asset</c> messages.
     /// </summary>

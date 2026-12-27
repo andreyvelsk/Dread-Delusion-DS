@@ -23,6 +23,10 @@ Both parts communicate over a local TCP connection using JSON lines.
   placeholder, occupied ones show the spell icon; the active slot is highlighted.
 - **Map**: a separate tab with the in-game map — discovered areas, their relative layout,
   location landmarks and the player position; areas are revealed gradually, as in the game.
+- **Quests**: a third tab mirroring the in-game quest journal — the active quests list (game
+  icon + title, in game order) on the left and the selected quest's title and current stage
+  description (with the game's red highlight markup) on the right; only active quests are shown.
+  The panel art, tab icon, quest icons and background textures come from the game.
 - **Item use by touch (two steps)**: the first tap on a card sends `quick_select` (the slot
   becomes current), the second tap on the active card sends `quick_use`; the plugin validates the
   state and invokes the game action on the main thread.
@@ -200,7 +204,15 @@ One message is one JSON line. The first line of the connection is the token.
 {"v":1,"type":"map_state","open":["hallowMid","hallowEast"],"player":{"south":0.5618,"west":0.5012},"hasCompass":1}
 ```
 
-Full description: [`docs/protocol.md`](docs/protocol.md), map — [`docs/map.md`](docs/map.md).
+**Game → page** — active quest journal (replace the whole list on change and after reconnect):
+
+```json
+{"v":1,"type":"quest_state","available":true,"reason":null,
+ "quests":[{"id":"mainQuest","title":"…","description":"…<#FF251A>…</color>…","icon":"data:image/png;base64,…"}]}
+```
+
+Full description: [`docs/protocol.md`](docs/protocol.md), map — [`docs/map.md`](docs/map.md),
+quests — [`docs/quests.md`](docs/quests.md).
 
 ## Performance
 
@@ -225,6 +237,7 @@ window).
 ```sh
 dotnet run --project companion/tests/TransportTests.csproj -c Release   # transport, protocol, comparison
 dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release # icon cache
+dotnet run --project companion/tests/QuestTests.csproj -c Release       # active quests, icons, comparer, serializer
 node companion/packages/dreaddelusion/preview/test-page.cjs             # page
 node companion/packages/dreaddelusion/preview/test-font.cjs             # game font (IndexedDB cache)
 ```
@@ -237,6 +250,7 @@ node companion/packages/dreaddelusion/preview/test-font.cjs             # game f
 | [`docs/protocol.md`](docs/protocol.md) | Message format, fields, validation, versions |
 | [`docs/game-adapter.md`](docs/game-adapter.md) | Harmony hooks, state reading, command execution |
 | [`docs/map.md`](docs/map.md) | Map: in-game structure, sprite extraction, protocol, rendering |
+| [`docs/quests.md`](docs/quests.md) | Quests tab: data source, icons, protocol, layout, tests |
 | [`docs/performance.md`](docs/performance.md) | Optimizations and measurements |
 | [`docs/development.md`](docs/development.md) | Build, tests, installation, debugging |
 
@@ -296,6 +310,9 @@ shipped in the package.
 - The `quick_use` command uses the **current** active slot: if the requested item is not active,
   the plugin switches the slot via `DelusionEquipment.SwitchItem` and verifies the result. The
   `quick_select` command makes the slot current without using the item (the first tap on a card).
+- The Quests tab shows only **active** quests (`Task.isComplete == false`), in the game's list
+  order, with the current stage description and the game's quest icon. Completed quests are not
+  listed.
 - Icons are limited to 128×128 pixels; larger sprites are not sent.
 - Map sprites larger than the transport line limit are downscaled; the map shows discovered
   regions, location landmarks and the player position.

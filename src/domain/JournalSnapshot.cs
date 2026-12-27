@@ -22,7 +22,8 @@ public sealed record JournalSnapshot(
     string Frame,
     int FrameWidth,
     int FrameHeight,
-    IReadOnlyList<JournalTabAsset> Tabs)
+    IReadOnlyList<JournalTabAsset> Tabs,
+    IReadOnlyList<JournalTabAsset>? Decor = null)
 {
     public static JournalSnapshot Unavailable =>
         new("", 0, 0, Array.Empty<JournalTabAsset>());

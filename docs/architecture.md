@@ -30,6 +30,7 @@ relays messages in both directions.
 | `ResourceSnapshot` / `QuickSlotSnapshot` / `SpellSlotSnapshot` | [`src/domain/`](../src/domain/) | State models (resources, item slots, spell slots) |
 | `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Map model and separate asset/state comparison |
 | `CardSnapshot` | [`src/domain/CardSnapshot.cs`](../src/domain/CardSnapshot.cs:1) | Card sprite model (items and spells: slot background, highlight, placeholders, cross) |
+| `QuestSnapshot` / `QuestSnapshotComparer` | [`src/domain/`](../src/domain/) | Active quest journal model and structural comparison |
 | `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Structural snapshot comparison |
 
 ### Page (`packages/dreaddelusion/page/`)
@@ -42,6 +43,8 @@ relays messages in both directions.
 | `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Legacy slot list (used only by the page tests) |
 | `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Two card rows: spells (6 slots; locked / empty / spell / active) and items (6 slots; empty / item / active) |
 | `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas map rendering, zoom/pan |
+| `DDQuestView` | [`page/quest-view.js`](../packages/dreaddelusion/page/quest-view.js:1) | Active quest list + quest description panel, TMP markup rendering |
+| `DDQuestView` | [`page/quest-view.js`](../packages/dreaddelusion/page/quest-view.js:1) | Active quest list + quest description panel, TMP markup rendering |
 | `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Connection to `window.droiddeck` |
 | `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Wiring: store creation, tabs, sending `quick_select`/`quick_use`/`spell_select` |
 
@@ -112,6 +115,26 @@ DelusionStats.SlowUpdate (Unity main thread)
 Map assets (`map_assets` + `map_asset`) are sent once when the map appears and again after a
 reconnect; the state (`map_state`) is sent on change and also again after a reconnect. More
 details: [`map.md`](map.md).
+
+### Quest journal publishing (game → page)
+
+```
+DelusionStats.SlowUpdate (Unity main thread)
+  └─ Harmony postfix → CompanionPlugin.OnStats
+       └─ DreadDelusionV1Reader.ReadQuests
+            ├─ DelusionTasks.playerTasks.taskDataList → !Task.isComplete, in list order
+            ├─ Task.taskID / taskTitle / activeStage.stageDescription
+            └─ QuestSnapshotProvider → DelusionItemDatabase.ReturnSprite(taskSpriteID) → PNG cache
+       └─ CompanionRuntime.PublishQuests
+            ├─ QuestSnapshotComparer.StructuralEquals (no change → nothing serialized)
+            └─ StateSerializer.SerializeQuestState → quest_state → TcpLineClient.Send
+Page
+  └─ DDProtocol.parseQuestState → DDStore.state.quests → DDQuestView.render (list + detail)
+```
+
+The quest journal is re-sent after a reconnect. The static quest-page art (the third tab icon
+`IconQuest` and decor sprites `DarkPaperPanel`, `Side-Journal-Panel`, `DarkPaperButton`,
+`DarkPaperHighlight`, `DarkPaperButton_Disabled`) travels in the cached journal asset group.
 
 ### Command execution (page → game)
 

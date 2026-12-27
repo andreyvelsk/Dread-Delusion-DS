@@ -115,6 +115,27 @@ The spell sprites are read from the child `icon*` object of the `SpellSlot_*` / 
 cells. If a sprite is unavailable (older game version), the page falls back to `placeholder` and a
 JS-drawn cross.
 
+## Quests
+
+[`QuestSnapshotProvider.Read`](../src/game-adapter/QuestSnapshotProvider.cs:17) (called through
+[`DreadDelusionV1Reader.ReadQuests`](../src/game-adapter/DreadDelusionV1Reader.cs) from the same
+`SlowUpdate` hook) reads the active quests from the game's journal:
+
+- `DelusionTasks.instance.playerTasks.taskDataList` (`List<Task>`), filtered by
+  `!task.isComplete`, preserving the list order;
+- `task.taskID`, `task.taskTitle` and `task.activeStage?.stageDescription` (raw text with TMP
+  markup, e.g. `<#FF251A>…</color>` and `<br>`);
+- the icon via `DelusionItemDatabase.instance.ReturnSprite(task.taskSpriteID)` (sprites from
+  `ICONS_Quest` / `ICONS_40pix`), encoded with `SpritePixelReader` + `PngEncoder`, cached per game
+  context and sprite reference (missing sprites are retried until the game database is ready);
+- a missing task list gives `QuestSnapshot.Unavailable("quest data unavailable")`; an empty active
+  list is still an available snapshot with zero quests.
+
+The static quest-page art — the third tab `IconQuest` (`quests`) and the decor sprites `panel`
+(`DarkPaperPanel`), `side-panel` (`Side-Journal-Panel`), `title-bar` (`DarkPaperButton`),
+`highlight` (`DarkPaperHighlight`), `row` (`DarkPaperButton_Disabled`) — is extracted once with
+the journal frame by [`JournalSpriteProvider`](../src/game-adapter/JournalSpriteProvider.cs).
+
 ## Map
 
 [`DreadDelusionV1Reader.ReadMap`](../src/game-adapter/DreadDelusionV1Reader.cs:108) is read from the

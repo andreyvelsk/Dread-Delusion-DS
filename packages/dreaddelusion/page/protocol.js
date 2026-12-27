@@ -135,6 +135,28 @@
     return { kind: "card_asset", id: message.id, icon: message.icon };
   }
 
+  // quest_state: the active quests of the in-game journal. Unavailable snapshots carry a reason
+  // and no quests; available snapshots carry the ordered active quest list (id, title, description
+  // and a PNG icon data URL, empty when the icon sprite is unavailable).
+  function parseQuestState(message) {
+    if (typeof message.available !== "boolean") return { kind: "error" };
+    const reason = typeof message.reason === "string" ? message.reason : "";
+    if (!message.available) return { kind: "quest_state", available: false, reason: reason, quests: [] };
+    if (!Array.isArray(message.quests)) return { kind: "error" };
+    const quests = [];
+    for (const quest of message.quests) {
+      if (!isObject(quest) || typeof quest.id !== "string" || !quest.id) return { kind: "error" };
+      if (typeof quest.title !== "string" || typeof quest.description !== "string") return { kind: "error" };
+      let icon = "";
+      if (typeof quest.icon === "string" && quest.icon) {
+        if (!isIcon(quest.icon)) return { kind: "error" };
+        icon = quest.icon;
+      }
+      quests.push({ id: quest.id, title: quest.title, description: quest.description, icon: icon });
+    }
+    return { kind: "quest_state", available: true, reason: "", quests: quests };
+  }
+
   // spellSlots mirrors quickSlots: a fixed six-slot list of spell cards, the active slot, the number
   // of available slots and a version. It is validated the same way; a missing field is treated as
   // "old game plugin" (an unavailable snapshot) so the page keeps working with older plugins.
@@ -173,6 +195,7 @@
     if (message.type === "journal_asset") return parseJournalAsset(message);
     if (message.type === "card_assets") return parseCardAssets(message);
     if (message.type === "card_asset") return parseCardAsset(message);
+    if (message.type === "quest_state") return parseQuestState(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };
     if (!message.play) return { kind: "state", seq: message.seq, play: false, quickSlots: null, spellSlots: null };

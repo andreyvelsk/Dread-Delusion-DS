@@ -35,9 +35,12 @@
     // Card UI sprites (the slot background) are likewise merged from independent messages: the
     // layout (card_assets) and one message per sprite (card_asset), in any order.
     const cards = { sprites: {} };
-    let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards };
+    // Active quests of the in-game journal: the list and description snapshot, replaced as a whole
+    // whenever the game's active quests change.
+    const quests = { available: false, reason: "", quests: [] };
+    let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards, quests: quests };
     function publish(status, quickSlots, spellSlots, reason) {
-      state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards };
+      state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards, quests: quests };
       render(state);
     }
     function republish() { render(state); }
@@ -198,6 +201,12 @@
         // arrives before its layout entry is stored by id and picked up on the next draw.
         if (msg.kind === "card_assets") { noteCacheKey(msg.cacheKey); groupsPresent.cards = true; republish(); notifyAssets(); return; }
         if (msg.kind === "card_asset") { cards.sprites[msg.id] = msg.icon; groupsPresent.cards = true; republish(); notifyAssets(); return; }
+        if (msg.kind === "quest_state") {
+          quests.available = msg.available;
+          quests.reason = msg.reason || "";
+          quests.quests = msg.quests || [];
+          republish(); return;
+        }
         if (msg.kind === "status") {
           if (msg.status === "ready") publish(readyStatus(state.quickSlots), state.quickSlots, state.spellSlots);
           else publish(msg.status, null, null, msg.reason);

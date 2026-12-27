@@ -1,5 +1,7 @@
 // Minimal stubs of the Dread Delusion game types used by DreadDelusionV1Reader, so the reader's
 // cache behaviour can be tested without the game. Only the members the reader touches are present.
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public sealed class Stat
@@ -59,6 +61,64 @@ public sealed class DelusionCharPanels
     public UnityEngine.UI.Button[]? mainTabButtons;
     public UnityEngine.GameObject? inventoryPanel;
     public UnityEngine.GameObject? equipmentPanel;
+    public UnityEngine.GameObject? sidePanel;
+    public UnityEngine.GameObject? journalContainer;
+    public UnityEngine.GameObject? subcatBotParent;
+}
+
+// Quest journal data stubs: DelusionTasks.instance.playerTasks.taskDataList is the active/incomplete
+// quest list; each task's icon comes from DelusionItemDatabase.instance.ReturnSprite(taskSpriteID).
+public sealed class TaskStage
+{
+    public string? stageID;
+    public string? stageDescription;
+}
+
+public sealed class Task
+{
+    public string? taskID;
+    public string? taskTitle;
+    public string? taskSpriteID;
+    public bool isComplete;
+    public int sortNum;
+    public TaskStage? activeStage;
+    public List<TaskStage>? stages;
+}
+
+public sealed class TaskData
+{
+    public List<global::Task>? taskDataList = new();
+}
+
+public sealed class DelusionTasks
+{
+    public static DelusionTasks? instance;
+    private TaskData? _playerTasks;
+    public bool throwOnPlayerTasksRead;
+    public TaskData? playerTasks
+    {
+        get
+        {
+            if (throwOnPlayerTasksRead) throw new InvalidOperationException("tasks unavailable");
+            return _playerTasks;
+        }
+        set => _playerTasks = value;
+    }
+}
+
+public sealed class DelusionItemDatabase
+{
+    public static DelusionItemDatabase? instance;
+    private readonly Dictionary<string, UnityEngine.Sprite?> _sprites = new(StringComparer.Ordinal);
+    public int returnSpriteCalls;
+    public Func<string, UnityEngine.Sprite?>? returnSpriteHandler;
+    public void SetSprite(string key, UnityEngine.Sprite? sprite) => _sprites[key] = sprite;
+    public UnityEngine.Sprite? ReturnSprite(string key)
+    {
+        returnSpriteCalls++;
+        if (returnSpriteHandler != null) return returnSpriteHandler(key);
+        return _sprites.TryGetValue(key, out var sprite) ? sprite : null;
+    }
 }
 
 public sealed class GetPlayerMapPos : UnityEngine.MonoBehaviour

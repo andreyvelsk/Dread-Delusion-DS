@@ -243,3 +243,223 @@ var helloCardSnapshot = new CardSnapshot(new[] { new CardAsset("slot", "data:ima
 Check(StateSerializer.SerializeCardAssets(helloCardSnapshot, "k").Contains("\"cacheKey\":\"k\""), "card_assets must carry the cache key");
 Check(StateSerializer.SerializeCardAssets(helloCardSnapshot).Contains("\"cacheKey\":\"\""), "card_assets must default to an empty cache key");
 Console.WriteLine("PASS: *_assets serializers carry the cacheKey and default it to empty");
+
+// Journal decor assets: besides the frame and tabs, the five decor sprites are sent as extra
+// journal_asset messages after the tabs (skipping ids already sent for frame/tabs), are cached per
+// connection and are re-sent after a reconnect.
+var decorJournal = new JournalSnapshot("data:image/png;base64,FRAME", 413, 336,
+    new[]
+    {
+        new JournalTabAsset("inventory", "data:image/png;base64,BAG"),
+        new JournalTabAsset("quest", "data:image/png;base64,GOBLET"),
+        new JournalTabAsset("quests", "data:image/png;base64,QUESTICON")
+    },
+    new[]
+    {
+        new JournalTabAsset("frame", "data:image/png;base64,DUPE_FRAME"),
+        new JournalTabAsset("inventory", "data:image/png;base64,DUPE_TAB"),
+        new JournalTabAsset("panel", "data:image/png;base64,PANEL"),
+        new JournalTabAsset("side-panel", "data:image/png;base64,SIDEPANEL"),
+        new JournalTabAsset("title-bar", "data:image/png;base64,TITLEBAR"),
+        new JournalTabAsset("highlight", "data:image/png;base64,HIGHLIGHT"),
+        new JournalTabAsset("row", "data:image/png;base64,ROW"),
+        new JournalTabAsset("panel", "data:image/png;base64,DUPE_PANEL")
+    });
+const string expectedDecorIds = "frame,inventory,quest,quests,panel,side-panel,title-bar,highlight,row";
+async Task<string> ReadDecorIdsAndCheck(StreamReader rd)
+{
+    var ids = new List<string>();
+    var types = new List<string>();
+    for (int i = 0; i < 10; i++)
+    {
+        using var doc = JsonDocument.Parse(await Line(rd));
+        types.Add(doc.RootElement.GetProperty("type").GetString()!);
+        if (doc.RootElement.GetProperty("type").GetString() == "journal_asset")
+            ids.Add(doc.RootElement.GetProperty("id").GetString()!);
+        if (i == 0)
+        {
+            Check(doc.RootElement.GetProperty("type").GetString() == "journal_assets", "journal_assets must be sent first");
+            Check(doc.RootElement.GetProperty("tabs").GetArrayLength() == 3, "journal_assets must list the three tabs");
+        }
+        else
+        {
+            Check(doc.RootElement.GetProperty("type").GetString() == "journal_asset", "sprite messages must be journal_asset");
+        }
+    }
+    Check(types.Count(t => t == "journal_asset") == 9, "frame + 3 tabs + 5 decor sprites must be sent");
+    Check(ids.Count == 9 && ids.Distinct().Count() == 9, "journal_asset ids must not contain duplicates");
+    Check(string.Join(",", ids) == expectedDecorIds, "decor assets must follow the tabs with duplicates skipped");
+    Check(ids.SequenceEqual(new[] { "frame", "inventory", "quest", "quests", "panel", "side-panel", "title-bar", "highlight", "row" }),
+        "journal decor ids must be panel/side-panel/title-bar/highlight/row");
+    return string.Join(",", ids);
+}
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first for journal decor");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed for journal decor");
+    runtime.PublishJournal(decorJournal);
+    await ReadDecorIdsAndCheck(reader);
+    // Cached per connection: publishing the same journal again sends nothing.
+    runtime.PublishJournal(decorJournal);
+    string? quiet = null;
+    try { quiet = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(300)); } catch (TimeoutException) { }
+    Check(quiet == null, "cached journal decor snapshot must be sent once per connection");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first after journal decor reconnect");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed after journal decor reconnect");
+    runtime.PublishJournal(decorJournal);
+    await ReadDecorIdsAndCheck(reader);
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+Console.WriteLine("PASS: journal decor assets are sent after tabs, skip duplicate ids, cache per connection and resend after reconnect");
+
+// Quests: PublishQuests sends quest_state on the first call, structurally equal snapshots are not
+// re-sent, every content/availability change is sent, null is normalized to unavailable and a
+// reconnect resends even an unchanged snapshot.
+var questBase = new QuestSnapshot(true, new[]
+{
+    new QuestItem("q2", "Second", "Desc B", "data:image/png;base64,BB"),
+    new QuestItem("q1", "First", "Desc A", "data:image/png;base64,AA")
+});
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first for quests");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed for quests");
+
+    runtime.PublishQuests(questBase);
+    using (var first = JsonDocument.Parse(await Line(reader)))
+    {
+        var root = first.RootElement;
+        Check(root.GetProperty("v").GetInt32() == 1, "quest_state v must be 1");
+        Check(root.GetProperty("type").GetString() == "quest_state", "first PublishQuests must send quest_state");
+        Check(root.GetProperty("available").GetBoolean(), "quest_state must be available");
+        Check(root.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.Null,
+            "available quest_state must serialize a null reason");
+        var quests = root.GetProperty("quests");
+        Check(quests.GetArrayLength() == 2, "both quests must be published");
+        Check(quests[0].GetProperty("id").GetString() == "q2" && quests[0].GetProperty("title").GetString() == "Second"
+            && quests[0].GetProperty("description").GetString() == "Desc B"
+            && quests[0].GetProperty("icon").GetString() == "data:image/png;base64,BB",
+            "first quest fields/order must be published");
+        Check(quests[1].GetProperty("id").GetString() == "q1" && quests[1].GetProperty("title").GetString() == "First"
+            && quests[1].GetProperty("description").GetString() == "Desc A"
+            && quests[1].GetProperty("icon").GetString() == "data:image/png;base64,AA",
+            "second quest fields/order must be published");
+    }
+
+    // Structurally identical snapshot with new lists must not be re-sent.
+    var questEqual = new QuestSnapshot(true, new[]
+    {
+        new QuestItem("q2", "Second", "Desc B", "data:image/png;base64,BB"),
+        new QuestItem("q1", "First", "Desc A", "data:image/png;base64,AA")
+    });
+    runtime.PublishQuests(questEqual);
+    string? quiet = null;
+    try { quiet = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(300)); } catch (TimeoutException) { }
+    Check(quiet == null, "an unchanged quest snapshot must not be re-published");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first for quest changes");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed for quest changes");
+
+    var changedQuests = new QuestSnapshot(true, new[]
+    {
+        new QuestItem("q2", "Second", "Desc B", "data:image/png;base64,BB"),
+        new QuestItem("q1-changed", "First", "Desc A", "data:image/png;base64,AA")
+    });
+    runtime.PublishQuests(changedQuests);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+        Check(msg.RootElement.GetProperty("quests")[1].GetProperty("id").GetString() == "q1-changed",
+            "a changed quest list/id must be published");
+
+    var changedTitle = new QuestSnapshot(true, new[]
+    {
+        new QuestItem("q2", "Second renamed", "Desc B", "data:image/png;base64,BB"),
+        new QuestItem("q1-changed", "First", "Desc A", "data:image/png;base64,AA")
+    });
+    runtime.PublishQuests(changedTitle);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+        Check(msg.RootElement.GetProperty("quests")[0].GetProperty("title").GetString() == "Second renamed",
+            "a changed quest title must be published");
+
+    var changedDescription = new QuestSnapshot(true, new[]
+    {
+        new QuestItem("q2", "Second renamed", "Desc B2", "data:image/png;base64,BB"),
+        new QuestItem("q1-changed", "First", "Desc A", "data:image/png;base64,AA")
+    });
+    runtime.PublishQuests(changedDescription);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+        Check(msg.RootElement.GetProperty("quests")[0].GetProperty("description").GetString() == "Desc B2",
+            "a changed quest description must be published");
+
+    var changedIcon = new QuestSnapshot(true, new[]
+    {
+        new QuestItem("q2", "Second renamed", "Desc B2", "data:image/png;base64,B2"),
+        new QuestItem("q1-changed", "First", "Desc A", "data:image/png;base64,AA")
+    });
+    runtime.PublishQuests(changedIcon);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+        Check(msg.RootElement.GetProperty("quests")[0].GetProperty("icon").GetString() == "data:image/png;base64,B2",
+            "a changed quest icon must be published");
+
+    runtime.PublishQuests(QuestSnapshot.Unavailable("quest read failed"));
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+    {
+        var root = msg.RootElement;
+        Check(!root.GetProperty("available").GetBoolean(), "an unavailable quest state must be published");
+        Check(root.GetProperty("reason").GetString() == "quest read failed", "the unavailable reason must be published");
+        Check(root.GetProperty("quests").GetArrayLength() == 0, "an unavailable quest state must publish quests []");
+    }
+
+    // null is normalized to Unavailable("quest state unavailable").
+    runtime.PublishQuests(null);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+    {
+        var root = msg.RootElement;
+        Check(!root.GetProperty("available").GetBoolean(), "null quest snapshot must be published as unavailable");
+        Check(root.GetProperty("reason").GetString() == "quest state unavailable", "null reason must be normalized");
+        Check(root.GetProperty("quests").GetArrayLength() == 0, "null quest snapshot must publish quests []");
+    }
+
+    // Repeating the same null snapshot must not be sent again.
+    runtime.PublishQuests(null);
+    string? quiet = null;
+    try { quiet = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(300)); } catch (TimeoutException) { }
+    Check(quiet == null, "an unchanged normalized unavailable snapshot must not be re-published");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first after quest reconnect");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed after quest reconnect");
+
+    // Unchanged snapshot must be re-sent after reconnect.
+    runtime.PublishQuests(null);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+    {
+        var root = msg.RootElement;
+        Check(root.GetProperty("type").GetString() == "quest_state", "reconnect must resend quest_state");
+        Check(!root.GetProperty("available").GetBoolean(), "reconnect must resend unchanged unavailable state");
+        Check(root.GetProperty("reason").GetString() == "quest state unavailable", "reconnect must resend the reason");
+        Check(root.GetProperty("quests").GetArrayLength() == 0, "reconnect must resend quests []");
+    }
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+Console.WriteLine("PASS: quest_state is sent on first publish/change, deduplicated, null-normalized and resent after reconnect");

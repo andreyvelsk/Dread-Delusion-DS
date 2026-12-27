@@ -13,6 +13,7 @@
   <script defer src="resource-view.js"></script>
   <script defer src="inventory-view.js"></script>
   <script defer src="map-view.js"></script>
+  <script defer src="quest-view.js"></script>
   <script defer src="journal-view.js"></script>
   <script defer src="bridge-client.js"></script>
   <script defer src="app.js"></script>
@@ -24,6 +25,7 @@
   <main id="journal" class="journal">
     <button type="button" class="journal-tab on" data-tab="resources" data-icon="inventory" aria-label="Inventory"><img class="journal-tab-icon" alt=""></button>
     <button type="button" class="journal-tab" data-tab="map" data-icon="quest" aria-label="Map"><img class="journal-tab-icon" alt=""></button>
+    <button type="button" class="journal-tab" data-tab="quests" data-icon="quests" aria-label="Quests"><img class="journal-tab-icon" alt=""></button>
     <div class="journal-content">
       <section id="resources" class="tab">
         <div class="slot-section">
@@ -38,6 +40,18 @@
       <section id="map" class="tab" hidden>
         <div id="map-box"><canvas id="map-canvas"></canvas></div>
         <p id="map-status" role="status" aria-live="polite"></p>
+      </section>
+      <section id="quests" class="tab" hidden>
+        <div class="quest-layout">
+          <div class="quest-list-panel" id="quest-list-panel">
+            <div class="quest-list" id="quest-list" role="listbox" aria-label="Active quests"></div>
+            <p class="quest-empty" id="quest-empty" hidden></p>
+          </div>
+          <div class="quest-detail-panel" id="quest-detail-panel" hidden>
+            <h2 class="quest-detail-title" id="quest-detail-title"></h2>
+            <div class="quest-detail-desc" id="quest-detail-desc"></div>
+          </div>
+        </div>
       </section>
     </div>
   </main>

@@ -46,6 +46,7 @@ function fakeIndexedDB(cache) {
   const store = {
     get(key) { const req = {}; queueMicrotask(() => { req.result = cache.get(key) || null; if (req.onsuccess) req.onsuccess(); }); return req; },
     put(value, key) { cache.set(key, value); },
+    delete(key) { cache.delete(key); },
   };
   return { open() { const req = {}; queueMicrotask(() => { req.result = { transaction: () => ({ objectStore: () => store }) }; if (req.onsuccess) req.onsuccess(); }); return req; } };
 }
@@ -87,7 +88,7 @@ function fontGlobals(extra) {
   assert.equal(await font.load(), 'Alagard', 'the game font is applied');
   assert.equal(fetched, 'https://dreaddelusion.companion.droiddeck/game/windows_content/Dread Delusion_Data/resources.assets', 'the asset is read from the game files');
   assert.equal(applied.length, 1, 'the FontFace is added');
-  assert.ok(cache.has('alagard-v1'), 'the font bytes are cached in IndexedDB');
+  assert.ok(cache.has('alagard-lt-v2'), 'the font bytes are cached in IndexedDB');
 
   // 3. A second load uses the IndexedDB cache and does not fetch again.
   const applied2 = [];
@@ -107,6 +108,34 @@ function fontGlobals(extra) {
   }), async () => ({ ok: true, arrayBuffer: async () => arrayBufferOf(ttf) }));
   assert.equal(await font3.load(), 'Alagard', 'no IndexedDB -> still applies the font');
   assert.equal(applied3.length, 1, 'the FontFace is added without a cache');
+
+  // 5. A stale cache entry (a different "Alagard" without the LT/Cyrillic family) and the legacy
+  // key are rejected: the loader extracts the real Alagard LT and replaces the cache entry.
+  const staleCache = new Map([['alagard-lt-v2', buildTtf('Alagard')], ['alagard-v1', buildTtf('Alagard')]]);
+  let fetched5 = 0;
+  const applied5 = [];
+  const font5 = loadFontLoader(fontGlobals({
+    indexedDB: fakeIndexedDB(staleCache),
+    document: { fonts: { add: f => applied5.push(f) }, documentElement: { classList: { add: () => {} } } },
+  }), async () => { fetched5++; return { ok: true, arrayBuffer: async () => arrayBufferOf(ttf) }; });
+  assert.equal(await font5.load(), 'Alagard', 'stale cache -> fresh font is applied');
+  assert.equal(fetched5, 1, 'stale cache forces a fresh extraction');
+  assert.equal(applied5.length, 1, 'the fresh FontFace is added');
+  assert.ok(Buffer.from(staleCache.get('alagard-lt-v2')).equals(ttf), 'the stale cache entry is replaced');
+  assert.ok(!staleCache.has('alagard-v1'), 'the legacy cache key is removed');
+
+  // 6. Corrupt cached bytes are rejected as well.
+  const corruptCache = new Map([['alagard-lt-v2', new Uint8Array([1, 2, 3, 4])]]);
+  let fetched6 = 0;
+  const applied6 = [];
+  const font6 = loadFontLoader(fontGlobals({
+    indexedDB: fakeIndexedDB(corruptCache),
+    document: { fonts: { add: f => applied6.push(f) }, documentElement: { classList: { add: () => {} } } },
+  }), async () => { fetched6++; return { ok: true, arrayBuffer: async () => arrayBufferOf(ttf) }; });
+  assert.equal(await font6.load(), 'Alagard', 'corrupt cache -> fresh font is applied');
+  assert.equal(fetched6, 1, 'corrupt cache forces a fresh extraction');
+  assert.equal(applied6.length, 1, 'the FontFace is added after corruption recovery');
+  assert.ok(corruptCache.has('alagard-lt-v2'), 'the corrupt entry is replaced');
 
   console.log('font-loader tests passed');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -21,6 +21,16 @@ internal sealed class JournalSpriteProvider
     // 3 = Quests (goblet -> map). The two companion tabs map onto these two sprites.
     private static readonly (int Index, string Id)[] TabMap = { (1, "inventory"), (3, "quest") };
 
+    // Quest-tab / journal decor sprites resolved from the game's art, keyed by the page's asset id.
+    private static readonly (string Id, string SpriteName)[] DecorMap =
+    {
+        ("panel", "DarkPaperPanel"),
+        ("side-panel", "Side-Journal-Panel"),
+        ("title-bar", "DarkPaperButton"),
+        ("highlight", "DarkPaperHighlight"),
+        ("row", "DarkPaperButton_Disabled")
+    };
+
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for confirming extraction.</summary>
     internal static System.Action<string>? Log;
 
@@ -50,12 +60,72 @@ internal sealed class JournalSpriteProvider
                 tabs.Add(new JournalTabAsset(id, icon));
             }
             if (tabs.Count == 0) return null;
-            _assets = new JournalSnapshot(frame, frameWidth, frameHeight, tabs);
+            // Third tab: the quest journal icon from the item sprite database, falling back to the
+            // game's Character neutral top-row tab when the IconQuest sprite is unavailable.
+            var questIcon = ReadDatabaseSprite("IconQuest");
+            if (questIcon == null && buttons != null && buttons.Length > 2) questIcon = ReadButton(buttons[2]);
+            if (questIcon != null) tabs.Add(new JournalTabAsset("quests", questIcon));
+            var decor = ReadDecor(panels);
+            _assets = new JournalSnapshot(frame, frameWidth, frameHeight, tabs, decor);
             _contextId = contextId;
-            Log?.Invoke($"[JOURNALASSET] frame={frameWidth}x{frameHeight} tabs=[{string.Join(",", tabs.ConvertAll(tab => tab.Id))}]");
+            Log?.Invoke($"[JOURNALASSET] frame={frameWidth}x{frameHeight} tabs=[{string.Join(",", tabs.ConvertAll(tab => tab.Id))}] decor=[{string.Join(",", decor.ConvertAll(asset => asset.Id))}]");
             return _assets;
         }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// Reads a sprite from <c>DelusionItemDatabase.instance.ReturnSprite</c> and encodes it as a PNG
+    /// data URL. Returns <c>null</c> when the database or sprite is unavailable.
+    /// </summary>
+    private static string? ReadDatabaseSprite(string key)
+    {
+        try
+        {
+            var database = DelusionItemDatabase.instance;
+            var sprite = database?.ReturnSprite(key);
+            return ReadSprite(sprite, out _, out _);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Scans the journal panel roots for the decor images (panel background, side panel, title bar,
+    /// highlight, row background) and encodes each found sprite once. Missing sprites are skipped.
+    /// </summary>
+    private static List<JournalTabAsset> ReadDecor(DelusionCharPanels panels)
+    {
+        var result = new List<JournalTabAsset>();
+        try
+        {
+            var roots = new[] { panels.mainPanel, panels.sidePanel, panels.journalContainer, panels.subcatBotParent };
+            var found = new Dictionary<string, Image>(StringComparer.Ordinal);
+            foreach (var root in roots)
+            {
+                if (root == null) continue;
+                Image[] images;
+                try { images = root.GetComponentsInChildren<Image>(true); }
+                catch { continue; }
+                if (images == null) continue;
+                foreach (var image in images)
+                {
+                    if (image == null) continue;
+                    var sprite = image.sprite;
+                    if (sprite == null) continue;
+                    var name = sprite.name;
+                    if (string.IsNullOrEmpty(name)) continue;
+                    if (!found.ContainsKey(name)) found[name] = image;
+                }
+            }
+            foreach (var (id, spriteName) in DecorMap)
+            {
+                if (!found.TryGetValue(spriteName, out var image)) continue;
+                var icon = ReadSprite(image.sprite, out _, out _);
+                if (icon != null) result.Add(new JournalTabAsset(id, icon));
+            }
+        }
+        catch { }
+        return result;
     }
 
     private static string? ReadImage(GameObject? go, out int width, out int height)

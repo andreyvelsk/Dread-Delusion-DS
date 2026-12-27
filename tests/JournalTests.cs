@@ -21,11 +21,75 @@ static class JournalTests
         Console.WriteLine("PASS: journal frame + tab sprite, card slot sprite, localized captions and serializer");
     }
 
-    // The frame (Main-Journal-Panel) and the two tab icons (mainTabButtons[1]/[3]) are extracted once
-    // and cached; Clear must invalidate the cache.
+    // The frame (Main-Journal-Panel), the two tab icons (mainTabButtons[1]/[3]) and the third
+    // quests tab icon (DelusionItemDatabase IconQuest) plus the five journal decor sprites are
+    // extracted once and cached; Clear must invalidate the cache.
     private static void Provider()
     {
+        var mainPanel = MakeImage("Main-Journal-Panel", 413, 336, 1);
+        mainPanel.AddChild(MakeImage("DarkPaperPanel", 64, 64, 10));
+        mainPanel.AddChild(MakeImage("DarkPaperButton", 64, 64, 11));
+        var nested = new GameObject { name = "Nested", activeSelf = true };
+        nested.AddChild(MakeImage("DarkPaperHighlight", 64, 64, 12));
+        mainPanel.AddChild(nested);
+        mainPanel.AddChild(MakeImage("DarkPaperButton_Disabled", 64, 64, 13));
+        var sidePanel = new GameObject { name = "SidePanel", activeSelf = true };
+        sidePanel.AddChild(MakeImage("Side-Journal-Panel", 64, 64, 14));
         var panels = new DelusionCharPanels
+        {
+            mainPanel = mainPanel,
+            sidePanel = sidePanel,
+            mainTabButtons = new[]
+            {
+                MakeButton("Inventory neutral", 66, 32, 2),
+                MakeButton("Equip neutral", 66, 32, 3),
+                MakeButton("Character neutral", 66, 32, 4),
+                MakeButton("Quests neutral", 66, 32, 5)
+            }
+        };
+        var database = new DelusionItemDatabase();
+        database.SetSprite("IconQuest", MakeSprite("IconQuest", 32, 32, 20));
+        DelusionItemDatabase.instance = database;
+
+        int readsBefore = Texture2D.Reads;
+        var provider = new JournalSpriteProvider();
+        var snapshot = provider.TryRead(panels, 1);
+        Check(snapshot != null, "provider must return a snapshot");
+        Check(snapshot!.FrameWidth == 413 && snapshot.FrameHeight == 336, "frame size must be 413x336");
+        Check(snapshot.Frame.StartsWith("data:image/png;base64,"), "frame must be a PNG data URL");
+        Check(snapshot.Tabs.Count == 3, "three tabs must be extracted");
+        Check(snapshot.Tabs[0].Id == "inventory" && snapshot.Tabs[1].Id == "quest" && snapshot.Tabs[2].Id == "quests",
+            "tab ids must be inventory/quest/quests");
+        Check(snapshot.Tabs[0].Icon.StartsWith("data:image/png;base64,")
+            && snapshot.Tabs[1].Icon.StartsWith("data:image/png;base64,")
+            && snapshot.Tabs[2].Icon.StartsWith("data:image/png;base64,"), "tab icons must be PNG data URLs");
+        Check(database.returnSpriteCalls == 1, "the quests tab must read IconQuest from the item database once");
+        Check(snapshot.Decor != null && snapshot.Decor.Count == 5, "all five decor assets must be extracted");
+        Check(snapshot.Decor![0].Id == "panel" && snapshot.Decor[1].Id == "side-panel"
+            && snapshot.Decor[2].Id == "title-bar" && snapshot.Decor[3].Id == "highlight"
+            && snapshot.Decor[4].Id == "row", "decor ids must be panel/side-panel/title-bar/highlight/row");
+        for (int i = 0; i < snapshot.Decor.Count; i++)
+            Check(snapshot.Decor[i].Icon.StartsWith("data:image/png;base64,"), "decor icons must be PNG data URLs");
+        Check(Texture2D.Reads == readsBefore + 9, "frame + 3 tabs + 5 decor sprites must be read once");
+
+        int reads = Texture2D.Reads;
+        provider.TryRead(panels, 1);
+        Check(Texture2D.Reads == reads, "assets must be cached");
+        Check(database.returnSpriteCalls == 1, "cached read must not query the sprite database");
+
+        provider.Clear();
+        provider.TryRead(panels, 1);
+        Check(Texture2D.Reads == reads + 9, "clear must invalidate the cache (frame + 3 tabs + 5 decor)");
+        Check(database.returnSpriteCalls == 2, "clear must invalidate the quests tab database lookup");
+
+        // A different context id also invalidates the cache.
+        provider.TryRead(panels, 2);
+        Check(Texture2D.Reads == reads + 18, "a context change must invalidate the journal asset cache");
+
+        // Missing database and missing decor still return the base frame and tabs gracefully, with
+        // the quests tab falling back to mainTabButtons[2].
+        DelusionItemDatabase.instance = null;
+        var fallbackPanels = new DelusionCharPanels
         {
             mainPanel = MakeImage("Main-Journal-Panel", 413, 336, 1),
             mainTabButtons = new[]
@@ -36,27 +100,36 @@ static class JournalTests
                 MakeButton("Quests neutral", 66, 32, 5)
             }
         };
+        var fallbackProvider = new JournalSpriteProvider();
+        var fallback = fallbackProvider.TryRead(fallbackPanels, 1);
+        Check(fallback != null, "missing database and decor must still return a snapshot");
+        Check(fallback!.Frame.StartsWith("data:image/png;base64,"), "fallback frame must still be extracted");
+        Check(fallback.Tabs.Count == 3 && fallback.Tabs[0].Id == "inventory" && fallback.Tabs[1].Id == "quest"
+            && fallback.Tabs[2].Id == "quests", "fallback quests tab must use mainTabButtons[2]");
+        Check(fallback.Decor != null && fallback.Decor.Count == 0, "missing decor must yield an empty decor list");
 
-        var provider = new JournalSpriteProvider();
-        var snapshot = provider.TryRead(panels, 1);
-        Check(snapshot != null, "provider must return a snapshot");
-        Check(snapshot!.FrameWidth == 413 && snapshot.FrameHeight == 336, "frame size must be 413x336");
-        Check(snapshot.Frame.StartsWith("data:image/png;base64,"), "frame must be a PNG data URL");
-        Check(snapshot.Tabs.Count == 2, "two tabs must be extracted");
-        Check(snapshot.Tabs[0].Id == "inventory" && snapshot.Tabs[1].Id == "quest", "tab ids must be inventory/quest");
-        Check(snapshot.Tabs[0].Icon.StartsWith("data:image/png;base64,"), "tab must be a PNG data URL");
-
-        int reads = Texture2D.Reads;
-        provider.TryRead(panels, 1);
-        Check(Texture2D.Reads == reads, "assets must be cached");
-
-        provider.Clear();
-        provider.TryRead(panels, 1);
-        Check(Texture2D.Reads == reads + 3, "clear must invalidate the cache (frame + 2 tabs)");
+        // Without the fallback button as well, the base frame and two tabs are still returned.
+        var noFallbackPanels = new DelusionCharPanels
+        {
+            mainPanel = MakeImage("Main-Journal-Panel", 413, 336, 1),
+            mainTabButtons = new[]
+            {
+                MakeButton("Inventory neutral", 66, 32, 2),
+                MakeButton("Equip neutral", 66, 32, 3),
+                null!,
+                MakeButton("Quests neutral", 66, 32, 5)
+            }
+        };
+        var noFallback = new JournalSpriteProvider().TryRead(noFallbackPanels, 1);
+        Check(noFallback != null, "a missing quests fallback icon must not discard the base journal assets");
+        Check(noFallback!.Tabs.Count == 2 && noFallback.Tabs[0].Id == "inventory" && noFallback.Tabs[1].Id == "quest",
+            "base frame and two tabs must be returned without the quests fallback");
+        Check(noFallback.Decor != null && noFallback.Decor.Count == 0, "no decor must yield an empty decor list");
 
         // A panel without a frame image is unavailable (never a partial snapshot).
         var provider2 = new JournalSpriteProvider();
         Check(provider2.TryRead(new DelusionCharPanels(), 1) == null, "missing frame must be unavailable");
+        DelusionItemDatabase.instance = null;
     }
 
     // The card sprites (slot background testButton, slot-active testButton_Selected, the empty
@@ -178,6 +251,14 @@ static class JournalTests
         return go;
     }
 
+    private static Sprite MakeSprite(string name, int width, int height, int id) => new()
+    {
+        name = name,
+        Id = id,
+        texture = new Texture { Id = id + 100, width = width, height = height },
+        textureRect = new Rect(0, 0, width, height)
+    };
+
     private static Button MakeButton(string name, int width, int height, int id)
     {
         var go = new GameObject { name = name, activeSelf = true };
@@ -219,6 +300,19 @@ static class JournalTests
         Check(asset.RootElement.GetProperty("type").GetString() == "journal_asset", "asset type");
         Check(asset.RootElement.GetProperty("id").GetString() == "frame", "asset id");
         Check(asset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,AAAA", "asset icon");
+        // Decor sprites travel through the same journal_asset message with their decor id.
+        using var decorAsset = JsonDocument.Parse(StateSerializer.SerializeJournalAsset("panel", "data:image/png;base64,DECOR"));
+        Check(decorAsset.RootElement.GetProperty("v").GetInt32() == 1, "decor asset v");
+        Check(decorAsset.RootElement.GetProperty("type").GetString() == "journal_asset", "decor asset type");
+        Check(decorAsset.RootElement.GetProperty("id").GetString() == "panel", "decor asset id");
+        Check(decorAsset.RootElement.GetProperty("icon").GetString() == "data:image/png;base64,DECOR", "decor asset icon");
+        var decorated = snapshot with
+        {
+            Decor = new[] { new JournalTabAsset("panel", "data:image/png;base64,DECOR") }
+        };
+        using var decoratedLayout = JsonDocument.Parse(StateSerializer.SerializeJournalAssets(decorated));
+        Check(decoratedLayout.RootElement.GetProperty("tabs").GetArrayLength() == 2,
+            "decor must not change the tab layout");
 
         using var cardAssets = JsonDocument.Parse(StateSerializer.SerializeCardAssets(new CardSnapshot(new[] { new CardAsset("slot", "data:image/png;base64,AAAA") })));
         Check(cardAssets.RootElement.GetProperty("v").GetInt32() == 1, "card assets v");
