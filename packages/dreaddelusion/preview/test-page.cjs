@@ -8,8 +8,8 @@ const context = { window: {}, console };
 context.window.devicePixelRatio = 1;
 context.window.Image = class { set src(value) { this._src = value; this.naturalWidth = 100; this.naturalHeight = 200; if (this.onload) this.onload(); } get src() { return this._src; } };
 vm.createContext(context);
-for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'inventory-view.js', 'quest-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
-const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDInventoryView, DDQuestView, DDBridge } = context.window;
+for (const name of ['protocol.js', 'state-store.js', 'resource-view.js', 'map-view.js', 'journal-view.js', 'inventory-view.js', 'quest-view.js', 'inventory-items-view.js', 'bridge-client.js']) vm.runInContext(fs.readFileSync(path.join(page, name), 'utf8'), context, { filename: name });
+const { DDProtocol, DDStore, DDView, DDMapView, DDJournalView, DDInventoryView, DDQuestView, DDInventoryItemsView, DDBridge } = context.window;
 let latest;
 const store = DDStore.create(s => { latest = s; });
 let onMessage, onStatus;
@@ -18,11 +18,15 @@ DDBridge.connect(store);
 onStatus('waiting'); assert.equal(latest.status, 'waiting');
 onStatus('connected'); assert.equal(latest.status, 'loading');
 const lines = fs.readFileSync(path.join(__dirname, 'sample.txt'), 'utf8').trimEnd().split('\n');
-const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready'];
+const expectations = ['loading', 'ready', 'ready', 'ready', 'unavailable', 'unavailable', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'protocol_error', 'protocol_error', 'protocol_error', 'protocol_error', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready'];
 lines.forEach((line, i) => { onMessage(line); assert.equal(latest.status, expectations[i], 'sample line ' + (i + 1)); });
 assert.equal(latest.quests.available, true, 'sample ends on an active quest snapshot');
 assert.equal(latest.quests.quests.length, 2);
 assert.equal(latest.quests.quests[0].id, 'quest_belltower');
+assert.equal(latest.inventory.available, true, 'sample ends on an available inventory snapshot');
+assert.equal(latest.inventory.version, 1);
+assert.equal(latest.inventory.items.length, 2);
+assert.equal(latest.inventory.items[0].instanceId, 'inv-wine');
 assert.equal(DDProtocol.parse('{').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":3,"type":"dd_state"}').kind, 'error');
 assert.equal(DDProtocol.parse('{"v":1,"type":"unknown"}').kind, 'ignore');
@@ -251,7 +255,7 @@ assert.ok(deselectDraws.length >= 1, 'landmarks still drawn after deselect');
 assert.equal(deselectDraws[0][4], 150, 'deselected landmark back to normal size');
 assert.ok(!drawCalls.find(c => c[0] === 'fillText'), 'label hidden after deselect');
 // --- journal: protocol validation, store merging, frame + tab/subtab rendering, tab switching ---
-const journalAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],subtabs:[{id:'subtab-active'},{id:'subtab-completed'},{id:'subtab-map'}]};
+const journalAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'backpack'},{id:'inventory'},{id:'quest'}],subtabs:[{id:'subtab-active'},{id:'subtab-completed'},{id:'subtab-map'}]};
 const parsedJournalAssets = DDProtocol.parse(JSON.stringify(journalAssets));
 assert.equal(parsedJournalAssets.kind, 'journal_assets');
 assert.equal(parsedJournalAssets.subtabs.length, 3);
@@ -273,33 +277,37 @@ journalStore.message(JSON.stringify({v:1,type:'journal_asset',id:'inventory',ico
 journalStore.message(JSON.stringify(journalAssets));
 assert.equal(latest.journal.frameWidth, 413);
 assert.equal(latest.journal.frameHeight, 336);
-assert.equal(latest.journal.tabs.length, 2);
+assert.equal(latest.journal.tabs.length, 3);
+assert.equal(latest.journal.tabs[0].id, 'backpack');
 assert.equal(latest.journal.subtabs.length, 3);
 assert.equal(latest.journal.subtabs[2].id, 'subtab-map');
 assert.equal(latest.journal.sprites.inventory, 'data:image/png;base64,iVBORw0KGgo=');
 // Rendering: the frame becomes the container background, the tab icons land in the buttons and the
-// default (resources) tab is highlighted. Only the journal main tab shows the sub-tab row; its
+// default (inventory) tab is highlighted. Only the journal main tab shows the sub-tab row; its
 // default sub-tab is the map, and switching sub-tabs moves the highlight and visible panel.
 function fakeImg() { const o = { _src: null, getAttribute(n) { return n === 'src' ? o._src : null; } }; Object.defineProperty(o, 'src', { get() { return o._src; }, set(v) { o._src = v; } }); return o; }
 function fakeNode() { const cls = new Set(); return { style: {}, _cls: cls, classList: { toggle(n, on) { if (on) cls.add(n); else cls.delete(n); }, contains(n) { return cls.has(n); } } }; }
 function fakeTabButton(tab, icon) { const img = fakeImg(); const cls = new Set(); return { dataset: { tab, icon }, querySelector: sel => sel === '.journal-tab-icon' ? img : null, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains(n) { return cls.has(n); } }, addEventListener() {}, _img: img, _cls: cls }; }
 function fakeSubTabButton(subtab, icon) { const img = fakeImg(); const bg = fakeNode(); const fill = fakeNode(); const cls = new Set(); return { dataset: { subtab, icon }, querySelector: sel => sel === '.journal-subtab-icon' ? img : sel === '.journal-subtab-bg' ? bg : sel === '.journal-subtab-fill' ? fill : null, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains(n) { return cls.has(n); } }, addEventListener() {}, _img: img, _bg: bg, _fill: fill, _cls: cls }; }
 const journalEl = fakeNode();
+const tabInventory = fakeTabButton('inventory', 'backpack');
 const tabResources = fakeTabButton('resources', 'inventory');
 const tabJournal = fakeTabButton('journal', 'quest');
 const subtabActive = fakeSubTabButton('active-quests', 'subtab-active');
 const subtabCompleted = fakeSubTabButton('completed-quests', 'subtab-completed');
 const subtabMap = fakeSubTabButton('map', 'subtab-map');
-const panelResources = { id: 'resources', hidden: false, style: {} };
+const panelInventory = { id: 'inventory', hidden: false, style: {} };
+const panelResources = { id: 'resources', hidden: true, style: {} };
 const panelMap = { id: 'map', hidden: true };
 const panelQuests = { id: 'quests', hidden: true };
 const subtabBar = { id: 'journal-subtabs', hidden: true };
-const journalElements = { journal: journalEl, resources: panelResources, map: panelMap, quests: panelQuests, 'journal-subtabs': subtabBar };
+const journalElements = { journal: journalEl, inventory: panelInventory, resources: panelResources, map: panelMap, quests: panelQuests, 'journal-subtabs': subtabBar };
 const prevGetById = context.document.getElementById;
 const prevQuerySelectorAll = context.document.querySelectorAll;
 context.document.getElementById = id => journalElements[id] || prevGetById(id);
-context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabResources, tabJournal] : sel === '.journal-subtab' ? [subtabActive, subtabCompleted, subtabMap] : prevQuerySelectorAll(sel);
+context.document.querySelectorAll = sel => sel === '.journal-tab' ? [tabInventory, tabResources, tabJournal] : sel === '.journal-subtab' ? [subtabActive, subtabCompleted, subtabMap] : prevQuerySelectorAll(sel);
 const journalIcon = 'data:image/png;base64,iVBORw0KGgo=';
+const activeBackpackIcon = 'data:image/png;base64,QkFDS1BBQ0s=';
 const activeInventoryIcon = 'data:image/png;base64,QUNUSVZF';
 const activeQuestIcon = 'data:image/png;base64,QUNRVUVTVA==';
 const resourcesPanelBg = 'data:image/png;base64,UEFORUw=';
@@ -312,8 +320,8 @@ const subtabHighlightBg = 'data:image/png;base64,SExJR0g=';
 DDJournalView.render({
   frameWidth: 413, frameHeight: 336,
   sprites: {
-    frame: journalIcon, inventory: journalIcon, quest: journalIcon,
-    'inventory-active': activeInventoryIcon, 'quest-active': activeQuestIcon, panel: resourcesPanelBg,
+    frame: journalIcon, backpack: journalIcon, inventory: journalIcon, quest: journalIcon,
+    'backpack-active': activeBackpackIcon, 'inventory-active': activeInventoryIcon, 'quest-active': activeQuestIcon, panel: resourcesPanelBg,
     'subtab-active': subtabActiveIcon, 'subtab-completed': subtabCompletedIcon, 'subtab-map': subtabMapIcon,
     'subtab-selected': subtabSelectedBg, 'subtab-highlight': subtabHighlightBg, row: subtabRowBg
   }
@@ -324,26 +332,32 @@ assert.equal(mapBox.style.maskImage, "url('" + resourcesPanelBg + "')", 'journal
 assert.equal(mapBox.style.webkitMaskImage, "url('" + resourcesPanelBg + "')", 'prefixed mask for Chromium 109');
 assert.equal(mapBox.style.backgroundImage, "url('" + resourcesPanelBg + "')", 'DarkPaperPanel backs the masked map');
 assert.ok(mapBoxClasses.has('map-masked'), 'journal panel sprite enables the torn-edge mask');
-assert.equal(tabResources._img.src, activeInventoryIcon, 'active tab uses the game active sprite');
+assert.equal(tabInventory._img.src, activeBackpackIcon, 'inventory tab uses the backpack active sprite');
+assert.equal(tabResources._img.src, journalIcon, 'inactive resources tab uses the neutral inventory sprite');
 assert.equal(tabJournal._img.src, journalIcon, 'inactive tab uses the neutral sprite');
-assert.ok(!tabResources._cls.has('active-fallback'), 'active sprite needs no CSS brightness fallback');
+assert.ok(!tabInventory._cls.has('active-fallback'), 'active sprite needs no CSS brightness fallback');
 assert.equal(subtabActive._img.src, subtabActiveIcon);
 assert.equal(subtabCompleted._img.src, subtabCompletedIcon);
 assert.equal(subtabMap._img.src, subtabMapIcon);
-assert.ok(tabResources._cls.has('on'), 'resources tab active by default');
+assert.ok(tabInventory._cls.has('on'), 'inventory tab active by default');
+assert.ok(!tabResources._cls.has('on'), 'resources tab inactive by default');
 assert.ok(!tabJournal._cls.has('on'), 'journal tab inactive by default');
-assert.equal(subtabBar.hidden, true, 'sub-tab row hidden on the resources tab');
+assert.equal(subtabBar.hidden, true, 'sub-tab row hidden on the inventory tab');
+assert.equal(panelInventory.hidden, false, 'inventory panel visible by default');
+assert.equal(panelResources.hidden, true, 'resources panel hidden by default');
 assert.equal(panelMap.hidden, true, 'map panel hidden by default');
 assert.equal(panelQuests.hidden, true, 'quests panel hidden by default');
+assert.ok(!journalEl.classList.contains('subtabs-open'), 'inventory tab uses the full content opening');
 DDJournalView.showTab('journal');
 assert.ok(tabJournal._cls.has('on'), 'journal tab active after switch');
 assert.equal(tabJournal._img.src, activeQuestIcon, 'switching tabs swaps to the active sprite');
-assert.equal(tabResources._img.src, journalIcon, 'the previously active tab returns to the neutral sprite');
-assert.ok(!tabResources._cls.has('on'), 'resources tab inactive after switch');
+assert.equal(tabInventory._img.src, journalIcon, 'the previously active tab returns to the neutral sprite');
+assert.ok(!tabInventory._cls.has('on'), 'inventory tab inactive after switch');
 assert.ok(journalEl.classList.contains('subtabs-open'), 'journal tab shifts the content below the sub-tab row');
 assert.equal(subtabBar.hidden, false, 'sub-tab row visible on the journal tab');
 assert.equal(panelMap.hidden, false, 'default sub-tab is the map (as when the journal opens in game)');
 assert.equal(panelQuests.hidden, true);
+assert.equal(panelInventory.hidden, true);
 assert.equal(panelResources.hidden, true);
 assert.ok(subtabMap._cls.has('on'), 'map sub-tab active by default');
 assert.ok(!subtabActive._cls.has('on'), 'active quests sub-tab inactive by default');
@@ -365,16 +379,25 @@ assert.equal(subtabBar.hidden, true, 'sub-tab row hidden when leaving the journa
 assert.equal(panelMap.hidden, true);
 assert.equal(panelQuests.hidden, true);
 assert.equal(panelResources.hidden, false);
+assert.equal(panelInventory.hidden, true);
 assert.ok(!journalEl.classList.contains('subtabs-open'), 'resources tab uses the full content opening');
 assert.equal(tabResources._img.src, activeInventoryIcon);
+assert.equal(tabInventory._img.src, journalIcon);
 assert.equal(tabJournal._img.src, journalIcon);
+DDJournalView.showTab('inventory');
+assert.ok(tabInventory._cls.has('on'));
+assert.equal(tabInventory._img.src, activeBackpackIcon);
+assert.equal(panelInventory.hidden, false);
+assert.equal(panelResources.hidden, true);
+assert.equal(subtabBar.hidden, true);
+assert.ok(!journalEl.classList.contains('subtabs-open'), 'inventory tab uses the full content opening');
 // Older plugins without active sprites fall back to the neutral sprite with a CSS brightness mark.
 DDJournalView.render({
   frameWidth: 413, frameHeight: 336,
-  sprites: { frame: journalIcon, inventory: journalIcon, quest: journalIcon, panel: resourcesPanelBg }
+  sprites: { frame: journalIcon, backpack: journalIcon, inventory: journalIcon, quest: journalIcon, panel: resourcesPanelBg }
 });
-assert.equal(tabResources._img.src, journalIcon);
-assert.ok(tabResources._cls.has('active-fallback'), 'missing active sprite uses the CSS fallback');
+assert.equal(tabInventory._img.src, journalIcon);
+assert.ok(tabInventory._cls.has('active-fallback'), 'missing active sprite uses the CSS fallback');
 // CSS layering: the content backing (paper panel / map) is above the sub-tab row so it covers the
 // tabs' lower edge, and the selected sub-tab has no outer testPanel frame.
 const journalCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
@@ -387,10 +410,11 @@ assert.match(journalCss, /#resources\s*\{[^}]*background-size:\s*100%\s+100%/, '
 assert.match(journalCss, /#resources\s*\{[^}]*border-radius:\s*calc\(var\(--frame-radius\)/, 'resources backing is clipped to the rounded frame opening');
 assert.match(journalCss, /#resources\s*\{[^}]*overflow:\s*hidden/, 'resources backing must not spill past the frame');
 // Return to the active quests list for the quest-view tests below.
+DDJournalView.showTab('journal');
 DDJournalView.showSubTab('active-quests');
 // Localized section captions: the plugin's labels are merged into the journal and rendered into
 // #spell-caption / #item-caption; empty strings fall back to the English constants.
-const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'inventory'},{id:'quest'}],subtabs:[],labels:{spells:'Spells',usables:'Usables'}};
+const labelsAssets = {v:1,type:'journal_assets',frameWidth:413,frameHeight:336,tabs:[{id:'backpack'},{id:'inventory'},{id:'quest'}],subtabs:[],labels:{spells:'Spells',usables:'Usables'}};
 const labelsStore = DDStore.create(s => { latest = s; });
 labelsStore.bridgeStatus('connected');
 labelsStore.message(JSON.stringify(labelsAssets));
@@ -1244,6 +1268,400 @@ assert.ok(!/active/.test(spellCards.children[3].className), 'optimistic highligh
   assert.equal(questDetailTitle.textContent, 'Completed 5');
   assert.equal(questDetailDesc.children[0].textContent, 'Completed desc 5');
   context.document = previousDocument;
+}
+// --- inventory_state: protocol/strict validation, store, and the Inventory -> Useables view ---
+{
+  const invIcon = 'data:image/png;base64,V0lORQ==';
+  const invMessage = {
+    v: 1, type: 'inventory_state', available: true, version: 3,
+    items: [
+      { instanceId: 'inv-wine', itemId: 'WINE', name: 'Mushroom Wine', description: 'Wine brewed from <#FF251A>mushroom spores</color>.<br><br>Very valuable.', rarity: 'Poor', amount: 4, stackable: true, icon: invIcon },
+      { instanceId: 'inv-charm', itemId: '', name: 'Charm', description: 'Plain', rarity: 'Common', amount: 1, stackable: false, extra: 'ignored' }
+    ]
+  };
+  const parsedInventory = DDProtocol.parse(JSON.stringify(invMessage));
+  assert.equal(parsedInventory.kind, 'inventory_state');
+  assert.equal(parsedInventory.available, true);
+  assert.equal(parsedInventory.reason, '');
+  assert.equal(parsedInventory.version, 3);
+  assert.equal(parsedInventory.items.length, 2);
+  assert.equal(parsedInventory.items[0].instanceId, 'inv-wine');
+  assert.equal(parsedInventory.items[0].itemId, 'WINE');
+  assert.equal(parsedInventory.items[0].description, invMessage.items[0].description);
+  assert.equal(parsedInventory.items[0].icon, invIcon);
+  assert.equal(parsedInventory.items[1].itemId, '', 'empty itemId is accepted');
+  assert.equal(parsedInventory.items[1].stackable, false);
+  assert.equal(parsedInventory.items[1].icon, null, 'missing icon normalizes to null');
+  // Missing stackable defaults to false; invalid icon normalizes to null (like quickSlots).
+  const invLoose = JSON.parse(JSON.stringify(invMessage));
+  delete invLoose.items[0].stackable;
+  invLoose.items[0].icon = 'https://example.com/x.png';
+  const parsedLoose = DDProtocol.parse(JSON.stringify(invLoose));
+  assert.equal(parsedLoose.kind, 'inventory_state');
+  assert.equal(parsedLoose.items[0].stackable, false, 'missing stackable defaults to false');
+  assert.equal(parsedLoose.items[0].icon, null, 'invalid icon normalizes to null');
+  // Unavailable snapshot: reason kept, items ignored/empty, version optional (defaults to 0).
+  const parsedInvUnavailable = DDProtocol.parse(JSON.stringify({ v: 1, type: 'inventory_state', available: false, reason: 'Inventory unavailable', items: [{ broken: true }] }));
+  assert.equal(parsedInvUnavailable.kind, 'inventory_state');
+  assert.equal(parsedInvUnavailable.available, false);
+  assert.equal(parsedInvUnavailable.reason, 'Inventory unavailable');
+  assert.equal(parsedInvUnavailable.version, 0);
+  assert.equal(parsedInvUnavailable.items.length, 0);
+  assert.equal(DDProtocol.parse(JSON.stringify({ v: 1, type: 'inventory_state', available: false })).reason, '');
+  // Strict validation: malformed messages/items are protocol errors.
+  const invParse = overrides => DDProtocol.parse(JSON.stringify(Object.assign({ v: 1, type: 'inventory_state', available: true, version: 1, items: [] }, overrides)));
+  assert.equal(invParse({}).kind, 'inventory_state');
+  assert.equal(DDProtocol.parse(JSON.stringify({ v: 1, type: 'inventory_state' })).kind, 'error');
+  assert.equal(invParse({ available: 'yes' }).kind, 'error');
+  assert.equal(invParse({ available: 1 }).kind, 'error');
+  assert.equal(invParse({ version: 1.5 }).kind, 'error');
+  assert.equal(invParse({ version: -1 }).kind, 'error');
+  assert.equal(invParse({ version: '1' }).kind, 'error');
+  assert.equal(invParse({ version: undefined }).kind, 'error');
+  assert.equal(invParse({ items: {} }).kind, 'error');
+  assert.equal(invParse({ items: undefined }).kind, 'error');
+  assert.equal(invParse({ items: [null] }).kind, 'error');
+  assert.equal(invParse({ items: [{ instanceId: 'x' }] }).kind, 'error');
+  const badItem = item => invParse({ items: [Object.assign({ instanceId: 'x', itemId: 'I', name: 'N', description: 'D', rarity: 'R', amount: 1, stackable: false, icon: null }, item)] }).kind;
+  assert.equal(badItem({ instanceId: 1 }), 'error');
+  assert.equal(badItem({ itemId: 1 }), 'error');
+  assert.equal(badItem({ name: null }), 'error');
+  assert.equal(badItem({ description: 1 }), 'error');
+  assert.equal(badItem({ rarity: 1 }), 'error');
+  assert.equal(badItem({ amount: 1.5 }), 'error');
+  assert.equal(badItem({ amount: '1' }), 'error');
+  assert.equal(badItem({ stackable: 'yes' }), 'error');
+  assert.equal(badItem({ icon: 'not-a-png' }), 'inventory_state');
+  // Store: default unavailable for older plugins, replacement as a whole, status intact, no assets.
+  const invStore = DDStore.create(s => { latest = s; });
+  let invAssetsCalls = 0;
+  invStore.onAssets(() => { invAssetsCalls++; });
+  invStore.bridgeStatus('connected');
+  assert.equal(latest.inventory.available, false);
+  assert.equal(latest.inventory.reason, '');
+  assert.equal(latest.inventory.version, 0);
+  assert.equal(latest.inventory.items.length, 0);
+  invStore.message(JSON.stringify({ v: 1, type: 'dd_state', seq: 1, play: true, quickSlots: { available: true, version: 1, activeIndex: 0, slots: [null, null, null, null, null, null] } }));
+  assert.equal(latest.status, 'ready');
+  invAssetsCalls = 0;
+  invStore.message(JSON.stringify(invMessage));
+  assert.equal(latest.inventory.available, true);
+  assert.equal(latest.inventory.version, 3);
+  assert.equal(latest.inventory.items.length, 2);
+  assert.equal(latest.inventory.items[0].name, 'Mushroom Wine');
+  assert.equal(invAssetsCalls, 0, 'inventory_state is dynamic state, not a cached asset');
+  assert.equal(latest.status, 'ready', 'inventory_state does not change status');
+  assert.equal(latest.quickSlots.slots.length, 6);
+  assert.ok(!('inventory' in invStore.assetsSnapshot().groups), 'inventory is not persisted as static assets');
+  assert.ok(!Array.from(invStore.cacheHave()).includes('inventory'));
+  invStore.message(JSON.stringify({ v: 1, type: 'inventory_state', available: true, version: 4, items: [{ instanceId: 'only', itemId: '', name: 'Only', description: '', rarity: '', amount: 1, stackable: false }] }));
+  assert.equal(latest.inventory.items.length, 1, 'a new inventory_state replaces the list');
+  assert.equal(latest.inventory.items[0].instanceId, 'only');
+  invStore.bridgeStatus('waiting');
+  assert.equal(latest.inventory.items.length, 1, 'disconnecting keeps the inventory snapshot');
+  invStore.bridgeStatus('connected');
+  invStore.hydrate({ cacheKey: 'k', groups: { map: { width: 1, height: 1, sprites: {} } } });
+  assert.equal(latest.inventory.items[0].instanceId, 'only', 'hydrate keeps the inventory snapshot');
+  invStore.message(JSON.stringify({ v: 1, type: 'inventory_state', available: false, reason: 'gone' }));
+  assert.equal(latest.inventory.available, false);
+  assert.equal(latest.inventory.reason, 'gone');
+  assert.equal(latest.inventory.items.length, 0);
+
+  // Dedicated fake DOM for the Inventory -> Useables view.
+  function makeInvEl(tagName) {
+    const el = {
+      tagName: String(tagName).toUpperCase(),
+      children: [],
+      style: {},
+      dataset: {},
+      attributes: {},
+      className: '',
+      textContent: '',
+      hidden: false,
+      type: '',
+      title: '',
+      src: '',
+      alt: '',
+      setAttribute(name, value) { this.attributes[name] = String(value); },
+      getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null; },
+      append(...nodes) { for (const node of nodes) this.children.push(node); },
+      replaceChildren(...nodes) { this.children = nodes.slice(); },
+      querySelectorAll() { return []; },
+      querySelector() { return null; }
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return ''; },
+      set() { throw new Error('inventory items view must not use innerHTML'); }
+    });
+    return el;
+  }
+  const invEls = {
+    'inventory-grid-panel': makeInvEl('div'),
+    'inventory-detail-panel': makeInvEl('div'),
+    'inventory-grid': makeInvEl('div'),
+    'inventory-empty': makeInvEl('p'),
+    'inventory-detail-title': makeInvEl('h2'),
+    'inventory-detail-icon': makeInvEl('img'),
+    'inventory-detail-desc': makeInvEl('div')
+  };
+  invEls['inventory-empty'].hidden = true;
+  invEls['inventory-detail-panel'].hidden = true;
+  const invPreviousDocument = context.document;
+  context.document = {
+    getElementById: id => invEls[id] || null,
+    createElement: tag => makeInvEl(tag),
+    querySelectorAll: () => [],
+    querySelector: () => null
+  };
+  const invGridPanel = invEls['inventory-grid-panel'];
+  const invDetailPanel = invEls['inventory-detail-panel'];
+  const invGrid = invEls['inventory-grid'];
+  const invEmpty = invEls['inventory-empty'];
+  const invTitle = invEls['inventory-detail-title'];
+  const invDetailIcon = invEls['inventory-detail-icon'];
+  const invDesc = invEls['inventory-detail-desc'];
+  const invSprites = {
+    panel: 'data:image/png;base64,UEFORUw=',
+    highlight: 'data:image/png;base64,SElHSExJR0hU'
+  };
+  const invJournal = { sprites: invSprites };
+  const invUse = () => {};
+  // Unavailable: empty message with reason, grid hidden/cleared, detail hidden, panel backgrounds.
+  DDInventoryItemsView.render({ available: false, reason: 'Inventory unavailable', version: 0, items: [] }, invJournal, invUse);
+  assert.equal(invEmpty.hidden, false);
+  assert.equal(invEmpty.textContent, 'Inventory unavailable');
+  assert.equal(invGrid.hidden, true);
+  assert.equal(invGrid.children.length, 0);
+  assert.equal(invDetailPanel.hidden, true);
+  assert.equal(invGridPanel.style.backgroundImage, "url('" + invSprites.panel + "')");
+  assert.equal(invDetailPanel.style.backgroundImage, "url('" + invSprites.panel + "')");
+  DDInventoryItemsView.render({ available: false, reason: '', version: 0, items: [] }, invJournal, invUse);
+  assert.equal(invEmpty.textContent, 'Inventory unavailable');
+  DDInventoryItemsView.render(null, invJournal, invUse);
+  assert.equal(invEmpty.textContent, 'Inventory unavailable');
+  DDInventoryItemsView.render({ available: true, reason: '', version: 0, items: [] }, invJournal, invUse);
+  assert.equal(invEmpty.hidden, false);
+  assert.equal(invEmpty.textContent, 'No items');
+  assert.equal(invGrid.hidden, true);
+  assert.equal(invDetailPanel.hidden, true);
+  // Available items: card grid, amount badges, icons, border sprite, first item active/detail.
+  const invItemA = invMessage.items[0];
+  const invItemB = { instanceId: 'inv-charm', itemId: 'CHARM', name: '<#FF251A>Lucky</color> Charm', description: 'A <color=#12AB34>small</color> charm.<br>Line two', rarity: 'Common', amount: 1, stackable: false, icon: null };
+  const invItemC = { instanceId: 'inv-map', itemId: '', name: 'Map', description: '', rarity: 'Poor', amount: 3, stackable: false, icon: '' };
+  const invFixture = { available: true, reason: '', version: 1, items: [invItemA, invItemB, invItemC] };
+  let invUsed = null;
+  const invUseSpy = (index, item, version) => { invUsed = { index, item, version }; };
+  DDInventoryItemsView.render(invFixture, invJournal, invUseSpy);
+  assert.equal(invEmpty.hidden, true);
+  assert.equal(invGrid.hidden, false);
+  assert.equal(invDetailPanel.hidden, false);
+  assert.equal(invGridPanel.style.backgroundImage, "url('" + invSprites.panel + "')", 'left panel uses the common paper sprite');
+  assert.equal(invDetailPanel.style.backgroundImage, "url('" + invSprites.panel + "')", 'right panel uses the common paper sprite');
+  assert.equal(invGrid.children.length, 3);
+  const invCards = invGrid.children;
+  assert.equal(invCards[0].type, 'button');
+  assert.equal(invCards[0].className, 'item-card active', 'first item active by default');
+  assert.equal(invCards[0].getAttribute('role'), 'option');
+  assert.equal(invCards[0].getAttribute('aria-selected'), 'true');
+  assert.equal(invCards[0].title, 'Mushroom Wine');
+  assert.equal(invCards[0].style.backgroundImage, "url('" + invSprites.highlight + "')", 'cards use the journal highlight frame');
+  assert.equal(invCards[1].className, 'item-card');
+  assert.equal(invCards[1].getAttribute('aria-selected'), 'false');
+  assert.equal(invCards[1].style.backgroundImage, "url('" + invSprites.highlight + "')");
+  assert.ok(invCards[0].children.some(c => c.className === 'item-card-icon' && c.src === invIcon));
+  assert.equal(invCards[0].children.find(c => c.className === 'item-card-amount').textContent, '4', 'stackable item shows amount');
+  assert.ok(!invCards[1].children.some(c => c.className === 'item-card-amount'), 'non-stackable amount 1 hides badge');
+  assert.ok(!invCards[1].children.some(c => c.className === 'item-card-icon'), 'item without icon has no icon node');
+  assert.equal(invCards[2].children.find(c => c.className === 'item-card-amount').textContent, '3', 'non-stackable amount > 1 shows badge');
+  // Detail: plain title, icon, markup with quest-mark and line breaks.
+  assert.equal(invTitle.textContent, 'Mushroom Wine');
+  assert.equal(invDetailIcon.src, invIcon);
+  assert.equal(invDetailIcon.hidden, false);
+  assert.ok(invDesc.children.some(c => c.className === 'quest-mark' && c.textContent === 'mushroom spores'), 'highlight colour becomes quest-mark');
+  assert.ok(invDesc.children.filter(c => c.tagName === 'BR').length >= 2, 'br becomes line breaks');
+  // First click on a non-active card selects locally and sends no command.
+  let invMouseDefaultPrevented = false;
+  invCards[1].onmousedown({ preventDefault() { invMouseDefaultPrevented = true; } });
+  assert.equal(invMouseDefaultPrevented, true, 'card mousedown prevents focus scrolling');
+  invCards[1].onclick();
+  assert.equal(invUsed, null, 'first click on non-active card must not call onUse');
+  assert.equal(invGrid.children[0], invCards[0], 'selection does not rebuild cards');
+  assert.ok(!/active/.test(invGrid.children[0].className));
+  assert.equal(invGrid.children[1].className, 'item-card active');
+  assert.equal(invGrid.children[0].getAttribute('aria-selected'), 'false');
+  assert.equal(invGrid.children[1].getAttribute('aria-selected'), 'true');
+  assert.equal(invTitle.textContent, 'Lucky Charm', 'title markup stripped to plain text');
+  assert.equal(invDetailIcon.src, '', 'missing icon clears the image');
+  assert.equal(invDetailIcon.hidden, true);
+  assert.ok(invDesc.children.some(c => c.textContent === 'small' && c.style.color === '#12AB34'));
+  assert.ok(invDesc.children.some(c => c.tagName === 'BR'));
+  // Second click on the active card sends inventory_use.
+  invGrid.children[1].onclick();
+  assert.equal(invUsed.index, 1, 'second click on active card calls onUse with index');
+  assert.equal(invUsed.item.instanceId, 'inv-charm');
+  assert.equal(invUsed.version, 1);
+  assert.equal(invGrid.children[1].className, 'item-card active', 'use does not change highlight locally');
+  // Selecting another then using the first.
+  invUsed = null;
+  invGrid.children[0].onclick();
+  assert.equal(invUsed, null);
+  invGrid.children[0].onclick();
+  assert.equal(invUsed.index, 0);
+  assert.equal(invUsed.item.instanceId, 'inv-wine');
+  // Unchanged data keeps the card nodes; changed data preserves selection by INDEX and scroll.
+  const keptInvCards = invGrid.children.slice();
+  let invScrollTop = 0;
+  const invScrollWrites = [];
+  Object.defineProperty(invGrid, 'scrollTop', {
+    configurable: true,
+    get() { return invScrollTop; },
+    set(value) { invScrollWrites.push(value); invScrollTop = value; }
+  });
+  DDInventoryItemsView.render(invFixture, invJournal, invUseSpy);
+  assert.equal(invGrid.children[0], keptInvCards[0], 'unchanged inventory keeps card nodes');
+  assert.equal(invTitle.textContent, 'Mushroom Wine', 'selection retained');
+  invGrid.children[1].onclick(); // select inv-charm (no rebuild) -> selectedIndex = 1
+  assert.deepEqual(invScrollWrites, [], 'selection does not write scrollTop');
+  invScrollTop = 120;
+  invScrollWrites.length = 0;
+  const reordered = { available: true, reason: '', version: 2, items: [invItemC, invItemB, invItemA] };
+  DDInventoryItemsView.render(reordered, invJournal, invUseSpy);
+  assert.notEqual(invGrid.children[0], keptInvCards[0], 'changed list rebuilds cards');
+  assert.equal(invGrid.scrollTop, 120, 'same-list refresh preserves scrollTop');
+  assert.equal(invGrid.children[1].className, 'item-card active', 'selection stays at index 1 across reorder');
+  assert.equal(invTitle.textContent, 'Lucky Charm');
+  invScrollTop = 80;
+  invScrollWrites.length = 0;
+  invGrid.children[1].onclick(); // active -> use, no rebuild
+  assert.deepEqual(invScrollWrites, [], 'use on active card does not touch scroll');
+  // Selected index still exists after the list shrinks: selection stays at that index (no id lookup).
+  const removedSelected = { available: true, reason: '', version: 3, items: [invItemC, invItemA] };
+  DDInventoryItemsView.render(removedSelected, invJournal, invUseSpy);
+  assert.ok(!/active/.test(invGrid.children[0].className), 'index 0 is not active after selection stayed at index 1');
+  assert.equal(invGrid.children[1].className, 'item-card active', 'selection index 1 is preserved when still in range');
+  assert.equal(invTitle.textContent, 'Mushroom Wine');
+  assert.equal(invDetailIcon.hidden, false);
+  // Sprite change rebuilds cards with the new frame; missing journal clears panel backgrounds.
+  const invSprites2 = { panel: 'data:image/png;base64,UEFORUwy', highlight: 'data:image/png;base64,SElHSDI=' };
+  DDInventoryItemsView.render(removedSelected, { sprites: invSprites2 }, invUseSpy);
+  assert.equal(invGrid.children[0].style.backgroundImage, "url('" + invSprites2.highlight + "')");
+  assert.equal(invGridPanel.style.backgroundImage, "url('" + invSprites2.panel + "')");
+  assert.equal(invDetailPanel.style.backgroundImage, "url('" + invSprites2.panel + "')");
+  DDInventoryItemsView.render(removedSelected, null, invUseSpy);
+  assert.equal(invGridPanel.style.backgroundImage, '', 'missing journal clears the left panel background');
+  assert.equal(invDetailPanel.style.backgroundImage, '', 'missing journal clears the right panel background');
+  assert.equal(invGrid.children[0].style.backgroundImage, undefined, 'missing frame sprite leaves the card without a background');
+  // Own parser works even without DDQuestView: [[...]] highlights become quest-mark spans, others
+  // resolve to existing markup handling, all via textContent (innerHTML throws in the fake DOM).
+  const savedQuestView = context.window.DDQuestView;
+  context.window.DDQuestView = undefined;
+  DDInventoryItemsView.render({ available: true, reason: '', version: 9, items: [invItemB] }, invJournal, invUseSpy);
+  assert.equal(invTitle.textContent, 'Lucky Charm');
+  assert.ok(invDesc.children.some(c => c.textContent === 'small' && c.style.color === '#12AB34'));
+  assert.ok(invDesc.children.some(c => c.tagName === 'BR'));
+  context.window.DDQuestView = savedQuestView;
+
+  // Duplicate instanceId/itemId stacks (different rarity/amount) select independently by index.
+  DDInventoryItemsView.render({ available: false, reason: '', version: 0, items: [] }, invJournal, invUseSpy);
+  const stackA = { instanceId: 'wine', itemId: 'wine', name: 'Mushroom Wine', description: 'First stack [[red text]]', rarity: 'Poor', amount: 2, stackable: true, icon: null };
+  const stackB = { instanceId: 'wine', itemId: 'wine', name: 'Mushroom Wine', description: 'Second stack [[other red]]', rarity: 'Fine', amount: 5, stackable: true, icon: null };
+  const stackC = { instanceId: 'wine', itemId: 'wine', name: 'Mushroom Wine', description: 'Third stack', rarity: 'Legendary', amount: 1, stackable: true, icon: null };
+  const dupState = { available: true, reason: '', version: 10, items: [stackA, stackB] };
+  let dupUsed = null;
+  const dupUseSpy = (index, item, version) => { dupUsed = { index, item, version }; };
+  DDInventoryItemsView.render(dupState, invJournal, dupUseSpy);
+  assert.equal(invGrid.children.length, 2);
+  assert.equal(invGrid.children[0].className, 'item-card active', 'default selection is index 0');
+  assert.equal(invGrid.children[1].className, 'item-card');
+  assert.equal(invGrid.children[0].getAttribute('aria-selected'), 'true');
+  assert.equal(invGrid.children[1].getAttribute('aria-selected'), 'false');
+  assert.equal(invGrid.children[0].children.find(c => c.className === 'item-card-amount').textContent, '2');
+  assert.equal(invGrid.children[1].children.find(c => c.className === 'item-card-amount').textContent, '5');
+  assert.equal(invTitle.textContent, 'Mushroom Wine');
+  assert.ok(invDesc.children.some(c => c.className === 'quest-mark' && c.textContent === 'red text'));
+  assert.ok(!invDesc.children.some(c => /\[\[|\]\]/.test(c.textContent)), 'highlight brackets are removed');
+  // Clicking duplicate stack index 1 selects only that card and does not call onUse.
+  invGrid.children[1].onclick();
+  assert.equal(dupUsed, null, 'selecting duplicate-id card does not use it');
+  assert.equal(invGrid.children[0].className, 'item-card');
+  assert.equal(invGrid.children[1].className, 'item-card active');
+  assert.equal(invGrid.children[0].getAttribute('aria-selected'), 'false');
+  assert.equal(invGrid.children[1].getAttribute('aria-selected'), 'true');
+  assert.ok(invDesc.children.some(c => c.className === 'quest-mark' && c.textContent === 'other red'), 'detail shows index 1 stack');
+  // Second click on the active index 1 uses the right stack.
+  invGrid.children[1].onclick();
+  assert.ok(dupUsed, 'second click on active card calls onUse');
+  assert.equal(dupUsed.index, 1);
+  assert.equal(dupUsed.item, stackB);
+  assert.equal(dupUsed.item.rarity, 'Fine');
+  assert.equal(dupUsed.item.amount, 5);
+  assert.equal(dupUsed.version, 10);
+  // Clicking index 0 selects it and a second click uses index 0's stack.
+  dupUsed = null;
+  invGrid.children[0].onclick();
+  assert.equal(dupUsed, null);
+  assert.equal(invGrid.children[0].className, 'item-card active');
+  assert.equal(invGrid.children[1].className, 'item-card');
+  invGrid.children[0].onclick();
+  assert.equal(dupUsed.index, 0);
+  assert.equal(dupUsed.item, stackA);
+  // Snapshot update keeps selection by index (not by instanceId); both stacks share id "wine".
+  invGrid.children[1].onclick(); // selectedIndex = 1
+  const dupUpdated = { available: true, reason: '', version: 11, items: [stackB, stackA] };
+  DDInventoryItemsView.render(dupUpdated, invJournal, dupUseSpy);
+  assert.equal(invGrid.children.filter(card => /active/.test(card.className)).length, 1, 'exactly one active card despite duplicate ids');
+  assert.equal(invGrid.children[1].className, 'item-card active', 'selection stays at index 1 after snapshot update');
+  assert.equal(invGrid.children[0].className, 'item-card');
+  assert.equal(invDesc.children[0].textContent, 'First stack ');
+  // List shrinks below selected index: clamp to the last item; empty list resets selection to 0.
+  const dupShrunk = { available: true, reason: '', version: 12, items: [stackB] };
+  DDInventoryItemsView.render(dupShrunk, invJournal, dupUseSpy);
+  assert.equal(invGrid.children.length, 1);
+  assert.equal(invGrid.children[0].className, 'item-card active', 'out-of-range index clamps to the last item');
+  assert.ok(invDesc.children.some(c => c.className === 'quest-mark' && c.textContent === 'other red'));
+  invGrid.children[0].onclick();
+  assert.equal(dupUsed.index, 0);
+  DDInventoryItemsView.render({ available: true, reason: '', version: 13, items: [] }, invJournal, dupUseSpy);
+  DDInventoryItemsView.render({ available: true, reason: '', version: 14, items: [stackA, stackB] }, invJournal, dupUseSpy);
+  assert.equal(invGrid.children[0].className, 'item-card active', 'empty list resets selection to index 0');
+  // Removing the item before the selected index shifts the list: index is kept (no id search).
+  DDInventoryItemsView.render({ available: true, reason: '', version: 15, items: [stackA, stackB, stackC] }, invJournal, dupUseSpy);
+  invGrid.children[1].onclick(); // selectedIndex = 1 (stackB)
+  assert.ok(invDesc.children.some(c => c.className === 'quest-mark' && c.textContent === 'other red'));
+  DDInventoryItemsView.render({ available: true, reason: '', version: 16, items: [stackB, stackC] }, invJournal, dupUseSpy);
+  assert.equal(invGrid.children.length, 2);
+  assert.equal(invGrid.children[1].className, 'item-card active', 'index 1 stays selected after the first item is removed');
+  assert.equal(invGrid.children[0].className, 'item-card');
+  assert.equal(invDesc.children[0].textContent, 'Third stack', 'detail follows the item now at index 1');
+  // [[...]] markup combined with TMP colours, <br>, CRLF newlines and an unclosed [[.
+  const markedDescription = 'Line one\r\n\r\nYou can [[see your position]] on the [[map]].<br>He called it [[damn good tea]]. <color=#12AB34>green</color> Unclosed [[ stays text.';
+  DDInventoryItemsView.render({ available: true, reason: '', version: 17, items: [{ instanceId: 'note', itemId: 'note', name: 'Note', description: markedDescription, rarity: 'Poor', amount: 1, stackable: false, icon: null }] }, invJournal, dupUseSpy);
+  const marks = invDesc.children.filter(c => c.className === 'quest-mark').map(c => c.textContent);
+  assert.deepEqual(marks, ['see your position', 'map', 'damn good tea'], 'each [[...]] becomes its own quest-mark span');
+  assert.ok(invDesc.children.some(c => c.tagName === 'BR'), '<br> still becomes a line break');
+  assert.ok(invDesc.children.some(c => c.style.color === '#12AB34' && c.textContent === 'green'), 'TMP colour tag still parses');
+  assert.ok(invDesc.children.some(c => c.textContent.includes('\r\n\r\n')), 'CRLF blank line text is preserved (CSS pre-wrap)');
+  assert.ok(invDesc.children.some(c => c.textContent === ' Unclosed [[ stays text.'), 'unclosed [[ stays ordinary text');
+  assert.ok(!invDesc.children.some(c => c.textContent.includes(']]')), 'closing brackets are removed from all text runs');
+  context.document = invPreviousDocument;
+  // CSS: three top tabs in their windows, wider grid panel, shared panel background, 4-column grid.
+  const invCss = fs.readFileSync(path.join(page, 'style.css'), 'utf8');
+  assert.match(invCss, /\.journal-tab\[data-tab="inventory"\]\s*\{\s*left:\s*17\.68%;\s*width:\s*16\.71%;/);
+  assert.match(invCss, /\.journal-tab\[data-tab="resources"\]\s*\{\s*left:\s*34\.87%;\s*width:\s*16\.95%;/);
+  assert.match(invCss, /\.journal-tab\[data-tab="journal"\]\s*\{\s*left:\s*52\.30%;\s*width:\s*16\.46%;/);
+  assert.match(invCss, /#inventory\s*\{[^}]*position:\s*relative/);
+  assert.match(invCss, /\.inventory-layout\s*\{[^}]*display:\s*flex[^}]*gap:\s*1\.4%[^}]*height:\s*100%[^}]*min-height:\s*0/);
+  assert.match(invCss, /\.inventory-grid-panel\s*\{[^}]*flex:\s*0\s+0\s+(\d+)%/);
+  const invLeftBasis = Number(/\.inventory-grid-panel\s*\{[^}]*flex:\s*0\s+0\s+(\d+)%/.exec(invCss)[1]);
+  assert.ok(invLeftBasis > 50, 'left inventory column is wider than the right');
+  assert.match(invCss, /\.inventory-grid-panel,\s*\.inventory-detail-panel\s*\{[^}]*position:\s*relative[^}]*background-color:\s*var\(--quest-panel\)[^}]*background-repeat:\s*repeat[^}]*background-size:\s*100%\s+100%/);
+  assert.match(invCss, /\.inventory-grid\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(4,\s*1fr\)/);
+  assert.match(invCss, /\.inventory-grid\s*\{[^}]*grid-auto-rows:\s*max-content/, 'auto grid rows must size to the square card height (not collapse to fit the viewport)');
+  assert.match(invCss, /\.inventory-grid\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(invCss, /\.inventory-grid\s+\.item-card\s*\{[^}]*width:\s*100%/);
+  assert.match(invCss, /\.inventory-detail-icon\s*\{[^}]*aspect-ratio:\s*1[^}]*object-fit:\s*contain/);
+  assert.match(invCss, /\.inventory-detail-desc\s*\{[^}]*overflow-y:\s*auto[^}]*white-space:\s*pre-wrap/);
+  assert.ok(!/\.inventory-grid-panel[^{]*\{[^}]*border/.test(invCss), 'inventory panels add no css border');
 }
 // --- typography tokens: every text style comes from the :root typography variables and the text
 // colour matches the in-game journal (pure white on the dark paper).

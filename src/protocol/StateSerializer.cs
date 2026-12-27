@@ -208,6 +208,32 @@ internal static class StateSerializer
     });
 
     /// <summary>
+    /// Useables inventory state: availability, optional reason, version and the items in the
+    /// game's displayed order with their icon data URLs (raw descriptions kept verbatim). Sent on
+    /// change and after a reconnect.
+    /// </summary>
+    public static string SerializeInventoryState(InventorySnapshot snapshot) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "inventory_state",
+        available = snapshot.Available,
+        reason = snapshot.Reason,
+        version = snapshot.Version,
+        items = snapshot.Available && snapshot.Items != null
+            ? snapshot.Items.Select(item => new
+            {
+                instanceId = item.InstanceId,
+                itemId = item.ItemId,
+                name = item.Name,
+                description = item.Description,
+                rarity = item.Rarity,
+                amount = item.Amount,
+                stackable = item.Stackable,
+                icon = item.Icon
+            }).ToArray()
+            : Array.Empty<object>()
+    });
+
+    /// <summary>
     /// Static inventory-card layout: the ids of the card sprites (no sprites). Sent once when the
     /// card assets become available. The sprites follow as separate <c>card_asset</c> messages.
     /// </summary>

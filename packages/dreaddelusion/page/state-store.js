@@ -38,9 +38,12 @@
     // Active quests of the in-game journal: the list and description snapshot, replaced as a whole
     // whenever the game's active quests change.
     const quests = { available: false, reason: "", quests: [], completed: [] };
-    let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards, quests: quests };
+    // Inventory -> Useables list: replaced as a whole whenever the game's inventory changes. Older
+    // plugins never send inventory_state, so the default is the unavailable snapshot.
+    const inventory = { available: false, reason: "", version: 0, items: [] };
+    let state = { status: "waiting", quickSlots: null, spellSlots: null, reason: "", map: map, journal: journal, cards: cards, quests: quests, inventory: inventory };
     function publish(status, quickSlots, spellSlots, reason) {
-      state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards, quests: quests };
+      state = { status: status, quickSlots: quickSlots || null, spellSlots: spellSlots || null, reason: reason || "", map: map, journal: journal, cards: cards, quests: quests, inventory: inventory };
       render(state);
     }
     function republish() { render(state); }
@@ -208,6 +211,13 @@
           quests.reason = msg.reason || "";
           quests.quests = msg.quests || [];
           quests.completed = msg.completed || [];
+          republish(); return;
+        }
+        if (msg.kind === "inventory_state") {
+          inventory.available = msg.available;
+          inventory.reason = msg.reason || "";
+          inventory.version = msg.version || 0;
+          inventory.items = msg.items || [];
           republish(); return;
         }
         if (msg.kind === "status") {

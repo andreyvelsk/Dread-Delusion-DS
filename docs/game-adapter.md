@@ -120,6 +120,28 @@ The spell sprites are read from the child `icon*` object of the `SpellSlot_*` / 
 cells. If a sprite is unavailable (older game version), the page falls back to `placeholder` and a
 JS-drawn cross.
 
+## Inventory (Useables)
+
+[`InventorySnapshotProvider`](../src/game-adapter/InventorySnapshotProvider.cs) reads the usable
+items from `DelusionInventory.instance.inventoryData.inventoryDataList` (`List<ItemInstance>`):
+
+- filters `item.item.itemCategory == ItemCategory.USEABLE`;
+- preserves the game's display order by copying the filtered items into a `List<ItemInstance>` and
+  sorting it with the same unstable `List.Sort` comparator on rarity descending
+  (`((int)b.rarity).CompareTo((int)a.rarity)`); equal-rarity items therefore keep the same
+  permutation as in the in-game Inventory → Useables page;
+- maps each item to `InventoryItem` with `itemInstanceID`, `item.itemID`,
+  `ReturnItemName()`, raw `ReturnItemDescription()` (line breaks and `[[…]]` highlights),
+  `rarity.ToString()`, `amount`, `item.isStackable` and the icon from
+  `QuickSlotSpriteProvider.TryGetDataUrl(item)` (the same sprite cache/limits as slots);
+- every game read is guarded with `try/catch`; a missing `DelusionInventory` / `inventoryData` /
+  list, an unloaded region or a read exception degrades to `InventorySnapshot.Unavailable`.
+
+`DreadDelusionV1Reader.ReadInventory` delegates to the provider; `CompanionPlugin.OnStats`
+publishes the snapshot through `CompanionRuntime.PublishInventory` (versioned, sent on change and
+after a reconnect). Instance ids are not unique (stacks of the same item share `instanceId` and
+`itemId`), so selection is by list index.
+
 ## Quests
 
 [`QuestSnapshotProvider.Read`](../src/game-adapter/QuestSnapshotProvider.cs:17) (called through
@@ -215,6 +237,14 @@ world state, the availability of the spell snapshot and the match of `spellSlots
 switched via `DelusionEquipment.SwitchSpell` (at most 6 times) until it matches
 `CharacterStats.spellQuickSlot`. There is no cast — the command only makes the slot current
 (one-step interaction, MVP).
+
+**`inventory_use`** (`UseInventory` in the same reader) re-checks the world state, requires an
+available `inventory_state` snapshot with `version == stateVersion`, validates the item at
+`index` in both the snapshot and the live sorted Useables list (identity by index + item id;
+instance ids may repeat), then calls `DelusionPlayerActions.UseItemFromInv(liveItem)` directly
+— the same call the game's confirmation dialog performs (`ConfirmPanel_UseItem.OnAccept` →
+`ConfirmJournalItem` → `UseItemFromInv`) — and returns its boolean result. No confirmation panel
+or journal state is touched.
 
 ## Replay and staleness protection
 

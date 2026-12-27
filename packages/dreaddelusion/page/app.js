@@ -21,6 +21,9 @@
   // to the game's actual active slot.
   let pendingSpellSelect = null;
   function spellSelect(index, item, stateVersion) { pendingSpellSelect = command("spell_select", index, item, stateVersion); }
+  // Inventory -> Useables: the second tap on the already-active card uses the item
+  // (inventory_use, carrying the inventory version as the state guard).
+  function inventoryUse(index, item, stateVersion) { command("inventory_use", index, item, stateVersion); }
   let latest = { status: "waiting", reason: "", map: null };
   const store = window.DDStore.create(function (state) {
     latest = state;
@@ -29,6 +32,7 @@
     window.DDMapView.render(state.map);
     window.DDJournalView.render(state.journal);
     window.DDQuestView.render(state.quests, state.journal);
+    if (window.DDInventoryItemsView) window.DDInventoryItemsView.render(state.inventory, state.journal, inventoryUse);
   });
   // A rejected command (command_result ok:false) means the game did not apply it: roll the optimistic
   // highlight back to the game's actual active slot so the row never stays out of sync. Both the
@@ -46,6 +50,7 @@
   window.DDView.render({ status: "waiting", quickSlots: null });
   window.DDInventoryView.render({ status: "waiting", quickSlots: null, spellSlots: null, cards: null }, use, select, spellSelect);
   window.DDQuestView.render({ available: false, reason: "", quests: [], completed: [] }, null);
+  if (window.DDInventoryItemsView) window.DDInventoryItemsView.render({ available: false, reason: "", version: 0, items: [] }, null, inventoryUse);
   // The game's own font is read from the game files at runtime; when it lands, redraw the map so
   // its canvas label uses it too (the DOM texts pick it up through the CSS variable).
   if (window.DDFont) window.DDFont.load().then(function () { window.DDMapView.render(latest.map); });

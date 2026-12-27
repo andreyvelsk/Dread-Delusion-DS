@@ -196,6 +196,10 @@ Console.WriteLine("PASS: PublishQuests ignores assets_hello gating and still sen
     {
         new QuestItem("q1", "First", "Desc", "data:image/png;base64,ICON")
     });
+    var inventorySnapshot = new InventorySnapshot(true, new[]
+    {
+        new InventoryItem("inst-1", "ITEM_A", "Item A", "", "Fine", 1, true, null)
+    });
     using var listener = new TcpListener(IPAddress.Loopback, 0);
     listener.Start();
     int port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -215,17 +219,21 @@ Console.WriteLine("PASS: PublishQuests ignores assets_hello gating and still sen
     using (var mapState = JsonDocument.Parse(await Line(reader))) Check(mapState.RootElement.GetProperty("type").GetString() == "map_state", "first map publish must send map_state");
     runtime.PublishQuests(questSnapshot);
     using (var quests = JsonDocument.Parse(await Line(reader))) Check(quests.RootElement.GetProperty("type").GetString() == "quest_state", "first quest publish must send quest_state");
+    runtime.PublishInventory(inventorySnapshot);
+    using (var inventory = JsonDocument.Parse(await Line(reader))) Check(inventory.RootElement.GetProperty("type").GetString() == "inventory_state", "first inventory publish must send inventory_state");
 
     // A second hello on the same connection (page reload with the bridge still connected) drops
-    // the dynamic publish caches; the next tick resends dd_state, map_state and quest_state.
+    // the dynamic publish caches; the next tick resends dd_state, map_state, quest_state and
+    // inventory_state.
     runtime.Receive(Hello(Key, "map", "journal", "cards"));
     runtime.Publish(resource);
     runtime.PublishMap(mapSnapshot);
     runtime.PublishQuests(questSnapshot);
+    runtime.PublishInventory(inventorySnapshot);
     var resent = new List<string>();
-    for (int i = 0; i < 3; i++) { using var doc = JsonDocument.Parse(await Line(reader)); resent.Add(doc.RootElement.GetProperty("type").GetString()!); }
-    Check(resent.Contains("dd_state") && resent.Contains("map_state") && resent.Contains("quest_state"),
-        "a repeated hello must resend dd_state, map_state and quest_state");
+    for (int i = 0; i < 4; i++) { using var doc = JsonDocument.Parse(await Line(reader)); resent.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    Check(resent.Contains("dd_state") && resent.Contains("map_state") && resent.Contains("quest_state") && resent.Contains("inventory_state"),
+        "a repeated hello must resend dd_state, map_state, quest_state and inventory_state");
     Check(!resent.Contains("map_assets") && !resent.Contains("journal_assets") && !resent.Contains("card_assets"),
         "a repeated hello must not resend the announced static assets");
     socket.Client.LingerState = new LingerOption(true, 0);

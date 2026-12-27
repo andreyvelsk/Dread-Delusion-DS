@@ -108,7 +108,8 @@ function loadApp(globals) {
       assert.equal(assetsCalls, i + 1, 'onAssets must fire after ' + message.type);
     });
     store.message(JSON.stringify({ v: 1, type: 'map_state', open: [], player: { south: 0, west: 0 }, hasCompass: 0 }));
-    assert.equal(assetsCalls, messages.length, 'map_state must not notify onAssets');
+    store.message(JSON.stringify({ v: 1, type: 'inventory_state', available: true, version: 1, items: [] }));
+    assert.equal(assetsCalls, messages.length, 'map_state and inventory_state must not notify onAssets');
   }
 
   // 14. A non-empty, changed cacheKey resets the present groups; messages without a cacheKey do not.
@@ -204,6 +205,7 @@ function loadApp(globals) {
       DDStore: { create: () => store },
       DDView: { render() {} },
       DDInventoryView: { render() {} },
+      DDInventoryItemsView: { render() {} },
       DDMapView: { render() {} },
       DDJournalView: { render() {} },
       DDQuestView: { render() {} },
@@ -268,6 +270,7 @@ function loadApp(globals) {
       DDStore: { create: () => store },
       DDView: { render() {} },
       DDInventoryView: { render() {} },
+      DDInventoryItemsView: { render() {} },
       DDMapView: { render() {} },
       DDJournalView: { render() {} },
       DDQuestView: { render() {} },

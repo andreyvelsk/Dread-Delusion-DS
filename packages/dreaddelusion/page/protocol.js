@@ -172,6 +172,45 @@
     return { kind: "quest_state", available: true, reason: "", quests: quests, completed: completed };
   }
 
+  // inventory_state: the in-game Inventory -> Useables list. Unavailable snapshots carry a reason
+  // and no items (version is optional/0 for older plugins); available snapshots carry a version and
+  // the item list (instanceId, itemId, name, description, rarity, amount, stackable and a PNG icon
+  // data URL, normalized to null when missing/invalid like quickSlots).
+  function parseInventoryItems(raw) {
+    if (!Array.isArray(raw)) return null;
+    const items = [];
+    for (const item of raw) {
+      if (!isObject(item)) return null;
+      if (typeof item.instanceId !== "string" || typeof item.itemId !== "string") return null;
+      if (typeof item.name !== "string" || typeof item.description !== "string" || typeof item.rarity !== "string") return null;
+      if (!Number.isSafeInteger(item.amount)) return null;
+      if (item.stackable !== undefined && typeof item.stackable !== "boolean") return null;
+      items.push({
+        instanceId: item.instanceId,
+        itemId: item.itemId,
+        name: item.name,
+        description: item.description,
+        rarity: item.rarity,
+        amount: item.amount,
+        stackable: item.stackable === true,
+        icon: isIcon(item.icon) ? item.icon : null
+      });
+    }
+    return items;
+  }
+  function parseInventoryState(message) {
+    if (typeof message.available !== "boolean") return { kind: "error" };
+    const reason = typeof message.reason === "string" ? message.reason : "";
+    if (!message.available) {
+      if (message.version !== undefined && (!Number.isSafeInteger(message.version) || message.version < 0)) return { kind: "error" };
+      return { kind: "inventory_state", available: false, reason: reason, version: message.version === undefined ? 0 : message.version, items: [] };
+    }
+    if (!Number.isSafeInteger(message.version) || message.version < 0) return { kind: "error" };
+    const items = parseInventoryItems(message.items);
+    if (!items) return { kind: "error" };
+    return { kind: "inventory_state", available: true, reason: "", version: message.version, items: items };
+  }
+
   // spellSlots mirrors quickSlots: a fixed six-slot list of spell cards, the active slot, the number
   // of available slots and a version. It is validated the same way; a missing field is treated as
   // "old game plugin" (an unavailable snapshot) so the page keeps working with older plugins.
@@ -211,6 +250,7 @@
     if (message.type === "card_assets") return parseCardAssets(message);
     if (message.type === "card_asset") return parseCardAsset(message);
     if (message.type === "quest_state") return parseQuestState(message);
+    if (message.type === "inventory_state") return parseInventoryState(message);
     if (message.type !== "dd_state") return { kind: "ignore" };
     if (!Number.isSafeInteger(message.seq) || message.seq < 0 || typeof message.play !== "boolean") return { kind: "error" };
     if (!message.play) return { kind: "state", seq: message.seq, play: false, quickSlots: null, spellSlots: null };

@@ -20,7 +20,7 @@ public sealed class CompanionPlugin : BasePlugin
     /// companion update invalidates the page's IndexedDB cache instead of piling new groups on top
     /// of the old ones.
     /// </summary>
-    public const string PluginVersion = "0.8.3";
+    public const string PluginVersion = "0.9.0";
 
     private static CompanionPlugin? _instance;
     private TcpLineClient? _transport;
@@ -33,6 +33,7 @@ public sealed class CompanionPlugin : BasePlugin
     private bool _journalErrorLogged;
     private bool _cardErrorLogged;
     private bool _questErrorLogged;
+    private bool _inventoryErrorLogged;
     public override void Load()
     {
         string? token = Environment.GetEnvironmentVariable("DROIDDECK_COMPANION_TOKEN");
@@ -109,6 +110,13 @@ public sealed class CompanionPlugin : BasePlugin
             self._runtime.PublishQuests(quests);
         }
         catch (Exception e) { if (!self._questErrorLogged) { self.Log.LogError("Quest state unavailable: " + e); self._questErrorLogged = true; } }
+        // Useables inventory state: read on every tick, sent only when it changes (or on reconnect).
+        try
+        {
+            var inventory = self._reader.ReadInventory(__instance);
+            self._runtime.PublishInventory(inventory);
+        }
+        catch (Exception e) { if (!self._inventoryErrorLogged) { self.Log.LogError("Inventory state unavailable: " + e); self._inventoryErrorLogged = true; } }
         if (!self._mapDiagLogged)
         {
             var diag = self._reader.MapDiagnostics(__instance);
@@ -120,7 +128,7 @@ public sealed class CompanionPlugin : BasePlugin
         var self = _instance;
         if (self?._runtime == null) return;
         var stats = DelusionStats.instance;
-        if (stats != null) self._runtime.Process(command => self._reader.Use(stats, command, self._runtime.Last));
+        if (stats != null) self._runtime.Process(command => self._reader.Use(stats, command, self._runtime.Last, self._runtime.LastInventory));
     }
     public override bool Unload() { _reader.ClearContext(); _transport?.Dispose(); _instance = null; return true; }
 }

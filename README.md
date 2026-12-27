@@ -1,15 +1,15 @@
 # Dread Delusion Companion
 
 A companion for [DroidDeck](https://github.com/Droid-Deck/DroidDeck): it renders the **Dread
-Delusion** journal on the device's bottom screen — item and spell cards and the world map — and
-lets you select and use items by touch.
+Delusion** journal on the device's bottom screen — the usable-item inventory, item and spell
+cards and the world map — and lets you select and use inventory and quick-slot items by touch.
 
 The package consists of two parts:
 
 - **game plugin** (C#/.NET 6, BepInEx 6 IL2CPP + Harmony) — reads the game state and executes
   commands on the Unity main thread;
-- **page** (vanilla JS in the DroidDeck WebView) — draws the item and spell cards and the map,
-  and sends commands.
+- **page** (vanilla JS in the DroidDeck WebView) — draws the inventory, item and spell cards and
+  the map, and sends commands.
 
 Both parts communicate over a local TCP connection using JSON lines.
 
@@ -17,6 +17,15 @@ Both parts communicate over a local TCP connection using JSON lines.
 
 ## Features
 
+- **Inventory tab (Useables)**: the first top tab (the game's backpack icon) mirrors the in-game
+  Journal → Inventory → Useables page: a 4-column grid of usable item cards on the left and the
+  selected item's name, icon and description on the right, both columns backed by the game's
+  `DarkPaperPanel` paper sprite `panel`. Items come from the inventory's `ItemCategory.USEABLE`
+  entries sorted exactly as the game (`List<T>.Sort` by rarity descending); duplicate instance
+  ids are distinguished by list index. Tapping a card selects it (red highlight inside the game
+  card border); tapping the already active card uses the item immediately (`inventory_use`)
+  without the game's "Use item?" confirmation dialog. The description keeps the game's `[[…]]`
+  red highlights and line breaks.
 - **Six item quick slots**: name, rarity, amount and an **icon** (extracted from a Unity sprite
   and sent as a PNG data URL) on the game's inventory-card border (`DarkPaperHighlight`, transparent
   interior so the paper panel shows through, no CSS fill or outline) with the game's inventory icon
@@ -25,10 +34,12 @@ Both parts communicate over a local TCP connection using JSON lines.
 - **Six spell slots**: slots above the "Casting" skill are locked (cross), empty ones show a
   placeholder, occupied ones show the spell icon; the active slot keeps the same card border and is
   highlighted the same way.
-- **Resources tab backing**: the first tab (sword) uses the same game paper sprite
+- **Resources tab backing**: the Resources tab (sword) uses the same game paper sprite
   (`DarkPaperPanel`) as the quest panels, stretched across the frame opening and clipped to its
-  rounded corners so it never spills past the frame.
-- **Journal sub-tabs**: the main journal tab (goblet) carries the game's sub-tab row under the
+  rounded corners so it never spills past the frame. The top tab row carries three tabs using the
+  game's neutral (`* neutral`) and separate active (`* selected`) sprites — **Inventory**
+  (backpack, first and default), **Resources** (sword) and **Journal** (goblet).
+- **Journal sub-tabs**: the Journal main tab (goblet) carries the game's sub-tab row under the
   top tabs — **Active quests**, **Completed quests** and **Map** — placed and painted with the
   game's own sprites (selected: `DarkPaperPanel_Highlight` without an outer frame; unselected:
   `DarkPaperButton_Disabled`; icons `IconQuest` / `IconQuestComplete` / `IconMap`). The top tabs
@@ -45,7 +56,11 @@ Both parts communicate over a local TCP connection using JSON lines.
   layout, location landmarks and the player position; areas are revealed gradually, as in the
   game, and the ragged map edge is the game's `DarkPaperPanel` (`Map_MASK`) alpha used as a CSS
   mask with the map background alpha as fallback.
-- **Item use by touch (two steps)**: the first tap on a card sends `quick_select` (the slot
+- **Inventory use by touch (two steps)**: the first tap on a card selects it locally in the
+  companion (red highlight and details); the second tap on the active card sends
+  `inventory_use` with the item's list index and inventory version, and the plugin calls the
+  game's `UseItemFromInv` directly (no confirmation dialog).
+- **Item use by touch (two steps)**: the first tap on a quick-slot card sends `quick_select` (the slot
   becomes current), the second tap on the active card sends `quick_use`; the plugin validates the
   state and invokes the game action on the main thread.
 - **Spell selection by touch (one step)**: a tap on a spell card sends `spell_select` (the slot
@@ -125,7 +140,7 @@ package:
 
 ```sh
 python3 companion/tools/pack.py
-# → companion/dist/dread-delusion-ds-0.6.4.ddcompanion
+# → companion/dist/dread-delusion-ds-0.9.0.ddcompanion
 ```
 
 The file name is `<id>-<version>` from [`companion.json`](packages/dreaddelusion/companion.json:1),
@@ -222,6 +237,15 @@ One message is one JSON line. The first line of the connection is the token.
 {"v":1,"type":"map_state","open":["hallowMid","hallowEast"],"player":{"south":0.5618,"west":0.5012},"hasCompass":1}
 ```
 
+**Game → page** — inventory Useables (replaced on change and after reconnect):
+
+```json
+{"v":1,"type":"inventory_state","available":true,"reason":null,"version":3,
+ "items":[{"instanceId":"wine","itemId":"wine","name":"Mushroom Wine",
+   "description":"Wine brewed from <#FF251A>mushroom spores</color>.<br><br>Very valuable.",
+   "rarity":"Shroomweave","amount":4,"stackable":true,"icon":"data:image/png;base64,…"}]}
+```
+
 **Game → page** — quest journal (active and completed lists, replaced on change and after reconnect):
 
 ```json
@@ -230,8 +254,17 @@ One message is one JSON line. The first line of the connection is the token.
  "completed":[]}
 ```
 
+**Page → game** — using an inventory item (`inventory_use`, sent by the second tap on the active
+card, with `index` — the item's index in `inventory_state.items` — and `stateVersion` =
+`inventory.version`):
+
+```json
+{"v":1,"type":"command","command":"inventory_use","requestId":"…","index":0,
+ "itemId":"wine","instanceId":"wine","stateVersion":3,"expiresAtMs":1797753000000}
+```
+
 Full description: [`docs/protocol.md`](docs/protocol.md), map — [`docs/map.md`](docs/map.md),
-quests — [`docs/quests.md`](docs/quests.md).
+quests — [`docs/quests.md`](docs/quests.md), inventory — [`docs/inventory.md`](docs/inventory.md).
 
 ## Performance
 
@@ -257,6 +290,7 @@ window).
 dotnet run --project companion/tests/TransportTests.csproj -c Release   # transport, protocol, comparison
 dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release # icon cache
 dotnet run --project companion/tests/QuestTests.csproj -c Release       # active quests, icons, comparer, serializer
+dotnet run --project companion/tests/InventoryTests.csproj -c Release   # inventory Useables, sorting, use command, publisher
 node companion/packages/dreaddelusion/preview/test-page.cjs             # page
 node companion/packages/dreaddelusion/preview/test-font.cjs             # game font (IndexedDB cache)
 ```
@@ -270,6 +304,7 @@ node companion/packages/dreaddelusion/preview/test-font.cjs             # game f
 | [`docs/game-adapter.md`](docs/game-adapter.md) | Harmony hooks, state reading, command execution |
 | [`docs/map.md`](docs/map.md) | Map: in-game structure, sprite extraction, protocol, rendering |
 | [`docs/quests.md`](docs/quests.md) | Quests tab: data source, icons, protocol, layout, tests |
+| [`docs/inventory.md`](docs/inventory.md) | Inventory tab: Useables data source, sorting, use command, layout, tests |
 | [`docs/performance.md`](docs/performance.md) | Optimizations and measurements |
 | [`docs/development.md`](docs/development.md) | Build, tests, installation, debugging |
 
@@ -333,6 +368,10 @@ shipped in the package.
   (`Task.isComplete == true`) in the game's list order on their respective sub-tabs, with the
   current stage description and the game's quest icon. The journal sub-tabs mirror the game:
   Active quests, Completed quests, Map (the default sub-tab, as when the journal opens).
+- The Inventory tab shows `ItemCategory.USEABLE` items sorted like the game's Useables page
+  (rarity descending, same `List.Sort` permutation for equal rarities). Selection is by list
+  index because several stacks share the same `instanceId`/`itemId`; the second tap uses the
+  item through `DelusionPlayerActions.UseItemFromInv`.
 - Icons are limited to 128×128 pixels; larger sprites are not sent.
 - Map sprites larger than the transport line limit are downscaled; the map shows discovered
   regions, location landmarks and the player position.

@@ -11,8 +11,8 @@ order, text and art.
 In the game, **Select** opens the journal on the **Map** sub-tab (third), and **LB, LB** moves to
 the **Active quests** sub-tab (first). The companion uses the same navigation:
 
-- top tabs: **Resources** (sword — Equipment) and **Journal** (goblet — Quests); the old
-  top-level Map / Quests tab buttons are gone;
+- top tabs: **Inventory** (backpack — first and default), **Resources** (sword — Equipment) and
+  **Journal** (goblet — Quests); the old top-level Map / Quests tab buttons are gone;
 - the Journal main tab shows the sub-tab row under the top tabs, with the **Map** sub-tab active
   by default (as when the journal opens in game);
 - tapping **Active quests**, **Completed quests** or **Map** switches the panel; the row is hidden
@@ -76,20 +76,21 @@ active quest UI texts/images, and exports the relevant sprites next to `LogOutpu
 - [`StateSerializer.SerializeQuestState`](../src/protocol/StateSerializer.cs) — wire format (see
   [`protocol.md`](protocol.md)).
 - [`JournalSpriteProvider`](../src/game-adapter/JournalSpriteProvider.cs) — extracts the frame,
-  the two top tab icons, the three sub-tab icons (`subtab-active`, `subtab-completed`,
+  the three top tab icons (`backpack` / `inventory` / `quest`, each with its active
+  `<id>-active` sprite), the three sub-tab icons (`subtab-active`, `subtab-completed`,
   `subtab-map`) and the six decor sprites (`panel`, `side-panel`, `title-bar`, `highlight`,
   `row`, `subtab-highlight`), cached per game context.
 
 ## Page
 
-- [`index.html`](../packages/dreaddelusion/page/index.html) — two top tab buttons
-  (`data-tab="resources"`, `data-tab="journal"`), the `#journal-subtabs` row with the three
-  sub-tab buttons (`data-subtab="active-quests" | "completed-quests" | "map"`) and the `#map` /
-  `#quests` sections.
+- [`index.html`](../packages/dreaddelusion/page/index.html) — three top tab buttons
+  (`data-tab="inventory"`, `data-tab="resources"`, `data-tab="journal"`), the `#journal-subtabs`
+  row with the three sub-tab buttons (`data-subtab="active-quests" | "completed-quests" | "map"`)
+  and the `#inventory` / `#map` / `#quests` sections.
 - [`journal-view.js`](../packages/dreaddelusion/page/journal-view.js) — paints the frame, top tab
   icons, sub-tab icons/backgrounds and switches the main tab and sub-tabs; the Map sub-tab is the
   default (opening the journal mirrors Select); switching subtabs re-renders the map or tells the
-  quest view which list to show.
+  quest view which list to show. The Inventory tab is the default main tab.
 - [`quest-view.js`](../packages/dreaddelusion/page/quest-view.js) — renders the active or
   completed list and detail, handles selection (defaults to the first quest per sub-tab, keeps
   each sub-tab's selection while the quest remains), parses the game's TMP subset safely into
@@ -116,8 +117,8 @@ active quest UI texts/images, and exports the relevant sprites next to `LogOutpu
 
 - Backend: [`tests/QuestTests.cs`](../tests/QuestTests.cs) — active/completed split and order,
   icon caching, unavailable states, comparer, serializer and runtime send/reconnect semantics;
-  [`tests/JournalTests.cs`](../tests/JournalTests.cs) — two top tabs, three sub-tab icons, six
-  decor sprites and `journal_asset` messages; [`tests/RuntimeTests.cs`](../tests/RuntimeTests.cs) —
+  [`tests/JournalTests.cs`](../tests/JournalTests.cs) — three top tabs (backpack/inventory/quest),
+  three sub-tab icons, six decor sprites and `journal_asset` messages; [`tests/RuntimeTests.cs`](../tests/RuntimeTests.cs) —
   runtime publish/reconnect.
 - Page: [`preview/test-page.cjs`](../packages/dreaddelusion/preview/test-page.cjs) — `quest_state`
   validation (including `completed`), store replacement, markup parser/renderer, active/completed

@@ -95,7 +95,7 @@ Sent on a state change. Built in
 |---|---|---|
 | `seq` | integer ≥ 0 | Monotonic snapshot number. The page ignores a `seq` not greater than the last one |
 | `play` | bool | `false` — the game is not in an active region; the page shows "loading" |
-| `resources` | object | `health`/`magic`/`stamina`; each value is `{current, max}` or `null`. The plugin keeps sending them, but the page **ignores** them (the first tab shows only cards) |
+| `resources` | object | `health`/`magic`/`stamina`; each value is `{current, max}` or `null`. The plugin keeps sending them, but the page **ignores** them (the Resources tab shows only cards) |
 | `quickSlots.available` | bool | Whether the quick slots are available |
 | `quickSlots.activeIndex` | integer 0–5 or `null` | Index of the active slot |
 | `quickSlots.version` | integer | Version of the slot contents; increases only on change |
@@ -352,7 +352,7 @@ sprites are sent in separate `journal_asset` messages.
   "cacheKey": "dd-assets-1:0.6.4",
   "frameWidth": 413,
   "frameHeight": 336,
-  "tabs": [{ "id": "inventory" }, { "id": "quest" }],
+  "tabs": [{ "id": "backpack" }, { "id": "inventory" }, { "id": "quest" }],
   "subtabs": [{ "id": "subtab-active" }, { "id": "subtab-completed" }, { "id": "subtab-map" }],
   "labels": { "spells": "Spells", "usables": "Usables" }
 }
@@ -362,7 +362,7 @@ sprites are sent in separate `journal_asset` messages.
 |---|---|---|
 | `cacheKey` | string | Static asset cache key (see "Asset handshake"); `""` — older plugin |
 | `frameWidth` / `frameHeight` | number > 0 | Journal frame size (aspect ratio) |
-| `tabs[].id` | string | Top tab identifier (matches `journal_asset.id`) |
+| `tabs[].id` | string | Top tab identifier (matches `journal_asset.id`): `backpack` (Inventory tab), `inventory` (Resources / sword tab, kept for compatibility) and `quest` (Journal tab); optional for older plugins (missing → `[]`) |
 | `subtabs[].id` | string | Journal sub-tab identifier: `subtab-active`, `subtab-completed`, `subtab-map` (matches `journal_asset.id`); optional for older plugins (missing → `[]`) |
 | `labels.spells` / `labels.usables` | string | Localized section captions; absent → empty strings (the page keeps its English fallback) |
 
@@ -376,7 +376,7 @@ Built in [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializ
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | string | Sprite identifier: `frame`, a top tab id (`inventory`, `quest`), the active-tab variant `<tab-id>-active` (`inventory-active`, `quest-active`), a journal sub-tab id (`subtab-active`, `subtab-completed`, `subtab-map`), or a journal decor id (`panel`, `side-panel`, `title-bar`, `highlight`, `row`, `subtab-highlight`); the active-tab variants are optional for older plugins |
+| `id` | string | Sprite identifier: `frame`, a top tab id (`backpack`, `inventory`, `quest`), the active-tab variant `<tab-id>-active` (`backpack-active`, `inventory-active`, `quest-active`), a journal sub-tab id (`subtab-active`, `subtab-completed`, `subtab-map`), or a journal decor id (`panel`, `side-panel`, `title-bar`, `highlight`, `row`, `subtab-highlight`); the active-tab variants are optional for older plugins |
 | `icon` | string | PNG data URL of the sprite, ≤ 900 000 Base64 characters |
 
 ### `quest_state` — quest journal (game → page, on change and after a reconnect)
@@ -414,6 +414,57 @@ order, with the localized title and the current/last stage description (TMP mark
 | `quests[].icon` | string | PNG data URL from `DelusionItemDatabase.ReturnSprite(Task.taskSpriteID)`; empty when missing |
 | `completed[]` | array | Completed quests in game order, same record shape as `quests[]`; optional for older plugins (missing → `[]`) |
 
+### `inventory_state` — Inventory → Useables (game → page, on change and after a reconnect)
+
+Built in [`StateSerializer.SerializeInventoryState`](../src/protocol/StateSerializer.cs:1). Sent
+when the usable-item inventory changes and again after a reconnect. Mirrors the game's
+Journal → Inventory → Useables page: the items have
+`item.item.itemCategory == ItemCategory.USEABLE`, filtered from
+`DelusionInventory.instance.inventoryData.inventoryDataList` and sorted with the game's
+`List<ItemInstance>.Sort` by rarity descending (unstable, so equal-rarity items keep the game's
+order when the same sort is applied to the same filtered list). `instanceId`/`itemId` are NOT
+unique — several stacks share them, so selection and commands use the list index.
+
+```json
+{
+  "v": 1,
+  "type": "inventory_state",
+  "available": true,
+  "reason": null,
+  "version": 3,
+  "items": [
+    {
+      "instanceId": "wine",
+      "itemId": "wine",
+      "name": "Грибное вино",
+      "description": "Вино, сброженное из грибных спор. Очень ценное.\r\n\r\nГоворят, культисты Пэгута жалуют его за странные свойства, а во многих землях Союза его продажа запрещена.",
+      "rarity": "Shroomweave",
+      "amount": 4,
+      "stackable": true,
+      "icon": "data:image/png;base64,…"
+    }
+  ]
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `available` | bool | Whether the inventory list is readable |
+| `reason` | string or `null` | Reason for unavailability |
+| `version` | integer ≥ 0 | Inventory snapshot version; increases only when the items change (and resets the snapshot order/guard) |
+| `items[]` | array | Usable items in the game's display order; empty when unavailable |
+| `items[].instanceId` | string | `ItemInstance.itemInstanceID` (may equal `itemId` and repeat across stacks) |
+| `items[].itemId` | string | `ItemInstance.item.itemID` |
+| `items[].name` | string | Localized name (`ReturnItemName`) |
+| `items[].description` | string | Raw description (`ReturnItemDescription`): `\r\n` line breaks and `[[…]]` highlight markup, preserved as text |
+| `items[].rarity` | string | `ItemInstance.rarity.ToString()` (`Poor`, `Common`, `Fine`, `Shroomweave`, …) |
+| `items[].amount` | integer | Stack amount |
+| `items[].stackable` | bool | `Item.isStackable` (missing in older data treated as `false`) |
+| `items[].icon` | string or `null` | PNG data URL of the item sprite (`ItemInstance.ReturnItemSprite()`, ≤128×128) or `null` when unavailable |
+
+An unavailable snapshot carries `available: false`, `reason`, `version: 0` (or a safe integer)
+and an empty `items` array.
+
 ### `assets_hello` — asset handshake (page → game)
 
 Sent by the page **once per connection**, right after the `connected` status (again on every new
@@ -435,7 +486,7 @@ as usual. An empty `cacheKey` (`""`) will not match the game key, so the transfe
 too. Parsing is tolerant of field order, whitespace and unknown fields; limits — line ≤ 4096
 characters, ≤ 16 `have` elements, group name ≤ 32 characters.
 
-### `command` — slot command (page → game)
+### `command` — slot and inventory command (page → game)
 
 Built in [`app.js`](../packages/dreaddelusion/page/app.js:3), parsed in
 [`UseCommand`](../src/protocol/UseCommand.cs:7). Interaction with an item card is **two-step**,
@@ -445,7 +496,10 @@ with a spell card — **one-step**:
   quick slot (a game effect, without using the item);
 - **`quick_use`** — a tap on an already active item card: uses the item in the current slot;
 - **`spell_select`** — a tap on a spell card: makes the slot the game's current spell quick slot
-  (`CharacterStats.spellQuickSlot`), without casting (MVP — slot selection only).
+  (`CharacterStats.spellQuickSlot`), without casting (MVP — slot selection only);
+- **`inventory_use`** — the second tap on the active Inventory → Useables card: uses that
+  inventory item immediately (`DelusionPlayerActions.UseItemFromInv`), bypassing the game's
+  confirmation dialog. The first tap is local selection and sends no command.
 
 ```json
 {
@@ -463,18 +517,18 @@ with a spell card — **one-step**:
 
 | Field | Type | Description |
 |---|---|---|
-| `command` | string | `quick_select` (make an item slot active), `quick_use` (use the item) or `spell_select` (make a spell slot active) |
+| `command` | string | `quick_select` (make an item slot active), `quick_use` (use the item), `spell_select` (make a spell slot active) or `inventory_use` (use an inventory Useables item) |
 | `requestId` | string | Unique request identifier (for deduplication and the reply) |
-| `index` | integer 0–5 | Slot index |
+| `index` | integer | Quick/spell slot index 0–5, or for `inventory_use` the item's index in `inventory_state.items` (0–1023) |
 | `itemId` | string | Expected game identifier |
 | `instanceId` | string | Expected instance identifier |
-| `stateVersion` | integer ≥ 0 | Version of the slots the command is based on (`quickSlots.version` for items, `spellSlots.version` for spells) |
+| `stateVersion` | integer ≥ 0 | Version of the snapshot the command is based on (`quickSlots.version` for items, `spellSlots.version` for spells, `inventory.version` for inventory items) |
 | `expiresAtMs` | integer | Unix time in ms; after expiry the command is rejected |
 
 **Plugin-side validation** ([`UseCommand.TryParse`](../src/protocol/UseCommand.cs:7)):
-`v == 1`, `type == "command"`, `command` is `quick_select`, `quick_use` or `spell_select`,
-non-empty `requestId`/`itemId`/`instanceId`, `index` in the range 0–5, `stateVersion ≥ 0`. If
-`expiresAtMs` is absent, "now + 5 s" is substituted.
+`v == 1`, `type == "command"`, `command` is `quick_select`, `quick_use`, `spell_select` or
+`inventory_use`, non-empty `requestId`/`itemId`/`instanceId`, `index` in the range 0–5 (0–1023 for
+`inventory_use`), `stateVersion ≥ 0`. If `expiresAtMs` is absent, "now + 5 s" is substituted.
 
 **Replay protection** ([`CommandDeduplicator`](../src/protocol/UseCommand.cs:29)): at most 32
 unique `requestId`s per 10 seconds; a repeated `requestId` is rejected. The command queue is
@@ -519,7 +573,7 @@ group is in `have`. Dynamic state (`map_state`, `dd_state`) is still always sent
 **Repeated hello (page hot reload, DEBUG builds).** In DEBUG plugin builds, a second
 `assets_hello` on the same bridge connection (the WebView reloaded while the game link stayed
 open) makes the plugin forget its dynamic publish caches, so the next tick re-sends `dd_state`,
-`map_state` and `quest_state` to the new page. The static asset groups in `have` remain honored
+`map_state`, `quest_state` and `inventory_state` to the new page. The static asset groups in `have` remain honored
 and are not re-extracted or resent. Release builds compile this path out.
 
 **Grace period.** After connecting, the game waits 1500 ms for `assets_hello`. If it does not
@@ -554,6 +608,7 @@ the connection epoch changes (`ConnectionEpoch`), i.e. on every reconnect.
 | `card_assets` | Valid `card_assets` |
 | `card_asset` | Valid `card_asset` |
 | `quest_state` | Valid `quest_state` |
+| `inventory_state` | Valid `inventory_state` |
 
 `dd_state` checks: `seq` — a safe integer ≥ 0; `play` — bool; `quickSlots.version` — a safe
 integer; `slots` — an array of 6 elements; `activeIndex` — `null` or 0–5; `icon` — only
@@ -582,6 +637,13 @@ Quest checks: `quest_state` — `available` boolean; when `false` the message is
 records with a non-empty `id`, string `title`/`description` and an optional PNG data URL `icon`
 (empty or absent → `""`; any other non-empty value is rejected); `completed` is validated the same
 way and is optional for older plugins (missing → `[]`).
+
+Inventory checks: `inventory_state` — `available` boolean; when `false`, `reason` is an optional
+string, `version` is absent/0 or a non-negative safe integer, and `items` is returned empty;
+when `true`, `version` is a non-negative safe integer and `items` is an array of records with
+string `instanceId`/`itemId`/`name`/`description`/`rarity`, safe integer `amount`, optional
+boolean `stackable` (missing → `false`) and optional PNG data URL `icon` (empty/invalid → `null`).
+A missing `inventory_state` (older plugin) leaves the page's default unavailable snapshot.
 
 The `cacheKey` field in `map_assets`/`journal_assets`/`card_assets` is optional: its absence or a
 non-string value is treated as `""` (older plugin), not as an error.

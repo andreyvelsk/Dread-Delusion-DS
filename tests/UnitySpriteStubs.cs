@@ -1,8 +1,37 @@
 using System;
 
+public enum ItemCategory
+{
+    EQUIPMENT = 0,
+    ACCESSORY = 1,
+    USEABLE = 2,
+    SPELL = 3,
+    KEY = 4,
+    AIRSHIP = 5
+}
+
+public enum SubItemCategory
+{
+    Useable = 0
+}
+
+public enum ItemRarity
+{
+    Poor = 0,
+    Common = 1,
+    Fine = 2,
+    Shroomweave = 3,
+    Clockwork = 4,
+    Void = 5,
+    Emberian = 6,
+    // Only used by the existing quick-slot/spell test fixtures; the real game enum ends at Emberian.
+    Rare = 7
+}
+
 public sealed class ItemDefinition
 {
     public string? itemID;
+    public ItemCategory itemCategory = ItemCategory.EQUIPMENT;
     public bool isStackable;
 }
 
@@ -11,11 +40,15 @@ public sealed class ItemInstance
     public UnityEngine.Sprite? Sprite;
     public string? itemInstanceID;
     public ItemDefinition? item;
-    public string rarity = "";
+    public ItemRarity rarity = ItemRarity.Poor;
     public int amount;
     public string? Name;
+    public string? Description;
+    public bool throwOnReturnItemName;
+    public bool throwOnReturnItemDescription;
     public UnityEngine.Sprite? ReturnItemSprite() => Sprite;
-    public string? ReturnItemName() => Name;
+    public string? ReturnItemName() => throwOnReturnItemName ? throw new InvalidOperationException("item name unavailable") : Name;
+    public string? ReturnItemDescription() => throwOnReturnItemDescription ? throw new InvalidOperationException("item description unavailable") : Description;
 }
 
 namespace UnityEngine

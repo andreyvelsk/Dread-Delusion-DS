@@ -36,7 +36,45 @@ public sealed class DelusionPlayerActions
 {
     public static DelusionPlayerActions? instance;
     public bool active = true;
+    public List<ItemInstance> usedItems = new();
+    public int useItemFromInvCalls;
+    public bool useItemFromInvResult = true;
+    public bool throwOnUseItemFromInv;
     public bool CheckIfPlayerActive() => active;
+    public bool UseItemFromInv(ItemInstance item)
+    {
+        useItemFromInvCalls++;
+        usedItems.Add(item);
+        if (throwOnUseItemFromInv) throw new InvalidOperationException("use failed");
+        return useItemFromInvResult;
+    }
+}
+
+// Inventory data stubs: DelusionInventory.instance.inventoryData.inventoryDataList holds all
+// inventory items (not only useables) in the game's list order.
+public sealed class InventoryData
+{
+    public List<ItemInstance>? inventoryDataList = new();
+}
+
+public sealed class DelusionInventory
+{
+    public static DelusionInventory? instance;
+    private InventoryData? _inventoryData;
+    public bool throwOnInventoryDataRead;
+    public InventoryData? inventoryData
+    {
+        get
+        {
+            if (throwOnInventoryDataRead) throw new InvalidOperationException("inventory unavailable");
+            return _inventoryData;
+        }
+        set => _inventoryData = value;
+    }
+    public int useItemFromJournalCalls;
+    public int confirmJournalItemCalls;
+    public void UseItemFromJournal(ItemInstance item) { useItemFromJournalCalls++; }
+    public void ConfirmJournalItem() { confirmJournalItemCalls++; }
 }
 
 public sealed class DelusionRegions

@@ -86,7 +86,7 @@ cp companion/src/bin/Release/DreadDelusionCompanion.dll \
 
 # 2. zip it
 python3 companion/tools/pack.py
-# → companion/dist/dread-delusion-ds-0.6.4.ddcompanion
+# → companion/dist/dread-delusion-ds-0.9.0.ddcompanion
 ```
 
 The optional workspace script (repository parent folder) `tools/release-companion.py --package-only` does the same steps and checks the
@@ -110,7 +110,7 @@ WebView through its DevTools socket. Page-only changes (CSS/JS/HTML) need no gam
   after the load when the page was connected before; that triggers the page's `assets_hello`.
 - A repeated `assets_hello` on the same bridge connection tells the plugin (`CompanionRuntime`)
   that the page reloaded. It clears the dynamic publish caches, so the next tick re-sends
-  `dd_state`, `map_state` and `quest_state`; the static assets come from the page's IndexedDB cache.
+  `dd_state`, `map_state`, `quest_state` and `inventory_state`; the static assets come from the page's IndexedDB cache.
 - Plugin C# changes still require a game restart; only the package's `page/` is hot-reloaded.
 - The repeated-`assets_hello` state resend is **DEBUG-only** (`#if DEBUG` in
   `CompanionRuntime`): build the plugin with `dotnet build companion/src/DreadDelusionCompanion.csproj -c Debug`
@@ -138,10 +138,11 @@ points at it with `url`, `sha256` and `size`. `companion/dist/` is git-ignored.
 | Icon cache | `dotnet run --project companion/tests/SpriteCacheTests.csproj -c Release` | Sprite identity, texture/rectangle changes, retry after an error, clearing, cache limit |
 | Map | `dotnet run --project companion/tests/MapTests.csproj -c Release` | Layout, resampler, size limit, comparison, serialization, provider |
 | Map cache | `dotnet run --project companion/tests/ReaderTests.csproj -c Release` | The map sprite cache survives an unloaded region; a context change resets it; `includeAssets:false` does not extract sprites but reads the dynamics |
-| Journal | `dotnet run --project companion/tests/JournalTests.csproj -c Release` | Frame, top tab and journal sub-tab icon/decor extraction, cache, `journal_assets`/`journal_asset` serialization |
+| Journal | `dotnet run --project companion/tests/JournalTests.csproj -c Release` | Frame, top tab (backpack/inventory/quest) and journal sub-tab icon/decor extraction, cache, `journal_assets`/`journal_asset` serialization |
+| Inventory | `dotnet run --project companion/tests/InventoryTests.csproj -c Release` | Useables filter and game-order sort (including duplicate instance ids), fields/icons, unavailable cases, comparer, serializer, `inventory_use` parsing/validation/`UseItemFromInv`, publisher version/reconnect/hot-reload |
 | Map and journal reconnect | `dotnet run --project companion/tests/RuntimeTests.csproj -c Release` | `map_assets`/`map_state` and `journal_assets`/`journal_asset` are sent once and re-sent after a reconnect; parsing of `assets_hello`, `AssetCache.Key`, `cacheKey` in the serializers |
 | Asset handshake | `dotnet run --project companion/tests/AssetHandshakeTests.csproj -c Release` | On a real socket: key match/mismatch, partial `have`, grace 0 and 300 ms, reconnect, repeated hello (page reload) resending dynamic state |
-| Page | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Protocol parsing, store, DOM rendering, incremental update, icons, map |
+| Page | `node companion/packages/dreaddelusion/preview/test-page.cjs` | Protocol parsing, store, DOM rendering, incremental update, icons, map, inventory grid/selection (`inventory_use`) |
 | Game font | `node companion/packages/dreaddelusion/preview/test-font.cjs` | Reading the UI font from the game files, applying it via FontFace, IndexedDB cache and fallbacks |
 | Asset cache (page) | `node companion/packages/dreaddelusion/preview/test-asset-cache.cjs` | 10 cache scenarios: single record, no growth on a key change, garbage collection, quota, 20 MiB limit, no IndexedDB |
 | Hydration and handshake (page) | `node companion/packages/dreaddelusion/preview/test-asset-hydrate.cjs` | hydrate/store/cacheKey/bridge/app-init: exactly one `assets_hello` per connection, debounce, `pagehide` |

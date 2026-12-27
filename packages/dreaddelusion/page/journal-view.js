@@ -1,12 +1,12 @@
 (function (root) {
   "use strict";
   // Journal view: the bottom screen is the game's journal. The gothic frame (Main-Journal-Panel) is
-  // the container background, the top-row tab icons sit in its windows and the content (resources /
-  // journal) fills the centre. The journal main tab (goblet) carries the game's sub-tab row under
-  // the top tabs: active quests, completed quests and map. The frame and tab icons arrive at
-  // runtime from the plugin, so this view only paints them and switches the visible section; the
+  // the container background, the top-row tab icons sit in its windows and the content (inventory /
+  // resources / journal) fills the centre. The journal main tab (goblet) carries the game's sub-tab
+  // row under the top tabs: active quests, completed quests and map. The frame and tab icons arrive
+  // at runtime from the plugin, so this view only paints them and switches the visible section; the
   // layout is entirely in CSS.
-  const DEFAULT_TAB = "resources";
+  const DEFAULT_TAB = "inventory";
   const JOURNAL_TAB = "journal";
   // The game opens the journal on the Map sub-tab (Select), so that is the initial sub-tab.
   const DEFAULT_SUBTAB = "map";
@@ -18,10 +18,10 @@
   function tabs() { return document.querySelectorAll(".journal-tab"); }
   function subtabButtons() { return document.querySelectorAll(".journal-subtab"); }
 
-  // Each top tab has a neutral sprite ("inventory", "quest") and, when the game provides one, a
-  // separate active sprite ("inventory-active", "quest-active" — the game's "* selected" art shown
-  // on the current tab). Paint the matching sprite for the tab state; if the active sprite is
-  // missing (older plugin) keep the neutral sprite and let CSS apply a brightness fallback.
+  // Each top tab has a neutral sprite ("backpack", "inventory", "quest") and, when the game provides
+  // one, a separate active sprite ("<id>-active" — the game's "* selected" art shown on the current
+  // tab). Paint the matching sprite for the tab state; if the active sprite is missing (older
+  // plugin) keep the neutral sprite and let CSS apply a brightness fallback.
   function applyTabButton(button, sprites, on) {
     button.classList.toggle("on", on);
     const base = sprites[button.dataset.icon];
@@ -48,7 +48,7 @@
   }
 
   // Switch the main tab and its visible section. Only the journal main tab shows the sub-tab row;
-  // the other top tab keeps the full content opening.
+  // the inventory and resources tabs keep the full content opening.
   function showTab(tab) {
     activeTab = tab;
     const journalEl = document.getElementById("journal");
@@ -56,9 +56,11 @@
     if (journalEl && journalEl.classList) journalEl.classList.toggle("subtabs-open", isJournal);
     const sprites = lastJournal && lastJournal.sprites ? lastJournal.sprites : {};
     for (const button of tabs()) applyTabButton(button, sprites, button.dataset.tab === tab);
+    const inventory = document.getElementById("inventory");
     const resources = document.getElementById("resources");
     const mapPanel = document.getElementById("map");
     const questsPanel = document.getElementById("quests");
+    if (inventory) inventory.hidden = tab !== "inventory";
     if (resources) resources.hidden = tab !== "resources";
     const bar = document.getElementById("journal-subtabs");
     if (bar) bar.hidden = !isJournal;

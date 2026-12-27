@@ -11,6 +11,7 @@ internal sealed class DreadDelusionV1Reader
     private readonly JournalLabelProvider _journalLabels = new();
     private readonly CardSpriteProvider _cardSprites = new();
     private readonly QuestSnapshotProvider _quests = new();
+    private readonly InventorySnapshotProvider _inventory = new();
     private GetPlayerMapPos? _playerMapPos;
     private long _version;
     private int _contextId;
@@ -23,7 +24,7 @@ internal sealed class DreadDelusionV1Reader
     private int _lastMapCompass = -1;
     private bool _mapReadLogged;
 
-    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _journalLabels.Clear(); _cardSprites.Clear(); _quests.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
+    public void ClearContext() { _sprites.Clear(); _mapSprites.Clear(); _mapLandmarks.Clear(); _journalSprites.Clear(); _journalLabels.Clear(); _cardSprites.Clear(); _quests.Clear(); _inventory.Clear(); _playerMapPos = null; _contextId = 0; _mapContextId = 0; _journalContextId = 0; _cardContextId = 0; _mapRefreshed = false; _mapRefreshAttempts = 0; }
 
     /// <summary>
     /// Drops the per-context quick-slot icon cache when the region is not loaded yet. The map
@@ -32,12 +33,16 @@ internal sealed class DreadDelusionV1Reader
     /// would re-extract every region sprite on every tick before the save is loaded.
     /// </summary>
     private void ClearQuickSlots() { _sprites.Clear(); }
-    public bool Use(DelusionStats component, Protocol.UseCommand command, ResourceSnapshot? current)
+    public bool Use(DelusionStats component, Protocol.UseCommand command, ResourceSnapshot? current, InventorySnapshot? currentInventory = null)
     {
         var stats = component.characterStats;
         var actions = DelusionPlayerActions.instance;
         var regions = DelusionRegions.instance;
         if (stats == null || actions == null || regions == null || (int)regions.currentMasterRegion == 0 || !actions.CheckIfPlayerActive() || UnityEngine.Time.timeScale == 0f || command.ExpiresAtMs < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return false;
+        // "inventory_use" uses a Useables item from the inventory list by its snapshot index
+        // (the game's own ConfirmPanel_UseItem -> ConfirmJournalItem -> UseItemFromInv path,
+        // called directly without the confirmation panels).
+        if (command.Command == Protocol.UseCommand.InventoryUse) return UseInventory(command, currentInventory);
         // "spell_select" is the spell-row equivalent of "quick_select": it only makes the requested
         // spell slot the game's current spell quick slot (no cast).
         if (command.Command == Protocol.UseCommand.SpellSelect) return SelectSpell(stats, command, current);
@@ -81,6 +86,32 @@ internal sealed class DreadDelusionV1Reader
             for (int i = 0; i < SpellSlotSnapshot.SlotCount && (int)stats.spellQuickSlot != command.Index; i++) switchMethod.Invoke(DelusionEquipment.instance, null);
         }
         return (int)stats.spellQuickSlot == command.Index && slots[command.Index]?.itemInstanceID == command.InstanceId && slots[command.Index]?.item?.itemID == command.ItemId;
+    }
+
+    /// <summary>
+    /// Uses a Useables inventory item by its snapshot index. Validates the command against the
+    /// inventory snapshot version the page sent, then re-reads the live ordered list and checks
+    /// the same index still holds the same item id/instance id (index + version, never an
+    /// instance-id lookup: distinct stacks share both ids). Calls
+    /// <c>DelusionPlayerActions.UseItemFromInv</c> directly, matching the game's confirmed
+    /// inventory use without touching the confirmation panels or journal helpers.
+    /// </summary>
+    private static bool UseInventory(Protocol.UseCommand command, InventorySnapshot? currentInventory)
+    {
+        try
+        {
+            if (currentInventory is not { Available: true } state || state.Version != command.StateVersion) return false;
+            if (command.Index < 0 || command.Index >= state.Items.Count) return false;
+            var expected = state.Items[command.Index];
+            if (expected == null || expected.InstanceId != command.InstanceId || expected.ItemId != command.ItemId) return false;
+            var live = InventorySnapshotProvider.OrderedUseables(DelusionInventory.instance);
+            if (live == null || command.Index >= live.Count) return false;
+            var liveItem = live[command.Index];
+            if (liveItem == null || liveItem.itemInstanceID != command.InstanceId || liveItem.item?.itemID != command.ItemId) return false;
+            var actions = DelusionPlayerActions.instance;
+            return actions != null && actions.UseItemFromInv(liveItem);
+        }
+        catch { return false; }
     }
 
     public ResourceSnapshot Read(DelusionStats component)
@@ -326,6 +357,12 @@ internal sealed class DreadDelusionV1Reader
     /// by the provider per game context (the reader context reset clears it).
     /// </summary>
     public QuestSnapshot ReadQuests(DelusionStats component) => _quests.Read(component);
+
+    /// <summary>
+    /// Reads the Useables inventory items (game order) and their icons through the shared
+    /// quick-slot sprite cache.
+    /// </summary>
+    public InventorySnapshot ReadInventory(DelusionStats component) => _inventory.Read(component, _sprites);
 
     /// <summary>
     /// One-shot diagnostic used to derive the (southPercentage, westPercentage) to container

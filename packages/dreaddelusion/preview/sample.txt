@@ -20,7 +20,7 @@
 {broken json
 {"v":2,"type":"dd_state","seq":6,"play":true,"resources":{}}
 {"v":1,"type":"map_background","icon":"data:image/png;base64,iVBORw0KGgo="}
-{"v":1,"type":"journal_assets","frameWidth":413,"frameHeight":336,"tabs":[{"id":"inventory"},{"id":"quest"}],"labels":{"spells":"Spells","usables":"Usables"},"subtabs":[{"id":"subtab-active"},{"id":"subtab-completed"},{"id":"subtab-map"}]}
+{"v":1,"type":"journal_assets","frameWidth":413,"frameHeight":336,"tabs":[{"id":"backpack"},{"id":"inventory"},{"id":"quest"}],"labels":{"spells":"Spells","usables":"Usables"},"subtabs":[{"id":"subtab-active"},{"id":"subtab-completed"},{"id":"subtab-map"}]}
 {"v":1,"type":"dd_state","seq":6,"play":true,"resources":{"health":{"current":76,"max":110},"magic":{"current":100,"max":100},"stamina":{"current":24,"max":120}},"quickSlots":{"available":true,"version":6,"activeIndex":0,"slots":[null,null,null,null,null,null]}}
 {"v":1,"type":"quest_state","available":false,"reason":"Quest journal unavailable"}
 {"v":1,"type":"quest_state","available":true,"quests":[],"completed":[]}
@@ -30,3 +30,5 @@
 {"v":1,"type":"journal_asset","id":"subtab-map","icon":"data:image/png;base64,iVBORw0KGgo="}
 {"v":1,"type":"journal_asset","id":"subtab-highlight","icon":"data:image/png;base64,iVBORw0KGgo="}
 {"v":1,"type":"journal_asset","id":"row","icon":"data:image/png;base64,iVBORw0KGgo="}
+{"v":1,"type":"inventory_state","available":false,"reason":"Inventory unavailable"}
+{"v":1,"type":"inventory_state","available":true,"version":1,"items":[{"instanceId":"inv-wine","itemId":"WINE","name":"Mushroom Wine","description":"Wine brewed from <#FF251A>mushroom spores</color>.<br><br>Very valuable.","rarity":"Poor","amount":4,"stackable":true,"icon":"data:image/png;base64,iVBORw0KGgo="},{"instanceId":"inv-charm","itemId":"CHARM","name":"Lucky Charm","description":"A small charm.","rarity":"Poor","amount":1,"stackable":false}]}

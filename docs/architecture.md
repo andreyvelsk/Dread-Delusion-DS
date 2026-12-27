@@ -31,6 +31,8 @@ relays messages in both directions.
 | `MapSnapshot` / `MapSnapshotComparer` | [`src/domain/`](../src/domain/) | Map model and separate asset/state comparison |
 | `CardSnapshot` | [`src/domain/CardSnapshot.cs`](../src/domain/CardSnapshot.cs:1) | Card sprite model (items and spells: slot background, highlight, placeholders, cross) |
 | `QuestSnapshot` / `QuestSnapshotComparer` | [`src/domain/`](../src/domain/) | Active quest journal model and structural comparison |
+| `InventorySnapshot` / `InventorySnapshotComparer` | [`src/domain/`](../src/domain/) | Inventory Useables model (items, version) and structural comparison |
+| `InventorySnapshotProvider` | [`src/game-adapter/InventorySnapshotProvider.cs`](../src/game-adapter/InventorySnapshotProvider.cs:1) | Useables filter + game-order `List.Sort`, fields and icons |
 | `ResourceSnapshotComparer` | [`src/domain/ResourceSnapshotComparer.cs`](../src/domain/ResourceSnapshotComparer.cs:1) | Structural snapshot comparison |
 
 ### Page (`packages/dreaddelusion/page/`)
@@ -42,11 +44,12 @@ relays messages in both directions.
 | `DDAssetCache` | [`page/asset-cache.js`](../packages/dreaddelusion/page/asset-cache.js:1) | IndexedDB cache of static assets (a single `current` record) |
 | `DDView` | [`page/resource-view.js`](../packages/dreaddelusion/page/resource-view.js:1) | Legacy slot list (used only by the page tests) |
 | `DDInventoryView` | [`page/inventory-view.js`](../packages/dreaddelusion/page/inventory-view.js:1) | Two card rows: spells (6 slots; locked / empty / spell / active) and items (6 slots; empty / item / active) |
+| `DDInventoryItemsView` | [`page/inventory-items-view.js`](../packages/dreaddelusion/page/inventory-items-view.js:1) | Inventory → Useables tab: card grid, index selection, detail column with `[[…]]`/TMP markup |
 | `DDMapView` | [`page/map-view.js`](../packages/dreaddelusion/page/map-view.js:1) | Canvas map rendering, zoom/pan |
 | `DDQuestView` | [`page/quest-view.js`](../packages/dreaddelusion/page/quest-view.js:1) | Active quest list + quest description panel, TMP markup rendering |
-| `DDQuestView` | [`page/quest-view.js`](../packages/dreaddelusion/page/quest-view.js:1) | Active quest list + quest description panel, TMP markup rendering |
+| `DDJournalView` | [`page/journal-view.js`](../packages/dreaddelusion/page/journal-view.js:1) | Top-tab/sub-tab frame painting, icons and tab switching |
 | `DDBridge` | [`page/bridge-client.js`](../packages/dreaddelusion/page/bridge-client.js:1) | Connection to `window.droiddeck` |
-| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Wiring: store creation, tabs, sending `quick_select`/`quick_use`/`spell_select` |
+| `app.js` | [`page/app.js`](../packages/dreaddelusion/page/app.js:1) | Wiring: store creation, tabs, sending `quick_select`/`quick_use`/`spell_select`/`inventory_use` |
 
 ## Data flow
 
@@ -137,6 +140,29 @@ The quest journal is re-sent after a reconnect. The static journal art (the sub-
 `Side-Journal-Panel`, `DarkPaperButton`, `DarkPaperHighlight`, `DarkPaperButton_Disabled`,
 `DarkPaperPanel_Highlight`) travels in the cached journal asset group.
 
+### Inventory Useables publishing (game → page)
+
+```
+DelusionStats.SlowUpdate (Unity main thread)
+  └─ Harmony postfix → CompanionPlugin.OnStats
+       └─ DreadDelusionV1Reader.ReadInventory
+            └─ InventorySnapshotProvider
+                 ├─ DelusionInventory.inventoryData.inventoryDataList → filter USEABLE
+                 ├─ List<ItemInstance>.Sort(rarity desc) → same order as the game page
+                 ├─ ReturnItemName / ReturnItemDescription / rarity / amount / stackable
+                 └─ QuickSlotSpriteProvider.TryGetDataUrl(item) → PNG cache
+       └─ CompanionRuntime.PublishInventory
+            ├─ InventorySnapshotComparer.StructuralEquals (no change → nothing serialized)
+            └─ StateSerializer.SerializeInventoryState → inventory_state → TcpLineClient.Send
+Page
+  └─ DDProtocol.parseInventoryState → DDStore.state.inventory → DDInventoryItemsView.render
+```
+
+The backpack top-tab icon travels in the journal asset group as `backpack` / `backpack-active`
+(from `mainTabButtons[0]`); `inventory` (sword) and `quest` (goblet) keep their existing ids.
+The Inventory tab's panels use the same journal `panel` sprite as the quest panels; the card
+frames use `highlight`.
+
 ### Command execution (page → game)
 
 ```
@@ -155,8 +181,13 @@ DelusionPlayerActions.Update (Unity main thread)
                  ├─ slot, item and state version checks
                  ├─ SwitchItem if needed
                  └─ QuickUseItem
-            └─ TcpLineClient.Send → command_result
 ```
+
+For an inventory item second-tap the same queue runs
+`DreadDelusionV1Reader.UseInventory`: it checks the inventory snapshot version and item identity
+at `index` in both the snapshot and the live sorted Useables list, then calls
+`DelusionPlayerActions.UseItemFromInv(item)` directly (the action behind the game's confirmation
+dialog) and returns its result as `command_result`.
 
 Commands are processed **one per frame** on the Unity main thread — this eliminates races with the
 game logic.

@@ -19,11 +19,13 @@ internal sealed class CompanionRuntime
     private JournalLabels? _lastJournalLabels;
     private CardSnapshot? _lastCards;
     private QuestSnapshot? _lastQuests;
+    private InventorySnapshot? _lastInventory;
     private int _mapEpoch = -1;
     private int _mapStateEpoch = -1;
     private int _journalEpoch = -1;
     private int _cardsEpoch = -1;
     private int _questsEpoch = -1;
+    private int _inventoryEpoch = -1;
     private bool _publishJournalNullLogged;
     private bool _publishCardsNullLogged;
     private bool _mapStateLogged;
@@ -33,6 +35,7 @@ internal sealed class CompanionRuntime
     private long _sequence;
     private long _version;
     private long _spellVersion;
+    private long _inventoryVersion;
     private readonly string _assetCacheKey;
     private readonly int _assetsGraceMs;
     private readonly object _assetsGate = new();
@@ -42,6 +45,7 @@ internal sealed class CompanionRuntime
     private int _assetsEpoch = -1;
     private long _connectedAtMs;
     public ResourceSnapshot? Last => _last;
+    public InventorySnapshot? LastInventory => _lastInventory;
 
     /// <summary>Optional one-shot diagnostic sink (set by the plugin) for confirming map sends.</summary>
     internal static System.Action<string>? Log;
@@ -91,6 +95,7 @@ internal sealed class CompanionRuntime
                     _last = null;
                     _lastMapState = null;
                     _lastQuests = null;
+                    _lastInventory = null;
                     Log?.Invoke("[HOTRELOAD] assets_hello on the same connection: dynamic state will be resent");
                 }
 #endif
@@ -380,6 +385,31 @@ internal sealed class CompanionRuntime
         _transport.Send(message);
         if (reconnect) Log?.Invoke($"[QUESTSEND] quest_state resend epoch={epoch} available={snapshot.Available} quests={snapshot.Quests.Count} len={message.Length}");
         else if (first) Log?.Invoke($"[QUESTSEND] quest_state len={message.Length} available={snapshot.Available} quests={snapshot.Quests.Count} epoch={epoch}");
+    }
+
+    /// <summary>
+    /// Publishes the Useables inventory state. Sent when the structural snapshot changes and
+    /// re-sent after a reconnect; the first call always sends. The published version grows only
+    /// when the snapshot first appears or its content changes, so a reconnect resends the same
+    /// version. There is no asset-group gating.
+    /// </summary>
+    public void PublishInventory(InventorySnapshot? snapshot)
+    {
+        snapshot ??= InventorySnapshot.Unavailable("inventory unavailable");
+        int epoch = _transport.ConnectionEpoch;
+        bool changed = !InventorySnapshotComparer.StructuralEquals(snapshot, _lastInventory);
+        bool reconnect = _lastInventory != null && epoch != _inventoryEpoch;
+        if (!changed && !reconnect) return;
+        bool first = _lastInventory == null;
+        if (_lastInventory == null || changed) _inventoryVersion++;
+        var published = snapshot with { Version = _inventoryVersion };
+        _lastInventory = published;
+        _inventoryEpoch = epoch;
+        var message = StateSerializer.SerializeInventoryState(published);
+        _transport.Send(message);
+        if (reconnect) Log?.Invoke($"[INVSEND] inventory_state resend epoch={epoch} available={published.Available} version={published.Version} items={published.Items.Count} len={message.Length}");
+        else if (first) Log?.Invoke($"[INVSEND] inventory_state len={message.Length} available={published.Available} version={published.Version} items={published.Items.Count} epoch={epoch}");
+        else Log?.Invoke($"[INVSEND] inventory_state changed version={published.Version} available={published.Available} items={published.Items.Count} len={message.Length}");
     }
 
     private static bool LabelsEqual(JournalLabels a, JournalLabels? b) =>
