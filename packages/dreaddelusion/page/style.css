@@ -100,9 +100,22 @@ html.game-font {
   --line-height-md: .95;
   --line-height-lg: .95;
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
-body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(ellipse at top, var(--bg-glow), var(--bg) 70%); }
+body {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at top, var(--bg-glow), var(--bg) 70%);
+  /* The companion is touch-only: no text selection and no long-press callout on taps. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Sprites are part of controls, not content: they never receive the pointer themselves (no image
+   drag/selection and no blue tap flash on the picture — the button underneath handles the click). */
+img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
+button:focus { outline: none; }
 
 /* The journal frame. The game's `Main-Journal-Panel` (413x336) is the container background: the
    tabs sit in its top windows and the content fills its centre. The frame scales uniformly (no
@@ -583,7 +596,6 @@ body { margin: 0; height: 100vh; overflow: hidden; background: radial-gradient(e
   justify-content: center;
   overflow: hidden;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 .player-card { aspect-ratio: 1.3; flex-direction: column; gap: 1%; padding: 4% 6% 5%; }
 .player-stat { flex-direction: row; gap: 5%; padding: 2% 6%; }

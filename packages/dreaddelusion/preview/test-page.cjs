@@ -2166,6 +2166,17 @@ let colorMatch;
 while ((colorMatch = colorRe.exec(componentCss))) {
   assert.match(colorMatch[1].trim(), /^var\(--/, 'text color must use a token: ' + colorMatch[0]);
 }
+// --- touch feedback: tapping sprites/buttons must not paint the WebView's blue tap flash, focus
+// ring or text/image selection. Every element suppresses the tap highlight; sprites ignore the
+// pointer so the click lands on the enclosing control; focus shows no outline. ---
+const universalRule = /\*\s*\{([^}]*)\}/.exec(pageCss);
+assert.ok(universalRule, 'universal CSS rule exists');
+assert.match(universalRule[1], /-webkit-tap-highlight-color:\s*transparent/, 'all elements suppress the tap highlight');
+assert.match(pageCss, /body\s*\{[^}]*user-select:\s*none/, 'body disables text selection');
+assert.match(pageCss, /body\s*\{[^}]*-webkit-touch-callout:\s*none/, 'body disables the long-press callout');
+assert.match(pageCss, /img\s*\{[^}]*pointer-events:\s*none/, 'sprites do not receive pointer events');
+assert.match(pageCss, /img\s*\{[^}]*-webkit-user-drag:\s*none/, 'sprites cannot be dragged');
+assert.match(pageCss, /button:focus\s*\{[^}]*outline:\s*(?:none|0)/, 'focused buttons show no outline');
 const mapJs = fs.readFileSync(path.join(page, 'map-view.js'), 'utf8');
 assert.match(mapJs, /token\("--font-size-sm"/, 'map label font size comes from the size-scale token');
 assert.match(mapJs, /token\("--font-weight-normal"/, 'map label weight comes from the typography token');
