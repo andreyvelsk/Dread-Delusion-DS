@@ -2,7 +2,7 @@
   "format": 1,
   "id": "dread-delusion-ds",
   "name": "Dread Delusion Journal",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "author": "andreyvelsk",
   "description": "The game's journal on the DroidDeck bottom screen: the usable-item inventory (tap to select, tap again to use), quick slots and spell slots, the player's Character stats (armour, weapon damage and skills with the equipped weapon icons), the active quest journal and the world map with regions, landmarks and the player marker.",
   "games": [{ "steam": 1574240 }],
