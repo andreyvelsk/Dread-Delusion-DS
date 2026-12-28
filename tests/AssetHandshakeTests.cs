@@ -185,6 +185,44 @@ Console.WriteLine("PASS: a reconnect resets the handshake and the assets are sen
 }
 Console.WriteLine("PASS: PublishQuests ignores assets_hello gating and still sends quest_state");
 
+// 20g2. Journal labels are dynamic too: a matching assets_hello that suppresses journal_assets
+// must not suppress journal_labels, and a language change sends a new journal_labels.
+{
+    var labels = new JournalLabels("Spells", "Usables");
+    var (types, quiet) = await RunHandshake(Key, 0, Hello(Key, "map", "journal", "cards"),
+        rt => { rt.PublishJournal(journalSnapshot, labels); return Task.CompletedTask; }, 1);
+    Check(types.Count == 1 && types[0] == "journal_labels",
+        "PublishJournal must send journal_labels even when journal assets are cached");
+    Check(quiet == null, "nothing extra after journal_labels");
+
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    CompanionRuntime? runtime = null;
+    using var client = new TcpLineClient(port, Token, line => runtime!.Receive(line));
+    runtime = new CompanionRuntime(client, Key, 0);
+    client.Start();
+    using var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8));
+    using var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true));
+    Check(await Line(reader) == Token, "token must be first for journal label changes");
+    using (var state = JsonDocument.Parse(await Line(reader))) Check(state.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must follow the token");
+    runtime.Receive(Hello(Key, "map", "journal", "cards"));
+    runtime.PublishJournal(journalSnapshot, labels);
+    using (var first = JsonDocument.Parse(await Line(reader)))
+        Check(first.RootElement.GetProperty("type").GetString() == "journal_labels" && first.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Spells",
+            "first journal_labels must be sent");
+    runtime.PublishJournal(journalSnapshot, new JournalLabels("Заклинания", "Расходники"));
+    using (var changed = JsonDocument.Parse(await Line(reader)))
+    {
+        Check(changed.RootElement.GetProperty("type").GetString() == "journal_labels", "language change must send journal_labels");
+        Check(changed.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Заклинания", "changed spells caption");
+        Check(changed.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Расходники", "changed usables caption");
+    }
+    Check(runtime.ShouldSendAssets("journal") == false, "journal static assets must remain suppressed after a label-only update");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+Console.WriteLine("PASS: journal_labels ignore the static asset cache and follow language changes");
+
 #if DEBUG
 // 20h. A repeated assets_hello on the same bridge connection means the page reloaded while the game
 // link stayed up (hot reload): dynamic state must be re-sent on the next publish, while announced

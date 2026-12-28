@@ -16,9 +16,10 @@ namespace DreadDelusionCompanion.GameAdapter;
 /// <c>DelusionTextFiles.GetText(key)</c>, so the page shows the same language as the game.
 /// </para>
 /// <para>
-/// The strings are static for a given game context, so they are extracted once and cached; a real
-/// context change (a new <see cref="DelusionStats"/> instance) re-extracts them. Returns <c>null</c>
-/// when the labels are unavailable (the page then keeps its English fallback).
+/// Only the label lookup (which components carry the two keys) is cached per game context: the
+/// localized strings themselves are re-resolved on every read, so a language change in the game
+/// menu is picked up immediately without waiting for a context change or restart. Returns
+/// <c>null</c> when the labels are unavailable (the page then keeps its English fallback).
 /// </para>
 /// </summary>
 internal sealed class JournalLabelProvider
@@ -28,66 +29,117 @@ internal sealed class JournalLabelProvider
 
     private JournalLabels? _labels;
     private int _contextId;
+    private bool _discovered;
+    private string? _spellsKey;
+    private string? _usablesKey;
+    private Text? _spellsFallback;
+    private Text? _usablesFallback;
 
-    public void Clear() { _labels = null; _contextId = 0; }
+    public void Clear()
+    {
+        _labels = null;
+        _contextId = 0;
+        _discovered = false;
+        _spellsKey = null;
+        _usablesKey = null;
+        _spellsFallback = null;
+        _usablesFallback = null;
+    }
 
     /// <summary>
-    /// Returns the cached labels, extracting them on first access (or when the game context
-    /// changes). Returns <c>null</c> when neither caption can be resolved.
+    /// Returns the current captions, re-resolving the localized strings through
+    /// <c>DelusionTextFiles.GetText</c> on every call so the captions follow language changes.
+    /// Returns <c>null</c> when neither caption can be resolved.
     /// </summary>
     public JournalLabels? TryRead(DelusionCharPanels panels, int contextId)
     {
-        if (_labels != null && _contextId == contextId) return _labels;
         try
         {
             var equipment = panels.equipmentPanel;
             if (equipment == null) return null;
+            if (!_discovered || _contextId != contextId)
+            {
+                _contextId = contextId;
+                _discovered = Discover(equipment);
+                if (!_discovered) return null;
+            }
             // The captions live on the neighbouring sub-tab pages: "Spells" on the equipment page
-            // (Tab1_Equipment) and "Usables" on the spells page (Tab2_Spells).
-            string? spells = ReadLabel(equipment, "Tab1_Equipment", "SPELLS");
-            string? usables = ReadLabel(equipment, "Tab2_Spells", "USEABLES");
+            // (Tab1_Equipment) and "Usables" on the spells page (Tab2_Spells). The keys are cached
+            // but the strings are resolved fresh on every tick, so switching the game language is
+            // reflected immediately.
+            string? spells = ResolveLabel(_spellsKey, _spellsFallback);
+            string? usables = ResolveLabel(_usablesKey, _usablesFallback);
             if (string.IsNullOrEmpty(spells) && string.IsNullOrEmpty(usables)) return null;
-            _labels = new JournalLabels(spells ?? "", usables ?? "");
-            _contextId = contextId;
+            var labels = new JournalLabels(spells ?? "", usables ?? "");
+            if (_labels != null && LabelsEqual(_labels, labels)) return _labels;
+            _labels = labels;
             Log?.Invoke($"[JOURNALLABEL] spells=\"{_labels.Spells}\" usables=\"{_labels.Usables}\"");
             return _labels;
         }
         catch { return null; }
     }
 
-    /// <summary>
-    /// Resolves one caption: finds the <see cref="LocalisedMenuText"/> with the expected key under
-    /// the given sub-tab page and resolves it through <c>DelusionTextFiles.GetText</c>. Falls back to
-    /// the first localized label on the page, then to the <see cref="Text"/> component's own text.
-    /// </summary>
-    private static string? ReadLabel(GameObject equipment, string tabName, string expectedKey)
+    private static bool LabelsEqual(JournalLabels a, JournalLabels b) =>
+        string.Equals(a.Spells, b.Spells, System.StringComparison.Ordinal) &&
+        string.Equals(a.Usables, b.Usables, System.StringComparison.Ordinal);
+
+    private bool Discover(GameObject equipment)
     {
+        _spellsKey = FindLabelKey(equipment, "Tab1_Equipment", "SPELLS", out _spellsFallback);
+        _usablesKey = FindLabelKey(equipment, "Tab2_Spells", "USEABLES", out _usablesFallback);
+        return !string.IsNullOrEmpty(_spellsKey) || !string.IsNullOrEmpty(_usablesKey)
+            || _spellsFallback != null || _usablesFallback != null;
+    }
+
+    /// <summary>
+    /// Finds the <see cref="LocalisedMenuText"/> with the expected key under the given sub-tab page.
+    /// Falls back to the first localized label on the page, then to the <see cref="Text"/>
+    /// component (whose text is read fresh on each resolution).
+    /// </summary>
+    private static string? FindLabelKey(GameObject equipment, string tabName, string expectedKey, out Text? fallback)
+    {
+        fallback = null;
         try
         {
             var tab = FindChild(equipment.transform, tabName);
             if (tab == null) return null;
+            string? key = null;
             var localiseds = tab.gameObject.GetComponentsInChildren<LocalisedMenuText>(true);
             LocalisedMenuText? first = null;
             foreach (var localised in localiseds)
             {
                 if (localised == null) continue;
                 if (first == null) first = localised;
-                var key = localised.key;
-                if (string.IsNullOrEmpty(key)) continue;
-                if (!string.Equals(key, expectedKey, System.StringComparison.OrdinalIgnoreCase)) continue;
-                var text = Resolve(key);
-                if (!string.IsNullOrEmpty(text)) return text;
+                var candidate = localised.key;
+                if (string.IsNullOrEmpty(candidate)) continue;
+                if (!string.Equals(candidate, expectedKey, System.StringComparison.OrdinalIgnoreCase)) continue;
+                key = candidate;
+                break;
             }
-            if (first != null && !string.IsNullOrEmpty(first.key))
-            {
-                var text = Resolve(first.key);
-                if (!string.IsNullOrEmpty(text)) return text;
-            }
-            // Last resort: the label's own Text component (already localized when the page is active).
-            var label = tab.gameObject.GetComponentInChildren<Text>(true);
-            return label == null ? null : label.text;
+            if (string.IsNullOrEmpty(key) && first != null && !string.IsNullOrEmpty(first.key)) key = first.key;
+            fallback = tab.gameObject.GetComponentInChildren<Text>(true);
+            return key;
         }
         catch { return null; }
+    }
+
+    private static string? ResolveLabel(string? key, Text? fallback)
+    {
+        if (!string.IsNullOrEmpty(key))
+        {
+            var text = Resolve(key);
+            if (!string.IsNullOrEmpty(text)) return text;
+        }
+        if (fallback != null)
+        {
+            try
+            {
+                var text = fallback.text;
+                if (!string.IsNullOrEmpty(text)) return text;
+            }
+            catch { }
+        }
+        return null;
     }
 
     private static string? Resolve(string key)

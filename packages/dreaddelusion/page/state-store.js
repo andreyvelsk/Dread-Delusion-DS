@@ -29,8 +29,10 @@
     // the last one lands, then joined into map.background.
     let backgroundParts = null, backgroundTotal = 0, backgroundReceived = 0;
     // Journal UI assets (frame + tab icons) are likewise merged from independent messages: the
-    // layout (frame aspect ratio + tab ids + localized section captions) and one message per
-    // sprite, in any order. Empty caption strings mean "no data, use the English fallback".
+    // layout (frame aspect ratio + tab ids) and one message per sprite, in any order. The localized
+    // section captions arrive separately (journal_labels) because they change with the game
+    // language and must never be persisted in the static-asset cache. Empty caption strings mean
+    // "no data, use the English fallback".
     const journal = { frameWidth: 0, frameHeight: 0, tabs: [], subtabs: [], sprites: {}, labels: { spells: "", usables: "" } };
     // Card UI sprites (the slot background) are likewise merged from independent messages: the
     // layout (card_assets) and one message per sprite (card_asset), in any order.
@@ -85,12 +87,8 @@
         if (Array.isArray(group.tabs)) journal.tabs = group.tabs;
         if (Array.isArray(group.subtabs)) journal.subtabs = group.subtabs;
         if (group.sprites && typeof group.sprites === "object") journal.sprites = group.sprites;
-        if (group.labels && typeof group.labels === "object") {
-          journal.labels = {
-            spells: typeof group.labels.spells === "string" ? group.labels.spells : "",
-            usables: typeof group.labels.usables === "string" ? group.labels.usables : ""
-          };
-        }
+        // Deliberately ignore any labels stored by older page versions: cached captions can be in
+        // the wrong language. The game sends the current language via journal_labels after connect.
         present.journal = true;
       }
       group = groups.cards;
@@ -110,7 +108,7 @@
         groups.map = { width: map.width, height: map.height, regions: map.regions, sprites: map.sprites, landmarks: map.landmarks, landmarkSprites: map.landmarkSprites, background: map.background, playerIcon: map.playerIcon };
       }
       if (groupsPresent.journal) {
-        groups.journal = { frameWidth: journal.frameWidth, frameHeight: journal.frameHeight, tabs: journal.tabs, subtabs: journal.subtabs, sprites: journal.sprites, labels: journal.labels };
+        groups.journal = { frameWidth: journal.frameWidth, frameHeight: journal.frameHeight, tabs: journal.tabs, subtabs: journal.subtabs, sprites: journal.sprites };
       }
       if (groupsPresent.cards) {
         groups.cards = { sprites: cards.sprites };
@@ -203,6 +201,13 @@
             };
           }
           groupsPresent.journal = true; republish(); notifyAssets(); return;
+        }
+        if (msg.kind === "journal_labels") {
+          journal.labels = {
+            spells: typeof msg.labels.spells === "string" ? msg.labels.spells : "",
+            usables: typeof msg.labels.usables === "string" ? msg.labels.usables : ""
+          };
+          republish(); return;
         }
         if (msg.kind === "journal_asset") { journal.sprites[msg.id] = msg.icon; republish(); notifyAssets(); return; }
         // Card layout and sprites are keyed independently, so they merge in any order: a sprite that

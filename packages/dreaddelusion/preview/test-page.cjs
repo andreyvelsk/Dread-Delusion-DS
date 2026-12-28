@@ -454,10 +454,22 @@ labelsStore.bridgeStatus('connected');
 labelsStore.message(JSON.stringify(labelsAssets));
 assert.equal(latest.journal.labels.spells, 'Spells');
 assert.equal(latest.journal.labels.usables, 'Usables');
+// Dynamic localized captions arrive in their own journal_labels message and can change at runtime
+// (game language switch) without resending any static journal asset.
+const labelsRussian = {v:1,type:'journal_labels',labels:{spells:'Заклинания',usables:'Расходники'}};
+assert.equal(DDProtocol.parse(JSON.stringify(labelsRussian)).kind, 'journal_labels');
+labelsStore.message(JSON.stringify(labelsRussian));
+assert.equal(latest.journal.labels.spells, 'Заклинания');
+assert.equal(latest.journal.labels.usables, 'Расходники');
+assert.deepEqual(JSON.parse(JSON.stringify(DDProtocol.parse(JSON.stringify({v:1,type:'journal_labels'})).labels)), {spells:'',usables:''}, 'missing labels are lenient empty strings');
 const spellCaption = {textContent: ''};
 const itemCaption = {textContent: ''};
 const prevGetById2 = context.document.getElementById;
 context.document.getElementById = id => id === 'spell-caption' ? spellCaption : id === 'item-caption' ? itemCaption : prevGetById2(id);
+DDJournalView.render(latest.journal);
+assert.equal(spellCaption.textContent, 'Заклинания');
+assert.equal(itemCaption.textContent, 'Расходники');
+labelsStore.message(JSON.stringify({v:1,type:'journal_labels',labels:{spells:'Spells',usables:'Usables'}}));
 DDJournalView.render(latest.journal);
 assert.equal(spellCaption.textContent, 'Spells');
 assert.equal(itemCaption.textContent, 'Usables');

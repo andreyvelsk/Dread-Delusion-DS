@@ -69,15 +69,19 @@ function loadApp(globals) {
   }
 
   // 12. A journal-only hydrate must not wipe the already-filled map, and a group with missing fields
-  // must not break the store.
+  // must not break the store. Cached journal labels are never restored (they can be in the previous
+  // game language) and are not written back into the static asset snapshot.
   {
     const DDStore = loadStoreModule();
     let latest = null;
     const store = DDStore.create(s => { latest = s; });
     store.hydrate({ cacheKey: 'k1', groups: { map: { width: 10, height: 20, sprites: { a: 'data:image/png;base64,AA' } } } });
-    store.hydrate({ cacheKey: 'k1', groups: { journal: { sprites: { frame: 'data:image/png;base64,CC' } } } });
+    store.hydrate({ cacheKey: 'k1', groups: { journal: { sprites: { frame: 'data:image/png;base64,CC' }, labels: { spells: 'Заклинания', usables: 'Расходники' } } } });
     assert.equal(latest.map.sprites.a, 'data:image/png;base64,AA', 'a journal-only hydrate must not wipe the map data');
     assert.equal(latest.journal.sprites.frame, 'data:image/png;base64,CC', 'the journal group is hydrated');
+    assert.equal(latest.journal.labels.spells, '', 'cached journal labels must not be restored');
+    assert.equal(latest.journal.labels.usables, '', 'cached journal labels must not be restored');
+    assert.ok(!('labels' in store.assetsSnapshot().groups.journal), 'labels must not be persisted with journal assets');
     store.hydrate({ cacheKey: 'k1', groups: { journal: {} } });
     assert.ok(latest.journal, 'a group with missing fields must not throw');
     store.hydrate({ cacheKey: 'k1', groups: {} });
@@ -109,7 +113,8 @@ function loadApp(globals) {
     });
     store.message(JSON.stringify({ v: 1, type: 'map_state', open: [], player: { south: 0, west: 0 }, hasCompass: 0 }));
     store.message(JSON.stringify({ v: 1, type: 'inventory_state', available: true, version: 1, items: [] }));
-    assert.equal(assetsCalls, messages.length, 'map_state and inventory_state must not notify onAssets');
+    store.message(JSON.stringify({ v: 1, type: 'journal_labels', labels: { spells: 'Spells', usables: 'Usables' } }));
+    assert.equal(assetsCalls, messages.length, 'map_state, inventory_state and journal_labels must not notify onAssets');
   }
 
   // 14. A non-empty, changed cacheKey resets the present groups; messages without a cacheKey do not.

@@ -343,7 +343,9 @@ the same equipment page. If a sprite is not found (older game version), the page
 
 Built in [`StateSerializer.SerializeJournalAssets`](../src/protocol/StateSerializer.cs:161).
 Sent once when the journal assets appear (and again after a reconnect). Contains only the layout —
-sprites are sent in separate `journal_asset` messages.
+sprites are sent in separate `journal_asset` messages. The `labels` object is kept for older pages;
+current pages receive the localized captions dynamically via `journal_labels` and do not persist
+them with the static assets.
 
 ```json
 {
@@ -364,11 +366,27 @@ sprites are sent in separate `journal_asset` messages.
 | `frameWidth` / `frameHeight` | number > 0 | Journal frame size (aspect ratio) |
 | `tabs[].id` | string | Top tab identifier (matches `journal_asset.id`): `backpack` (Inventory tab), `inventory` (Resources / sword tab, kept for compatibility), `player` (Player / skull tab) and `quest` (Journal tab); optional for older plugins (missing → `[]`) |
 | `subtabs[].id` | string | Journal sub-tab identifier: `subtab-active`, `subtab-completed`, `subtab-map` (matches `journal_asset.id`); optional for older plugins (missing → `[]`) |
-| `labels.spells` / `labels.usables` | string | Localized section captions; absent → empty strings (the page keeps its English fallback) |
+| `labels.spells` / `labels.usables` | string | Legacy localized section captions; absent → empty strings (the page keeps its English fallback). Current plugins send `journal_labels` |
+
+### `journal_labels` — localized section captions (game → page, on change and after a reconnect)
+
+Built in [`StateSerializer.SerializeJournalLabels`](../src/protocol/StateSerializer.cs:173).
+Sent whenever the game's selected language changes (the captions are re-resolved from the game
+localization every tick) and after every reconnect. It is independent of the static asset cache:
+a matching `assets_hello` that suppresses `journal_assets` never suppresses `journal_labels`, and
+the page does not save the captions in IndexedDB.
+
+```json
+{ "v": 1, "type": "journal_labels", "labels": { "spells": "Заклинания", "usables": "Расходники" } }
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `labels.spells` / `labels.usables` | string | Localized captions of the first tab's spell and usable sections; missing/non-string values become empty strings (the page keeps its English fallback) |
 
 ### `journal_asset` — journal sprite (game → page, once per sprite)
 
-Built in [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializer.cs:173).
+Built in [`StateSerializer.SerializeJournalAsset`](../src/protocol/StateSerializer.cs:184).
 
 ```json
 { "v": 1, "type": "journal_asset", "id": "frame", "icon": "data:image/png;base64,…" }
@@ -616,13 +634,16 @@ invalidates the page cache**. The key is sent in every `map_assets`/`journal_ass
 message and echoed back by the page in `assets_hello`.
 
 The game skips extracting and sending a group if `assets_hello.cacheKey` matches its key and the
-group is in `have`. Dynamic state (`map_state`, `dd_state`) is still always sent.
+group is in `have`. Dynamic state (`map_state`, `dd_state`, `journal_labels`) is still always sent,
+so the localized section captions follow the game language even when the journal sprites come from
+the page cache.
 
 **Repeated hello (page hot reload, DEBUG builds).** In DEBUG plugin builds, a second
 `assets_hello` on the same bridge connection (the WebView reloaded while the game link stayed
 open) makes the plugin forget its dynamic publish caches, so the next tick re-sends `dd_state`,
-`map_state`, `quest_state`, `inventory_state` and `player_state` to the new page. The static asset groups in `have` remain honored
-and are not re-extracted or resent. Release builds compile this path out.
+`map_state`, `journal_labels`, `quest_state`, `inventory_state` and `player_state` to the new page.
+The static asset groups in `have` remain honored and are not re-extracted or resent. Release builds
+compile this path out.
 
 **Grace period.** After connecting, the game waits 1500 ms for `assets_hello`. If it does not
 arrive within that time, the page is considered "old" and the assets are sent as before. When
@@ -652,6 +673,7 @@ the connection epoch changes (`ConnectionEpoch`), i.e. on every reconnect.
 | `map_player_icon` | Valid `map_player_icon` |
 | `map_state` | Valid `map_state` |
 | `journal_assets` | Valid `journal_assets` |
+| `journal_labels` | Valid `journal_labels` |
 | `journal_asset` | Valid `journal_asset` |
 | `card_assets` | Valid `card_assets` |
 | `card_asset` | Valid `card_asset` |

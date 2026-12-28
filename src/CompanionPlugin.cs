@@ -93,11 +93,12 @@ public sealed class CompanionPlugin : BasePlugin
         catch (Exception e) { if (!self._mapErrorLogged) { self.Log.LogError("Map state unavailable: " + e); self._mapErrorLogged = true; } }
         // Journal UI assets: the gothic frame and the two tab icons are static, so they are
         // extracted once and only re-sent after a reconnect (the runtime tracks the epoch). The
-        // localized section captions ("Spells" / "Usables") travel with the same message.
+        // localized section captions ("Spells" / "Usables") are dynamic (they change with the game
+        // language), so they are read on every tick and published independently of the asset cache.
         try
         {
             var journal = self._reader.ReadJournal(__instance, includeAssets: sendJournalAssets);
-            var labels = self._reader.ReadJournalLabels(__instance, includeAssets: sendJournalAssets);
+            var labels = self._reader.ReadJournalLabels(__instance);
             self._runtime.PublishJournal(journal, labels);
         }
         catch (Exception e) { if (!self._journalErrorLogged) { self.Log.LogError("Journal assets unavailable: " + e); self._journalErrorLogged = true; } }

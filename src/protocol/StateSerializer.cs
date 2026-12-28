@@ -154,10 +154,12 @@ internal static class StateSerializer
     });
 
     /// <summary>
-    /// Static journal layout: the frame's aspect ratio, the tab ids and the localized section
-    /// captions (no sprites). Sent once when the journal assets become available. The frame and tab
-    /// icons follow as separate <c>journal_asset</c> messages. Empty caption strings mean "no data,
-    /// use the page's English fallback".
+    /// Static journal layout: the frame's aspect ratio and the tab ids (no sprites). Sent once when
+    /// the journal assets become available. The frame and tab icons follow as separate
+    /// <c>journal_asset</c> messages. The localized section captions are also included for older
+    /// pages, but current pages receive them dynamically via <c>journal_labels</c> and do not cache
+    /// them with the static assets. Empty caption strings mean "no data, use the page's English
+    /// fallback".
     /// </summary>
     public static string SerializeJournalAssets(JournalSnapshot snapshot, string cacheKey = "", JournalLabels? labels = null) => JsonSerializer.Serialize(new
     {
@@ -167,6 +169,17 @@ internal static class StateSerializer
         tabs = snapshot.Tabs.Select(tab => new { id = tab.Id }).ToArray(),
         subtabs = (snapshot.SubTabs ?? Array.Empty<JournalTabAsset>()).Select(tab => new { id = tab.Id }).ToArray(),
         labels = new { spells = labels?.Spells ?? "", usables = labels?.Usables ?? "" }
+    });
+
+    /// <summary>
+    /// Dynamic localized section captions (<c>Spells</c> / <c>Usables</c>). Sent whenever the
+    /// strings change (a game language switch) and after a reconnect, independently of the static
+    /// journal asset cache, so the page never keeps captions from a previous language.
+    /// </summary>
+    public static string SerializeJournalLabels(JournalLabels labels) => JsonSerializer.Serialize(new
+    {
+        v = 1, type = "journal_labels",
+        labels = new { spells = labels.Spells ?? "", usables = labels.Usables ?? "" }
     });
 
     /// <summary>

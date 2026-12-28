@@ -312,20 +312,19 @@ internal sealed class DreadDelusionV1Reader
 
     /// <summary>
     /// Reads the localized captions of the companion's first tab ("Spells" / "Usables") from the
-    /// game's own localization. The strings are static for a game context, so the provider extracts
-    /// and caches them once; only a real context change re-extracts. Returns <c>null</c> while the
+    /// game's own localization. The captions are dynamic: the provider re-resolves the strings on
+    /// every read so they always match the language currently selected in the game, even when the
+    /// static journal sprites are served from the page cache. Returns <c>null</c> while the
     /// equipment panel or the localization table is unavailable (the page keeps its English
     /// fallback).
     /// </summary>
-    public JournalLabels? ReadJournalLabels(DelusionStats component, bool includeAssets = true)
+    public JournalLabels? ReadJournalLabels(DelusionStats component)
     {
         try
         {
             var panels = DelusionCharPanels.instance;
             if (panels == null) return null;
             int contextId = component?.GetInstanceID() ?? 0;
-            // The page already holds the labels: no extraction, so the provider cache stays untouched.
-            if (!includeAssets) return null;
             return _journalLabels.TryRead(panels, contextId);
         }
         catch { return null; }

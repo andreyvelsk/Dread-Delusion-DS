@@ -226,11 +226,19 @@ static class JournalTests
         Check(labels!.Spells == "Spells", "spells caption must be localized");
         Check(labels.Usables == "Usables", "usables caption must be localized");
 
-        // Cached per context; Clear invalidates it.
-        textFiles.texts["SPELLS"] = "Changed";
-        Check(provider.TryRead(panels, 1)!.Spells == "Spells", "labels must be cached");
+        // Labels are dynamic: a language change must be picked up on the very next read, without a
+        // context change or Clear (the page must never keep captions from the old language).
+        textFiles.texts["SPELLS"] = "Заклинания";
+        textFiles.texts["USEABLES"] = "Расходники";
+        var switched = provider.TryRead(panels, 1);
+        Check(switched != null && switched.Spells == "Заклинания" && switched.Usables == "Расходники",
+            "language change must be reflected immediately");
+        textFiles.texts["SPELLS"] = "Spells";
+        textFiles.texts["USEABLES"] = "Usables";
+        Check(provider.TryRead(panels, 1)!.Spells == "Spells", "switching back must also be reflected immediately");
         provider.Clear();
-        Check(provider.TryRead(panels, 1)!.Spells == "Changed", "clear must invalidate the label cache");
+        textFiles.texts["SPELLS"] = "Changed";
+        Check(provider.TryRead(panels, 1)!.Spells == "Changed", "clear must reset the cached label keys");
 
         // A panel without the sub-tab pages is unavailable (the page keeps its English fallback).
         var provider2 = new JournalLabelProvider();
@@ -344,6 +352,12 @@ static class JournalTests
         using var labeled = JsonDocument.Parse(StateSerializer.SerializeJournalAssets(snapshot, "", new JournalLabels("Spells", "Usables")));
         Check(labeled.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Spells", "labels spells");
         Check(labeled.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Usables", "labels usables");
+        // Dynamic localized captions have their own message, independent of the static asset cache.
+        using var journalLabels = JsonDocument.Parse(StateSerializer.SerializeJournalLabels(new JournalLabels("Заклинания", "Расходники")));
+        Check(journalLabels.RootElement.GetProperty("v").GetInt32() == 1, "journal_labels v");
+        Check(journalLabels.RootElement.GetProperty("type").GetString() == "journal_labels", "journal_labels type");
+        Check(journalLabels.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Заклинания", "journal_labels spells");
+        Check(journalLabels.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Расходники", "journal_labels usables");
         using var asset = JsonDocument.Parse(StateSerializer.SerializeJournalAsset("frame", "data:image/png;base64,AAAA"));
         Check(asset.RootElement.GetProperty("type").GetString() == "journal_asset", "asset type");
         Check(asset.RootElement.GetProperty("id").GetString() == "frame", "asset id");

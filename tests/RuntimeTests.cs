@@ -107,6 +107,54 @@ using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false,
 }
 Console.WriteLine("PASS: journal_assets and journal_asset are sent once and re-sent after a reconnect");
 
+// Journal labels are dynamic: they are sent even when the static journal assets are suppressed by a
+// matching assets_hello, re-sent when the language changes, deduplicated on the same connection
+// and re-sent after a reconnect (so a cached page never keeps captions in the old language).
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first for journal labels");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed for journal labels");
+    runtime.Receive("{\"v\":1,\"type\":\"assets_hello\",\"cacheKey\":\"" + AssetCache.Current + "\",\"have\":[\"journal\"]}");
+
+    var labelsEnglish = new JournalLabels("Spells", "Usables");
+    runtime.PublishJournal(null, labelsEnglish);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+    {
+        Check(msg.RootElement.GetProperty("type").GetString() == "journal_labels", "journal_labels must be sent even when journal assets are cached");
+        Check(msg.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Spells", "journal_labels spells");
+        Check(msg.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Usables", "journal_labels usables");
+    }
+    // Same labels on the same connection: no resend (the next line below is the language change,
+    // so any duplicate here would fail that assertion).
+    runtime.PublishJournal(journal, labelsEnglish);
+    var labelsRussian = new JournalLabels("Заклинания", "Расходники");
+    runtime.PublishJournal(journal, labelsRussian);
+    using (var msg = JsonDocument.Parse(await Line(reader)))
+    {
+        Check(msg.RootElement.GetProperty("type").GetString() == "journal_labels", "a language change must send journal_labels");
+        Check(msg.RootElement.GetProperty("labels").GetProperty("spells").GetString() == "Заклинания", "journal_labels must carry the new spells caption");
+        Check(msg.RootElement.GetProperty("labels").GetProperty("usables").GetString() == "Расходники", "journal_labels must carry the new usables caption");
+    }
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8)))
+using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false, true)))
+{
+    Check(await Line(reader) == token, "token must be first after journal labels reconnect");
+    using var replay = JsonDocument.Parse(await Line(reader));
+    Check(replay.RootElement.GetProperty("type").GetString() == "dd_state", "dd_state must be replayed after journal labels reconnect");
+    runtime.PublishJournal(journal, new JournalLabels("Заклинания", "Расходники"));
+    var types = new List<string>();
+    for (int i = 0; i < 4; i++) { using var doc = JsonDocument.Parse(await Line(reader)); types.Add(doc.RootElement.GetProperty("type").GetString()!); }
+    Check(types[0] == "journal_labels", "journal_labels must be re-sent first after a reconnect");
+    Check(types.Contains("journal_assets") && types.Count(t => t == "journal_asset") == 2,
+        "static journal assets must still be sent when the page did not announce a cache");
+    socket.Client.LingerState = new LingerOption(true, 0);
+}
+Console.WriteLine("PASS: journal_labels are sent dynamically, follow language changes and are re-sent after a reconnect");
+
 // Inventory-card UI assets: the three equipment-page sprites (slot background, active highlight and
 // empty placeholder) are static, so they are sent once per connection and re-sent after a reconnect
 // (so a reloaded page restores the card art). The client reconnects on its own; accepting the next

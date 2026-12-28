@@ -91,9 +91,21 @@
     return { kind: "map_state", open: message.open.slice(), openLandmarks: openLandmarks, player: { south: player.south, west: player.west }, hasCompass: message.hasCompass };
   }
 
-  // journal_assets: static layout (frame aspect ratio + tab ids + localized section captions), no
-  // sprites. The labels are optional (older plugins omit them) and lenient: missing/non-string
+  // journal_labels: the localized section captions ("Spells" / "Usables"), sent dynamically whenever
+  // the game language changes and after every reconnect. The shape is lenient: missing/non-string
   // values become empty strings, which the page treats as "use the English fallback".
+  function parseJournalLabels(message) {
+    const rawLabels = isObject(message.labels) ? message.labels : {};
+    const labels = {
+      spells: typeof rawLabels.spells === "string" ? rawLabels.spells : "",
+      usables: typeof rawLabels.usables === "string" ? rawLabels.usables : ""
+    };
+    return { kind: "journal_labels", labels: labels };
+  }
+
+  // journal_assets: static layout (frame aspect ratio + tab ids), no sprites. The localized labels
+  // are optional here for compatibility with older plugins; current plugins send them separately
+  // via journal_labels so they are never frozen in the static-asset cache.
   function parseJournalAssets(message) {
     if (!Number.isFinite(message.frameWidth) || message.frameWidth <= 0 || !Number.isFinite(message.frameHeight) || message.frameHeight <= 0) return { kind: "error" };
     if (!Array.isArray(message.tabs)) return { kind: "error" };
@@ -287,6 +299,7 @@
     if (message.type === "map_background") return parseMapBackground(message);
     if (message.type === "map_state") return parseMapState(message);
     if (message.type === "journal_assets") return parseJournalAssets(message);
+    if (message.type === "journal_labels") return parseJournalLabels(message);
     if (message.type === "journal_asset") return parseJournalAsset(message);
     if (message.type === "card_assets") return parseCardAssets(message);
     if (message.type === "card_asset") return parseCardAsset(message);

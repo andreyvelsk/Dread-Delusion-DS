@@ -101,7 +101,8 @@ What is saved:
 - **Re-extracting sprites from Unity** — when the key matches, the game calls
   `ReadMap`/`ReadJournal`/`ReadCards` with `includeAssets: false`, and the providers (`TryRead`) do
   not touch `Texture2D`/`PngEncoder`; only the dynamics are read (player position, compass, open
-  regions).
+  regions). The localized journal captions are not part of the cache: they are re-resolved from
+  the game localization every tick and sent via `journal_labels` only when they change.
 - **TCP transfer of ~4 MB Base64** on every page reload — the group is not sent if the page
   reported it in `assets_hello.have` for the current key.
 
